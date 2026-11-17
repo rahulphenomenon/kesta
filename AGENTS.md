@@ -91,3 +91,53 @@ The Preview Panel shows live runtime transforms; the Scene Panel shows authored 
 Verify assumptions early — a quick prototype can save hours of debugging a plan built on wrong foundations. Build incrementally: confirm each layer renders before adding the next.
 
 <!-- END Lens Studio managed AGENTS block -->
+
+# Kesta: Project Rules
+
+> Custom project rules, kept outside the Lens Studio managed block above so Lens Studio never overwrites them.
+
+Kesta is an interval-training coach for cardiovascular fitness, on iPhone and SPECS glasses. This one repo holds two products:
+
+| Surface | Where | Rules |
+|---|---|---|
+| SPECS Lens | repo root (`Assets/`, `Packages/`, `kesta.esproj`) and `devpost/` | The Lens Studio block above, plus `devpost/design-brief.md` |
+| iPhone app | `ios/` | [`ios/AGENTS.md`](ios/AGENTS.md) |
+| Shared session format | `shared/` | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §Shared session format |
+
+The Lens Studio rules above (e.g. "always work inside `Assets/`") apply to Lens work only. iOS work lives in `ios/`.
+
+## Read before working
+
+1. [`docs/PRODUCT.md`](docs/PRODUCT.md): who it's for, principles, the experience, scope, quality bar.
+2. [`docs/TRAINING.md`](docs/TRAINING.md): the deterministic training rules and formulas (safety-critical).
+3. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): system design, AI routing, data model.
+4. [`docs/HACKATHONS.md`](docs/HACKATHONS.md): submission rules we must not break. [`docs/PLAN.md`](docs/PLAN.md): milestones and status.
+
+## Hard rules
+
+1. **Original work only.** Every line of code is written fresh in this repo. Don't copy code from other projects or repos. Third-party libraries are fine; add each new one to the disclosure list in `docs/HACKATHONS.md`.
+2. **Kesta is the only product name in this repo.** Never mention other apps or products as Kesta's origin or predecessor, and never mention future business plans. That applies to code, comments, docs, commit messages and PR text.
+3. **No secrets in git.** That covers `GoogleService-Info.plist`, App Check debug tokens, API keys, and the `.mcp.json` / `ls-live-instance.json` tokens. Check `git diff --cached` before every commit.
+4. **Training safety.** AI output never reaches the user without passing `TrainingRules` (see `docs/TRAINING.md`). The AI never produces VO2 max values, percentiles, zones or safety thresholds; those come from code and cited formulas.
+5. **Honest data.** Never fabricate a measurement. Simulated signals exist only in clearly labeled demo mode.
+6. **Shared session format.** Any change under `shared/` must be applied to both the iOS app and the Lens in the same change, or tracked in `docs/PLAN.md`.
+7. **Lens Studio work only in the checkout Lens Studio has open** (the main project folder). The Lens Studio MCP edits the open project, so never drive it from another worktree.
+8. **Never edit inside the Lens Studio managed blocks** in `AGENTS.md` or `.gitignore`.
+
+## Definition of done
+
+- It builds with no new warnings and its tests pass.
+- It's verified running in the iOS Simulator or the Lens Studio preview, with screenshots checked.
+- It meets the quality bar in `docs/PRODUCT.md` §8 (accessibility, no placeholder UI, honest data, copy voice).
+- `docs/PLAN.md` status is updated, and docs are updated when behavior changes.
+
+## Git
+
+- Small, focused commits with a scope prefix: `ios:`, `lens:`, `shared:`, `docs:`, `firebase:`, `repo:`.
+- Don't rewrite pushed history. Don't push or open PRs unless asked.
+
+## Skills and tools
+
+- **iOS:** `swiftui-pro` and `swiftui-expert-skill` (SwiftUI correctness), `ios-design` and `ui-taste` (UI quality), `impeccable` (design critique and polish).
+- **Lens:** CLAD (`ls-clad:*`, start at `ls-clad:lens-studio-router`), and `plan-lens` (Devpost planning interview, learner-led, run by the user).
+- **Auth** uses Firebase Authentication, not Clerk. Ignore `clerk-swift`.

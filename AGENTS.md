@@ -124,6 +124,13 @@ The Lens Studio rules above (e.g. "always work inside `Assets/`") apply to Lens 
 7. **Lens Studio work only in the checkout Lens Studio has open** (the main project folder). The Lens Studio MCP edits the open project, so never drive it from another worktree.
 8. **Never edit inside the Lens Studio managed blocks** in `AGENTS.md` or `.gitignore`.
 
+## Working principles
+
+- **Latest platform standards.** Use the newest stable APIs and current Apple and Snap guidance (e.g. iOS 27 SwiftUI with Liquid Glass chrome). Never pin old SDKs to keep a removed feature.
+- **Functional first, then polish.** Get each flow working end-to-end, then iterate the UI and UX until it is world-class.
+- **No costly actions without the user's OK.** No paid or cloud LLM calls (Gemini), no paid generation. Develop against fixtures (`FakeCoach`, fixture profiles and plans) and demo signals. The on-device model is free and fine to use.
+- **Lean tests.** Unit-test only what must be exactly right: training formulas, safety rules, plan-change apply and undo, the session timeline. Verify everything else by running it and inspecting screenshots.
+
 ## Definition of done
 
 - It builds with no new warnings and its tests pass.

@@ -224,12 +224,7 @@ users/{uid}/sessions/{sessionId}    CompletedSession
 - **Hybrid debug:** Settings → Developer: Auto / Force on-device / Force cloud, plus the model-used badge on every AI output.
 - **Simulator routes:** GPX files in `Resources/` for outdoor-run demos.
 
-## 9. Testing strategy
+## 9. Testing strategy (lean)
 
-- **TrainingKit:**
-  - Formula tests against published worked examples.
-  - Rule property tests: no generated plan violates spacing, progression or safety rules, across many fixture profiles.
-  - `PlanChange` apply and undo round-trips.
-- **SessionKit:** engine tests with a virtual clock (pause/resume, distance steps, adaptation insertion), and demo-signal determinism with a fixed seed.
-- **CoachKit:** schema and rules compliance on fixtures; a prompt-size budget test; fallback paths when the coach throws or times out.
-- **App:** a UI test for the golden path (onboarding, then a session started, then a debrief), using `FakeCoach` and demo signals. Manual verification in the Simulator with screenshots for each feature.
+- **Unit tests only where exactness matters.** Tests cover TrainingKit formulas (against published worked examples), the safety and progression rules, `PlanChange` apply and undo, the session timeline and engine (virtual clock), and the router's fallback order.
+- **Everything else is verified by use.** Run the app in the Simulator with `FakeCoach` fixtures and demo signals, and inspect screenshots of each state. The on-device model may be exercised freely. Cloud (Gemini) calls happen only with the user's OK.

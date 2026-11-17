@@ -16,7 +16,8 @@ Kesta is entered in two hackathons. This file is the source of truth for the rul
 ## Firebase #BuildHybridAI: requirements checklist
 
 **Build**
-- [ ] A Gen AI app using **Firebase AI Logic hybrid inference** on iOS: Apple Foundation Models on-device with a Gemini cloud fallback, via the Firebase AI Logic SDK.
+- [ ] A Gen AI app using **Firebase AI Logic hybrid inference** on iOS. Apple Foundation Models runs on-device, and Gemini runs in the cloud through Firebase AI Logic's `GeminiLanguageModel` (SDK 13, the native iOS 27 integration).
+  - The submission text should explain *why*: 13.0 replaced the interim `HybridModel` API that the older docs show, and Kesta uses the current integration with a context-aware router.
 - [ ] **App Check** enabled and enforced for AI Logic. Debug tokens are accepted for judging (never commit a debug token).
 - [ ] Other Firebase products are encouraged and we use: Authentication, Firestore, Remote Config.
 - [ ] Firebase AI Logic is **imported and actually called at runtime** in the code, not just mentioned in the README.
@@ -64,7 +65,7 @@ Kesta is entered in two hackathons. This file is the source of truth for the rul
   - Typed structured output is checked by a deterministic safety layer.
   - The demo shows the on-device/cloud badge and both paths: the Simulator for on-device, a real iPhone without Apple Intelligence for the cloud fallback.
   - Remote Config controls the models, and App Check protects them.
-- **Design:** one complete loop with no dead ends: onboard, plan, session, debrief, adapt. Glanceable, accessible, native iOS 26.
+- **Design:** one complete loop with no dead ends: onboard, plan, session, debrief, adapt. Glanceable, accessible, native iOS 27.
 - **Potential impact:** VO2 max is one of the strongest predictors of long-term health, intervals are the most time-efficient way to raise it, and most people can't plan or execute them. Kesta makes that accessible to anyone with any cardio machine, honestly and safely.
 - **Quality of idea:** the non-obvious use of hybrid is **coaching that keeps working mid-workout with no signal**. It rewrites your remaining intervals on the device, in real time, from your heart rate, while health data stays private.
 

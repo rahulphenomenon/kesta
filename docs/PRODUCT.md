@@ -177,6 +177,6 @@ The full design is owned by the Lens planning brief in `devpost/design-brief.md`
 
 - **One intensity scale everywhere:** five effort levels, each with a consistent color, word and RPE range. They look identical on iPhone, Live Activity and Specs, so a glance means the same thing on every device.
 - **The session UI is a different mode from the rest of the app.** It is high-contrast and dark, with large monospaced numerals and minimal chrome.
-- **The rest of the app** follows native iOS 26 design (Liquid Glass for navigation chrome only). The content is calm and roomy, and typography carries the hierarchy.
+- **The rest of the app** follows native iOS 27 design (Liquid Glass for navigation chrome only). The content is calm and roomy, and typography carries the hierarchy.
 - **Motion** communicates state changes (interval start/end, an adjustment applied), never decoration. It respects Reduce Motion.
 - **Haptics** form a small, consistent vocabulary: interval start, last-10-seconds tick, interval end, and adjustment applied.

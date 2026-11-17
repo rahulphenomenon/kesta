@@ -12,7 +12,7 @@ How Kesta is built, and why. Read [PRODUCT.md](PRODUCT.md) and [TRAINING.md](TRA
 │        ▼                    ▼                         ▼                    │
 │   CoachKit (AI) ──────► TrainingKit (rules) ◄──── SessionKit (engine)      │
 │   Firebase AI Logic     models · grammar ·         timeline · signals ·    │
-│   HybridModel           formulas · validation      cues · adaptation       │
+│   HybridRouter          formulas · validation      cues · adaptation       │
 │   (on-device ⇄ cloud)                              monitor                 │
 │        │                                              │          │         │
 │        ▼                                              ▼          ▼         │
@@ -38,7 +38,7 @@ How Kesta is built, and why. Read [PRODUCT.md](PRODUCT.md) and [TRAINING.md](TRA
 ```
 ios/
   Kesta.xcodeproj
-  Kesta/                       App target (SwiftUI, iOS 26+)
+  Kesta/                       App target (SwiftUI, iOS 27+)
     App/                       Entry, AppModel, dependency container, Firebase setup
     Features/                  Onboarding/ Plan/ Today/ Session/ Debrief/ Progress/ Settings/
     DesignSystem/              Tokens (color, type, spacing), intensity scale, components, haptics vocabulary
@@ -52,9 +52,9 @@ ios/
     Tests/                     Swift Testing suites per module
 ```
 
-- **Toolchain:** Swift 6 language mode with strict concurrency, iOS 26.0 deployment target, Xcode 27. Dependencies come through SPM only (Firebase hybrid support is SPM-only).
+- **Toolchain:** Swift 6 language mode with strict concurrency, iOS 27.0 deployment target (required by `GeminiLanguageModel`), Xcode 27. Dependencies come through SPM only.
 - **Dependency direction:** the app target depends on `CoachKit`, `SessionKit` and `TrainingKit`. `CoachKit` depends on `TrainingKit` and Firebase. `SessionKit` depends on `TrainingKit`. `TrainingKit` depends on nothing, so it stays pure and fully unit-tested.
-- **Hybrid availability:** `FirebaseCoach` is the only type that imports `FirebaseAILogic`. `FakeCoach` powers SwiftUI previews and tests.
+- **Hybrid availability:** `FirebaseCoach` and `HybridRouter` are the only types that import `FirebaseAILogic`. `FakeCoach` powers SwiftUI previews and tests.
 
 ## 3. Domain model (TrainingKit)
 
@@ -105,7 +105,7 @@ struct CompletedSession { id, plannedSessionID?, mode, startedAt, endedAt, steps
 - **The model chooses parameters, and code builds structure.** For `detailWeek`, the model selects values *inside ranges the rules supply*, and `TrainingKit` expands them into `SessionStructure`. Outputs stay small (they fit the on-device context), and an invalid session can't be produced.
 - **Routing policy:** a `RoutingPolicy` maps each task to an inference mode (`preferOnDevice`, `preferCloud`, `onDeviceOnly`, `cloudOnly`). Defaults are above, and Remote Config can override them. A debug override (Auto / Force on-device / Force cloud) exists for demos.
 - **Which model answered** is recorded on every result as `CoachResult.source` (`onDevice` | `cloud(model)` | `rules`) and shown as a small badge in the UI.
-- **Session playbook.** Apple's on-device model runs **only while the app is in the foreground**, and mid-workout the phone is often locked. So at session start (in the foreground), `prepareSessionPlaybook` generates the spoken cues, plus a pre-phrased response and preferred option for each trigger the rules consider possible. Mid-session, `AdaptationMonitor` plays the matching playbook entry instantly. This works offline, while locked, with zero latency. When the app *is* in the foreground (phone on the handlebars, or on screen), `adaptInSession` can generate a fresh, context-specific line instead.
+- **Session playbook.** Apple's on-device model is **limited while the app is in the background** (rate-limited or unavailable), and mid-workout the phone is often locked. So at session start (in the foreground), `prepareSessionPlaybook` generates the spoken cues, plus a pre-phrased response and preferred option for each trigger the rules consider possible. Mid-session, `AdaptationMonitor` plays the matching playbook entry instantly. This works offline, while locked, with zero latency. When the app *is* in the foreground (phone on the handlebars, or on screen), `adaptInSession` can generate a fresh, context-specific line instead.
 - **Context budget:** the on-device model has a 4,096-token context window (input plus output). Prompts for on-device tasks use compact serializers (abbreviated keys, only the needed weeks), and a test asserts that prompt size stays under budget.
 
 ### 4.2 Prompts
@@ -114,45 +114,68 @@ struct CompletedSession { id, plannedSessionID?, mode, startedAt, endedAt, steps
 - Copy rules from PRODUCT.md §8 are included in every user-facing generation prompt.
 - **Evaluation:** `CoachKit` tests run each task against fixture profiles through `FakeCoach` (deterministic) and, in a manual eval target, through the real models. They assert schema validity, rule compliance and copy constraints (length, no exclamation marks, no invented numbers).
 
-### 4.3 Firebase AI Logic integration
+### 4.3 Firebase AI Logic integration: hybrid on iOS 27
 
-- The backend is the Gemini Developer API (`FirebaseAI.firebaseAI(backend: .googleAI())`). App Check is enforced, using the debug provider in the Simulator and App Attest on devices.
-- A hybrid model per task is created from the routing policy. The on-device model is Apple Foundation Models through the SDK, and the cloud model name comes from Remote Config. A new `GenerativeModelSession` is created per request: tasks are single-turn, and a session stays on whichever model answered first.
+At WWDC 2026, Apple opened the Foundation Models framework to third-party models. Firebase AI Logic (SDK 13) provides **`GeminiLanguageModel`**, which conforms to Apple's `LanguageModel` protocol. Apple's on-device model and Gemini in the cloud therefore run through **one API**: Apple's `LanguageModelSession`, with the same `@Generable` structured output and the same prompts. Kesta's hybrid inference is a context-aware router over those two models.
 
-**Cloud models** (Remote Config defaults; all GA, no billing required):
+```swift
+import FoundationModels
+import FirebaseAILogic
+
+let ai = FirebaseAI.firebaseAI(backend: .googleAI())        // Gemini Developer API, App Check enforced
+let cloud = ai.geminiLanguageModel(name: config.cloudModel)   // from Remote Config
+let onDevice = SystemLanguageModel.default
+
+// HybridRouter picks the model for each attempt, then:
+let session = LanguageModelSession(model: chosen, instructions: task.instructions)
+let response = try await session.respond(to: task.prompt, generating: TaskOutput.self)
+```
+
+**`HybridRouter` (in `CoachKit`).** It decides per attempt using:
+- the task's `RoutingPolicy`
+- on-device availability (`SystemLanguageModel.default.availability`)
+- whether the prompt fits on-device (`tokenCount(for:)` vs `contextSize`, with headroom for the output)
+- whether the app is in the foreground
+- network reachability (`NWPathMonitor`)
+- the debug override
+
+| Policy | First attempt | Falls back when | Then |
+|---|---|---|---|
+| `preferOnDevice` | On-device | Unavailable, too large, in the background, a guardrail or generation error, or a timeout | Cloud (if online), then rules |
+| `preferCloud` | Cloud | Offline, a cloud error, or a timeout | On-device (if available and it fits), then rules |
+| `onDeviceOnly` | On-device | Any failure | Rules |
+
+- **Which model answered** is known exactly, because the router chose it. It's recorded as `CoachResult.source` (`onDevice` / `cloud(modelName)` / `rules`) and shown as the badge.
+- Sessions are single-turn: a new `LanguageModelSession` per attempt. `LanguageModelSession.DynamicProfile` (switching models inside one session) is not needed for P0.
+- **Why this beats a fixed primary/secondary pair:** routing considers *prompt size and app state* before the call. A request that can't fit on-device goes straight to the cloud instead of failing first, and nothing waits on a request that can't succeed.
+
+**Cloud models** (Remote Config defaults; GA; no billing required):
 - `gemini-3.8-flash` for `outlineBlock` and `explainProgress`.
-- `gemini-3.5-flash-lite` for the latency-sensitive fallbacks (`detailWeek`, `debrief`, `interpretEdit`, `prepareSessionPlaybook`).
+- `gemini-3.5-flash-lite` for the latency-sensitive tasks when they fall back to the cloud.
 
-### 4.4 SDK reference (verified 2026-11-17 against firebase-ios-sdk source)
+### 4.4 SDK reference (verified 2026-11-17)
 
-**The SDK version is pinned to exactly `12.19.3`.**
-- Release 13.0.0 (2026-11) *removed* `GenerativeModelSession`, `SystemLanguageModel` and `HybridModel`, replacing them with `GeminiLanguageModel` (iOS 27+ only, no automatic fallback). The hackathon's hybrid docs still describe the 12.x API, which also supports iOS 26.
-- Do not loosen the pin. `FirebaseCoach` is the only file that touches these types, so a later migration to 13.x stays contained.
+**SDK version:** Firebase Apple SDK **13.2.0** (latest), "up to next major" (`13.2.0 ..< 14.0.0`).
+- 13.0.0 (released 2026-10-07) removed the interim 12.x hybrid types (`GenerativeModelSession`, `SystemLanguageModel` wrapper, `HybridModel`) in favor of this native integration.
+- Firebase's older "hybrid/ios" docs page still shows the 12.x API. Don't follow it.
 
-| Need | 12.19.3 API |
+| Need | API |
 |---|---|
-| Package / import | SPM product `FirebaseAILogic`, `import FirebaseAILogic` (plus product `FirebaseAppCheck`) |
-| Backend | `let ai = FirebaseAI.firebaseAI(backend: .googleAI())` |
-| Models | `.systemModel(useCase: .general, guardrails: .default)` · `.geminiModel(name:)` · `.hybridModel(primary:secondary:)` (`LanguageModelProvider` factories) |
-| Session | `ai.generativeModelSession(model:tools:instructions:)` returns a `GenerativeModelSession` |
-| Text | `try await session.respond(to: prompt, options:)` returns `Response<String>`; `session.streamResponse(to:)` |
-| **Structured output** | `try await session.respond(to: prompt, generating: T.self)` where `T` is Apple's **`@Generable`** (not Firebase `Schema`). Streaming: `streamResponse(to:generating:)` returns `PartiallyGenerated` snapshots. |
-| Which model answered | `response.rawResponse.modelVersion`: `"apple-foundation-models-system-language-model"` on-device, otherwise the Gemini model id |
-| Availability | `FirebaseAI.SystemLanguageModel.default.availability` (`.available` / `.unavailable(.deviceNotEligible / .appleIntelligenceNotEnabled / .modelNotReady / .unknown)`) |
-| Options | `.hybrid(gemini: GenerationConfig, foundationModels: GenerationOptions)`. On-device honors only `sampling`, `temperature` and `maximumResponseTokens`. |
-
-**Fallback semantics:**
-- *On-device primary* falls back to the cloud on any failure.
-- *Cloud primary* falls back to on-device **only when offline**.
-- *A single model* never falls back.
+| Package / import | SPM product `FirebaseAILogic` (+ `FirebaseAppCheck`); `import FirebaseAILogic`, `import FoundationModels` |
+| Cloud model | `ai.geminiLanguageModel(name:)` returns a `GeminiLanguageModel: LanguageModel`. Requires iOS 27 and Xcode 27. Public Preview. |
+| On-device model | `SystemLanguageModel.default` (Apple). `.availability`, `.isAvailable`, `.contextSize`, `tokenCount(for:)`. |
+| Session | `LanguageModelSession(model:tools:instructions:)` |
+| Structured output | `try await session.respond(to:generating: T.self)` with `T: Generable`; `streamResponse(to:generating:)` yields partial snapshots |
+| Options | `GenerationOptions` (sampling, temperature, `maximumResponseTokens`). Gemini 3.x+ ignores temperature tuning. |
+| Errors | `LanguageModelError.contextSizeExceeded`, guardrail violations, `GeminiLanguageModel.Error.invalidResponse` / network errors. All are mapped to router fallbacks. |
 
 **On-device limits:**
-- Text in and text out only; requests over 4,096 tokens fail.
-- Foreground only.
-- Tools must be `FoundationModels.Tool` types.
-- Guardrails can't be disabled (`guardrailViolation` errors must be handled and fall back).
+- A 4,096-token context (input plus output).
+- Text only.
+- Limited while the app is in the background, hence the session playbook (§4.1).
+- Guardrails can't be disabled.
 
-**Not available in hybrid:** server prompt templates, Live API, count tokens.
+**Cloud extras** (available when needed): image input, tool calling (max 10 tool turns per prompt), reasoning level.
 
 **Consequence for our types:** AI output DTOs live in `CoachKit` as `@Generable` structs (with `@Guide` descriptions and ranges) and are mapped into `TrainingKit` types. `TrainingKit` stays free of FoundationModels.
 

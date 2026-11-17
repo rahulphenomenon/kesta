@@ -4,9 +4,12 @@ Applies to everything under `ios/`. Read the root [`AGENTS.md`](../AGENTS.md) ha
 
 ## Stack
 
-- **Language and platform:** Swift 6 language mode with strict concurrency. iOS 26.0 deployment target. Built with Xcode 27.
+- **Language and platform:** Swift 6 language mode with strict concurrency. iOS 27.0 deployment target, which Firebase's `GeminiLanguageModel` requires. Built with Xcode 27.
 - **Frameworks:** SwiftUI and Observation (`@Observable`); no UIKit unless a framework requires it. FoundationModels runs through Firebase AI Logic only, never directly.
-- **Dependencies:** SPM only. Firebase Apple SDK **pinned to exactly 12.19.3**: 13.x removed the hybrid API (see `docs/ARCHITECTURE.md` §4.4), so never bump it. Products: `FirebaseAILogic`, `FirebaseAppCheck`, `FirebaseAuth`, `FirebaseFirestore`, `FirebaseRemoteConfig`. Structured AI output uses Apple's `@Generable` DTOs in `CoachKit`. Add nothing else without a strong reason, and record it in `docs/HACKATHONS.md` disclosures.
+- **Dependencies:** SPM only. Firebase Apple SDK **13.2.0 or later, up to the next major version**. Products: `FirebaseAILogic`, `FirebaseAppCheck`, `FirebaseAuth`, `FirebaseFirestore`, `FirebaseRemoteConfig`.
+- **AI:** Apple's `LanguageModelSession`, with either `SystemLanguageModel.default` (on-device) or Firebase's `GeminiLanguageModel` (cloud), chosen by `HybridRouter` (see `docs/ARCHITECTURE.md` §4.3–4.4).
+- **Don't follow the legacy pages.** Firebase's older "hybrid/ios" page shows the removed 12.x `HybridModel` API, so don't use it.
+- **Structured output:** Apple `@Generable` DTOs in `CoachKit`. Add nothing else without a strong reason, and record it in `docs/HACKATHONS.md` disclosures.
 - **Modules:** domain logic goes in the local package `ios/KestaKit` (`TrainingKit`, `SessionKit`, `CoachKit`); UI and services go in the `Kesta` app target. `TrainingKit` imports Foundation only.
 
 ## Commands
@@ -39,7 +42,7 @@ The primary Simulator is **iPhone 18 Pro, iOS 27.2**. This Mac has Apple Intelli
 
 ## UI quality bar
 
-- **Native iOS 26:** NavigationStack, the system tab bar, sheets with detents. Liquid Glass for navigation chrome only, never on content.
+- **Native iOS 27:** NavigationStack, the system tab bar, sheets with detents. Liquid Glass for navigation chrome only, never on content.
 - **Design system:** use `DesignSystem` tokens for color, type, spacing and the intensity scale. No raw hex colors or magic numbers in feature code.
 - **Intensity:** always shown as a color *plus* an effort word or RPE number, never color alone.
 - **Accessibility:**

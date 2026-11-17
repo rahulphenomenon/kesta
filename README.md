@@ -25,7 +25,7 @@ Kesta handles all of that, on any cardio: running, cycling, rowing, ski erg, ell
 
 ## How Kesta uses Firebase AI Logic hybrid inference
 
-Kesta's coach uses the Firebase AI Logic SDK with a `HybridModel`: Apple Foundation Models on-device, with Gemini in the cloud as the fallback. The split follows the moment:
+Kesta runs on iOS 27, where Apple's Foundation Models framework accepts third-party models. Firebase AI Logic's `GeminiLanguageModel` and Apple's on-device model share one API (`LanguageModelSession`) and one typed output schema. Kesta's `HybridRouter` sends each request to the right model, based on the task, whether the on-device model is available, prompt size, app state and connectivity. If the first choice fails, it falls back to the other. The split follows the moment:
 
 | Moment | Preferred path | Why |
 |---|---|---|
@@ -41,7 +41,7 @@ All AI output is typed, structured data that a deterministic safety layer checks
 ```
 .                 SPECS Lens: Lens Studio project (Assets/, Packages/, kesta.esproj)
 devpost/          Lens planning docs (Devpost Learn skill pack)
-ios/              Kesta iPhone app (SwiftUI, iOS 26+)
+ios/              Kesta iPhone app (SwiftUI, iOS 27+)
 shared/           Session format shared by the iPhone app and the Lens
 firebase/         Firestore rules, Remote Config template
 docs/             Product, training model, architecture, plan

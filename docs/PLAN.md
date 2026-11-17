@@ -40,5 +40,7 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - All sensors are simulated for demos (demo signals mode, clearly labeled). On-device inference is demoed in the Simulator (this Mac has Apple Intelligence); cloud fallback is demoed on a real iPhone without Apple Intelligence.
   - No Google quota account for now; reconsider by Nov 25 only if a feature needs it.
   - All effort goes to the current Specs round.
-  - The Firebase Apple SDK is pinned to 12.19.3. 13.0 removed `HybridModel`, which the hackathon docs still teach; 12.x supports iOS 26 with automatic fallback.
-  - On-device inference is foreground-only. Mid-session coaching therefore uses a session playbook prepared on-device at session start (it works while locked and offline). Fresh on-device lines are generated only while the app is in the foreground.
+  - **Hybrid AI uses the native iOS 27 integration.**
+    - It runs on Firebase Apple SDK 13.2+ (latest), with `GeminiLanguageModel` inside Apple's `LanguageModelSession` alongside `SystemLanguageModel`, routed by our `HybridRouter`. Deployment target: iOS 27.
+    - We rejected pinning the SDK to 12.19.x for the removed `HybridModel`. That is an interim API Firebase dropped in 13.0 (2026-10-07, before the hackathon opened); building on it would be dead-end tech debt for a real app. Firebase's own Foundation Models guide (updated 2026-11-16) is the go-forward path.
+  - On-device inference is limited while the app is in the background. Mid-session coaching therefore uses a session playbook prepared on-device at session start (it works while locked and offline). Fresh on-device lines are generated while the app is in the foreground.

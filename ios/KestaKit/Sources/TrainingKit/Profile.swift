@@ -1,0 +1,202 @@
+import Foundation
+
+/// What the athlete wants from training (onboarding step 1).
+public enum TrainingGoal: String, CaseIterable, Codable, Sendable {
+    case getFitter
+    case trainForEvent
+    case comeBack
+}
+
+/// A way to do cardio. Swimming is out of scope (docs/PRODUCT.md §1).
+public enum CardioMode: String, CaseIterable, Codable, Sendable {
+    case outdoorRun
+    case treadmill
+    case outdoorRide
+    case indoorBike
+    case rower
+    case skiErg
+    case elliptical
+    case airBike
+    case walkHike
+
+    public var isOutdoor: Bool {
+        switch self {
+        case .outdoorRun, .outdoorRide, .walkHike: true
+        default: false
+        }
+    }
+
+    /// Hill repeats need a hill: outdoor running or walking only.
+    public var supportsHills: Bool { self == .outdoorRun || self == .walkHike }
+}
+
+/// Training experience, self-declared and then gated by safety rules (docs/TRAINING.md §3, §6).
+public enum TrainingLevel: Int, CaseIterable, Comparable, Codable, Sendable {
+    case beginner = 0
+    case intermediate = 1
+    case advanced = 2
+
+    public static func < (lhs: TrainingLevel, rhs: TrainingLevel) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
+/// How hard current training usually feels (onboarding step 3).
+public enum UsualEffort: String, CaseIterable, Codable, Sendable {
+    case easy
+    case moderate
+    case hard
+}
+
+/// The athlete's current routine (onboarding step 3).
+public struct CurrentTraining: Hashable, Codable, Sendable {
+    public var sessionsPerWeek: Int
+    public var typicalMinutes: Int
+    public var usualEffort: UsualEffort
+
+    public init(sessionsPerWeek: Int, typicalMinutes: Int, usualEffort: UsualEffort) {
+        self.sessionsPerWeek = sessionsPerWeek
+        self.typicalMinutes = typicalMinutes
+        self.usualEffort = usualEffort
+    }
+
+    /// The level this routine suggests, before safety gates.
+    public var suggestedLevel: TrainingLevel {
+        let weeklyMinutes = sessionsPerWeek * typicalMinutes
+        if sessionsPerWeek >= 4, weeklyMinutes >= 180, usualEffort == .hard { return .advanced }
+        if sessionsPerWeek >= 2, weeklyMinutes >= 75, usualEffort != .easy { return .intermediate }
+        return .beginner
+    }
+
+    /// The NASA/JSC physical-activity rating (PA-R, 0–7) used by the Jackson et al. (1990)
+    /// non-exercise VO2 max equation (Med Sci Sports Exerc 22:863–870), mapped from the routine.
+    ///
+    /// PA-R bands: 0 no regular activity; 2–3 regular light or recreational activity (2 under an
+    /// hour a week, 3 an hour or more); 4–7 regular aerobic exercise (4 under 30 min a week,
+    /// 5 30–60 min, 6 1–3 h, 7 over 3 h). "Easy" routines map to the light band, "moderate" and
+    /// "hard" to the aerobic band.
+    public var activityRating: Int {
+        let weeklyMinutes = sessionsPerWeek * typicalMinutes
+        guard weeklyMinutes > 0 else { return 0 }
+        if usualEffort == .easy {
+            return weeklyMinutes < 60 ? 2 : 3
+        }
+        switch weeklyMinutes {
+        case ..<30: return 4
+        case ..<60: return 5
+        case ...180: return 6
+        default: return 7
+        }
+    }
+}
+
+/// Biological sex as used by the published formulas. The formulas are binary; when the athlete
+/// prefers not to say, Kesta uses the midpoint and labels the result an estimate.
+public enum FormulaSex: String, CaseIterable, Codable, Sendable {
+    case female
+    case male
+    case unspecified
+
+    /// The coefficient the formulas use: 1 for male, 0 for female, 0.5 when unspecified.
+    public var coefficient: Double {
+        switch self {
+        case .male: 1
+        case .female: 0
+        case .unspecified: 0.5
+        }
+    }
+}
+
+/// When and how long the athlete can train (onboarding step 6).
+public struct Availability: Hashable, Codable, Sendable {
+    /// Weekdays available, using `Calendar` numbering (1 = Sunday … 7 = Saturday).
+    public var weekdays: Set<Int>
+    /// The longest session that fits, in minutes. Plans respect it exactly.
+    public var maxSessionMinutes: Int
+
+    public init(weekdays: Set<Int>, maxSessionMinutes: Int) {
+        self.weekdays = weekdays
+        self.maxSessionMinutes = maxSessionMinutes
+    }
+}
+
+/// The PAR-Q+-style health screen (docs/TRAINING.md §6). Any `true` caps intensity at Steady
+/// until the athlete confirms medical clearance.
+public struct HealthScreen: Hashable, Codable, Sendable {
+    public var heartCondition: Bool
+    public var chestPain: Bool
+    public var dizziness: Bool
+    public var injury: Bool
+    public var pregnancy: Bool
+    public var clearedByDoctor: Bool
+
+    public init(
+        heartCondition: Bool = false,
+        chestPain: Bool = false,
+        dizziness: Bool = false,
+        injury: Bool = false,
+        pregnancy: Bool = false,
+        clearedByDoctor: Bool = false
+    ) {
+        self.heartCondition = heartCondition
+        self.chestPain = chestPain
+        self.dizziness = dizziness
+        self.injury = injury
+        self.pregnancy = pregnancy
+        self.clearedByDoctor = clearedByDoctor
+    }
+
+    public var hasFlag: Bool { heartCondition || chestPain || dizziness || injury || pregnancy }
+}
+
+/// Everything onboarding learns about the athlete.
+public struct AthleteProfile: Hashable, Codable, Sendable {
+    public var goal: TrainingGoal
+    /// The event day, when the goal is an event. The first block is fitted to it.
+    public var eventDate: Date?
+    public var modes: Set<CardioMode>
+    public var current: CurrentTraining
+    public var birthYear: Int
+    public var sex: FormulaSex
+    public var weightKg: Double
+    public var heightCm: Double
+    public var hrMax: Measured<Int>?
+    public var hrRest: Measured<Int>?
+    public var availability: Availability
+    public var health: HealthScreen
+
+    public init(
+        goal: TrainingGoal,
+        modes: Set<CardioMode>,
+        current: CurrentTraining,
+        birthYear: Int,
+        sex: FormulaSex,
+        weightKg: Double,
+        heightCm: Double,
+        hrMax: Measured<Int>? = nil,
+        hrRest: Measured<Int>? = nil,
+        availability: Availability,
+        health: HealthScreen,
+        eventDate: Date? = nil
+    ) {
+        self.goal = goal
+        self.eventDate = eventDate
+        self.modes = modes
+        self.current = current
+        self.birthYear = birthYear
+        self.sex = sex
+        self.weightKg = weightKg
+        self.heightCm = heightCm
+        self.hrMax = hrMax
+        self.hrRest = hrRest
+        self.availability = availability
+        self.health = health
+    }
+
+    public func age(on date: Date, calendar: Calendar = .current) -> Int {
+        calendar.component(.year, from: date) - birthYear
+    }
+
+    public var bodyMassIndex: Double {
+        let meters = heightCm / 100
+        return weightKg / (meters * meters)
+    }
+}

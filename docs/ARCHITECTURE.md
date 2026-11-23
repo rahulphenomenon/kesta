@@ -37,24 +37,26 @@ How Kesta is built, and why. Read [PRODUCT.md](PRODUCT.md) and [TRAINING.md](TRA
 
 ```
 ios/
-  Kesta.xcodeproj
-  Kesta/                       App target (SwiftUI, iOS 27+)
-    App/                       Entry, AppModel, dependency container, Firebase setup
-    Features/                  Onboarding/ Plan/ Today/ Session/ Debrief/ Progress/ Settings/
-    DesignSystem/              Tokens (color, type, spacing), intensity scale, components, haptics vocabulary
-    Services/                  FirestoreStore, AuthService, RemoteConfigService, HealthService,
-                               LocationService, CueSpeaker, LiveActivity (P1)
-    Resources/                 Assets, GPX routes for Simulator, localizable strings
+  Kesta/
+    Kesta.xcodeproj            Xcode 27 project (text format), app target "Kesta"
+    Kesta/                     App target sources, a synchronized folder (SwiftUI, iOS 27+)
+      App/                     Entry, RootView, AppEnvironment (dependency container), FirebaseBootstrap
+      Features/                Onboarding/ Plan/ Today/ Session/ Debrief/ Progress/ Settings/ SystemCheck/
+      DesignSystem/            Tokens (color, type, spacing), intensity scale, components, haptics vocabulary
+      Services/                AccountService, UserStore, RemoteConfigService, AppCheckStatus,
+                               ConnectivityMonitor, HealthService, LocationService, CueSpeaker, LiveActivity (P1)
+      Resources/               Assets, String Catalog, RemoteConfigDefaults.plist, GPX routes,
+                               GoogleService-Info.plist (git-ignored)
   KestaKit/                    Local Swift package (fast `swift test`, no app host)
     Sources/TrainingKit/       Domain models, interval grammar, TrainingRules, formulas, RuleBasedPlanner, PlanChange ops
     Sources/SessionKit/        SessionEngine, timeline compiler, SignalSource/SessionDisplay protocols, DemoSignalSource, AdaptationMonitor, SessionJournal
     Sources/CoachKit/          Coach protocol, tasks, prompt library, structured output types, routing policy, FirebaseCoach, FakeCoach
-    Tests/                     Swift Testing suites per module
+    Tests/                     Swift Testing suites: TrainingKitTests, CoachKitTests (router, routing config, copy rules)
 ```
 
 - **Toolchain:** Swift 6 language mode with strict concurrency, iOS 27.0 deployment target (required by `GeminiLanguageModel`), Xcode 27. Dependencies come through SPM only.
 - **Dependency direction:** the app target depends on `CoachKit`, `SessionKit` and `TrainingKit`. `CoachKit` depends on `TrainingKit` and Firebase. `SessionKit` depends on `TrainingKit`. `TrainingKit` depends on nothing, so it stays pure and fully unit-tested.
-- **Hybrid availability:** `FirebaseCoach` and `HybridRouter` are the only types that import `FirebaseAILogic`. `FakeCoach` powers SwiftUI previews and tests.
+- **Hybrid availability:** `FirebaseCoach` is the only type that imports `FirebaseAILogic` and `FoundationModels`. `HybridRouter` is a pure planner (Foundation only), so its fallback order is unit-tested. `FakeCoach` powers SwiftUI previews and tests.
 
 ## 3. Domain model (TrainingKit)
 
@@ -94,15 +96,17 @@ struct CompletedSession { id, plannedSessionID?, mode, startedAt, endedAt, steps
 
 | Task | Input (compact) | Output (structured) | Preferred path | Fallback |
 |---|---|---|---|---|
-| `outlineBlock` | Profile summary, fitness, availability, goal | Weeks → phase, lighter flag, sessions (day, archetype, mode, emphasis) | Cloud | On-device; then `RuleBasedPlanner` |
-| `detailWeek` | One week's outline plus allowed parameter ranges per archetype | Parameter choices (reps, durations, recovery) within ranges, plus title and purpose copy | On-device | Cloud; then rule defaults |
+| `outlineBlock` | The `PlanFrame` the rules fixed: goal, level, weeks and phases, days, hard sessions, allowed archetypes per phase | A hard-session archetype per phase for each hard slot, an easy-growth style (hold, gradual, steady), and one sentence on why the plan suits the athlete | Cloud | On-device; then `RuleBasedPlanner` |
+| `detailWeek` | Reserved. Session parameters come from the rules' progression ladders today | Parameter choices within ranges | On-device | Cloud; then rule defaults |
 | `prepareSessionPlaybook` | Session structure, profile summary, rule-computed adaptation options per likely trigger | Spoken cues per step, plus a pre-phrased line and preferred option for each trigger | On-device (at session start, in the foreground) | Cloud; then templates |
 | `adaptInSession` | Trigger, remaining steps, rule-computed allowed options | Chosen option plus a one-sentence cue (≤ 20 words) | On-device, foreground only (latency budget 1.5 s) | The playbook entry for this trigger (works while locked and offline); then the rule default plus a template |
 | `debrief` | Session summary (measured fields only) plus the next planned session | Coach note (2–3 sentences) plus a next-step enum | On-device | Cloud; then template |
 | `interpretEdit` | User text plus a compact snapshot of the next 3 weeks | A `PlanChange` op list with reasons, or a clarifying question | On-device | Cloud (long or complex requests, or an on-device failure) |
 | `explainProgress` | VO2 max series with sources, consistency stats | A short explanation | Cloud | On-device; then template |
 
-- **The model chooses parameters, and code builds structure.** For `detailWeek`, the model selects values *inside ranges the rules supply*, and `TrainingKit` expands them into `SessionStructure`. Outputs stay small (they fit the on-device context), and an invalid session can't be produced.
+- **The model chooses, and code builds structure.** For `outlineBlock`, `RuleBasedPlanner.frame(for:startingOn:)` fixes everything safety depends on first. The model only chooses inside that frame, and the planner builds every session from the choices (`PlanGuidance`). Outputs stay small (they fit the on-device context), and an invalid session can't be produced.
+- **AI proposes, rules decide.** A choice the frame doesn't allow is replaced by the rules' own for that phase, and a sentence that breaks the copy rules (digits, exclamation marks, more than one sentence, talk of strength, or an event the athlete doesn't have) is replaced by a standard one. The count of replaced choices is recorded. The plan's explanation is "how it builds" (written by code from the choices that stand, so it's always true) plus the model's "why it suits you".
+- **No arithmetic from models.** Easy-session growth is a style; code turns it into minutes within the 10% weekly limit.
 - **Routing policy:** a `RoutingPolicy` maps each task to an inference mode (`preferOnDevice`, `preferCloud`, `onDeviceOnly`, `cloudOnly`). Defaults are above, and Remote Config can override them. A debug override (Auto / Force on-device / Force cloud) exists for demos.
 - **Which model answered** is recorded on every result as `CoachResult.source` (`onDevice` | `cloud(model)` | `rules`) and shown as a small badge in the UI.
 - **Session playbook.** Apple's on-device model is **limited while the app is in the background** (rate-limited or unavailable), and mid-workout the phone is often locked. So at session start (in the foreground), `prepareSessionPlaybook` generates the spoken cues, plus a pre-phrased response and preferred option for each trigger the rules consider possible. Mid-session, `AdaptationMonitor` plays the matching playbook entry instantly. This works offline, while locked, with zero latency. When the app *is* in the foreground (phone on the handlebars, or on screen), `adaptInSession` can generate a fresh, context-specific line instead.
@@ -149,9 +153,16 @@ let response = try await session.respond(to: task.prompt, generating: TaskOutput
 - Sessions are single-turn: a new `LanguageModelSession` per attempt. `LanguageModelSession.DynamicProfile` (switching models inside one session) is not needed for P0.
 - **Why this beats a fixed primary/secondary pair:** routing considers *prompt size and app state* before the call. A request that can't fit on-device goes straight to the cloud instead of failing first, and nothing waits on a request that can't succeed.
 
-**Cloud models** (Remote Config defaults; GA; no billing required):
-- `gemini-3.8-flash` for `outlineBlock` and `explainProgress`.
-- `gemini-3.5-flash-lite` for the latency-sensitive tasks when they fall back to the cloud.
+**Cloud models** (Remote Config defaults; GA; no billing required; verified 2026-11-23):
+- `gemini-4-hydrogen` for `outlineBlock` and `explainProgress`, at the lowest reasoning level (Apple `.light` = Gemini `low`). About 10 s for an outline; the outline's cloud timeout is 15 s, then on-device.
+- `gemini-3.5-flash-lite` for the latency-sensitive tasks when they fall back to the cloud (about 2 s).
+
+**Prompting rules** (Apple guided generation and Google's Gemini docs, checked 2026-11-23):
+- Role, constraints and output rules go in the instructions; the athlete's facts come next in the prompt, and the one task comes last.
+- The schema is sent automatically: field hints go in `@Guide` descriptions, not the prompt. Properties generate in declaration order, so the choices come before the sentence that describes them. Fixed counts use `.count`, which Gemini enforces as min and max items.
+- Gemini 3.6 and later ignore sampling, and Gemini 4 rejects some values: cloud requests send no sampling and no token cap (on Gemini a cap would include thinking). On-device requests use greedy sampling, so the same answers give the same plan.
+- Worked examples go to Gemini only (`cloudExamples`), as Google recommends; the on-device model copies example wording, so it gets none.
+- Prompts are versioned (`promptVersion`). `CoachKitTests` has two manual evals: on-device (free, `KESTA_LIVE_EVAL=1`) and cloud (one Gemini request per athlete, only with the user's OK).
 
 ### 4.4 SDK reference (verified 2026-11-17)
 
@@ -166,7 +177,7 @@ let response = try await session.respond(to: task.prompt, generating: TaskOutput
 | On-device model | `SystemLanguageModel.default` (Apple). `.availability`, `.isAvailable`, `.contextSize`, `tokenCount(for:)`. |
 | Session | `LanguageModelSession(model:tools:instructions:)` |
 | Structured output | `try await session.respond(to:generating: T.self)` with `T: Generable`; `streamResponse(to:generating:)` yields partial snapshots |
-| Options | `GenerationOptions` (sampling, temperature, `maximumResponseTokens`). Gemini 3.x+ ignores temperature tuning. |
+| Options | `GenerationOptions` (`samplingMode`, temperature, `maximumResponseTokens`). Gemini 3.6+ ignores sampling; Gemini 4 rejects out-of-range values. `ContextOptions(reasoningLevel:)` sets Gemini's thinking level (`.light` = low; Gemini 4 rejects minimal). |
 | Errors | `LanguageModelError.contextSizeExceeded`, guardrail violations, `GeminiLanguageModel.Error.invalidResponse` / network errors. All are mapped to router fallbacks. |
 
 **On-device limits:**
@@ -200,17 +211,34 @@ let response = try await session.respond(to: task.prompt, generating: TaskOutput
 **Firestore layout** (all documents are owned by one user):
 
 ```
-users/{uid}                         profile, settings
+users/{uid}                         createdAt, schemaVersion; profile and currentBlockId once onboarded
 users/{uid}/fitness/{id}            FitnessEstimate history
-users/{uid}/blocks/{blockId}        TrainingBlock (weeks nested; small)
+users/{uid}/blocks/{blockId}        TrainingBlock (weeks nested), notes, authorship (source, reason, guidance, promptVersion)
 users/{uid}/blocks/{blockId}/revisions/{rev}   PlanChange + inverse (undo/history)
 users/{uid}/sessions/{sessionId}    CompletedSession
+lensLinks/{code}                    LensLinkRequest: a SPECS Lens waiting to be linked (10 min)
+lenses/{lensUid}                    LensLink: which user owns a linked SPECS Lens
+lenses/{lensUid}/workouts/{machine} LensWorkout: the next workout for that machine (app → Lens)
+lenses/{lensUid}/results/{id}       LensResult: a finished workout waiting for import (Lens → app)
 ```
 
+- **SPECS Lens link.** The Lens can't sign in as the phone's user, so it has its own anonymous Firebase user (`lensUid`, kept between sessions by storing the refresh token in Lens persistent storage). The user links it once from the iPhone app; after that, workouts flow both ways with nothing to type. Rules: `firebase/firestore.rules`.
+  1. **Lens asks to link.** It creates `lensLinks/{code}` = `{lensUid, createdAt (server)}` with a 6-character code (letters and digits without look-alikes, `^[A-HJ-NP-Z2-9]{6}$`) and shows "Enter K7P2QD in Kesta". It polls that document every 3 s for up to 10 minutes.
+  2. **App links it.** In Settings → Link glasses, the user types the code. The app reads `lensLinks/{code}`, then in **one batch**: updates it with `{linkedUid: uid, linkedAt (server)}`, and creates `lenses/{lensUid}` = `{ownerUid: uid, linkCode: code, linkedAt (server)}`. The rules only allow this for an unclaimed code under 10 minutes old.
+  3. **Lens sees `linkedUid`** and is linked. Unlinking: the app or the Lens deletes `lenses/{lensUid}`.
+  4. **Workouts, app → Lens.** The app writes `lenses/{lensUid}/workouts/{machine}` (`bike`, `crossTrainer`, `treadmill`), only after `TrainingRules` has validated the session:
+     `{schemaVersion: 1, machine, title (≤ 40), archetype (TRAINING.md §2 ID), hrMaxBpm (int), hrMaxSource ("measured" | "estimated"), intervals: [{name, kind ("warmup" | "work" | "rest" | "cooldown"), durationSec (int), lowLevel (1–5), highLevel (1–5)}], updatedAt (server)}`.
+     The Lens computes zones from `hrMaxBpm` and the levels with the same %HRmax table (TRAINING.md §1), and rejects any workout that fails its own bounds check (1–40 intervals, 10–3600 s each, levels 1–5 with low ≤ high). Without a workout for a machine, that station shows its built-in demo workout, labeled "Demo workout".
+  5. **Results, Lens → app.** When the user pinches Save to Kesta on the summary, the Lens creates `lenses/{lensUid}/results/{autoId}` = `{schemaVersion: 1, createdAt (server), session: {machine, workout, workoutSource ("kesta" | "demo"), activeSeconds, intervalsCompleted, intervalsPlanned, completed, heartRateSource}, treadmill?: {source, speedKmh, paceSecPerKm, distanceM, timeSec}}`. The app listens to its lenses' results, copies each into `users/{uid}/sessions`, then deletes it.
+  - Every measured value carries its source (`demo`, `watch` or `camera`), so simulated values stay marked as demo after import.
+  - The Lens reads the Firebase project ID and web API key from `Assets/Scripts/KestaFirebaseConfig.ts`. It is committed with empty values and filled in locally; Lens Studio resolves modules at compile time, so the file can't be git-ignored. A local pre-commit hook refuses commits where the values are set. While they are empty, Send to Kesta says it isn't set up.
+
+- **Plan sync** (`PlanSync`): the iPhone's copy (`TrainingStore`, JSON in Application Support) is the one the app runs on. Every change writes through to Firestore in one batch (block, profile, pointer, and deletion of the replaced block); Firestore queues it offline. On launch, an empty iPhone restores from the account, and a plan the account doesn't have is uploaded. Start over removes the profile, pointer and block from the account.
+- **Backend config** lives in `firebase/` (`firebase.json`): Firestore rules, the Remote Config template, and the Auth providers (anonymous), deployed with the Firebase CLI. `.firebaserc` is git-ignored, so the project ID stays out of the repo.
 - **Security rules** (`firebase/firestore.rules`): owner-only read and write, field-shape validation on writes, and no client-writable privileged fields.
 - **Auth:** anonymous at first launch. "Keep your progress" links Sign in with Apple to the anonymous account.
 - **App Check:** required for AI Logic. Use the debug provider in DEBUG Simulator builds and App Attest on devices. Debug tokens are never committed.
-- **Remote Config** (template in `firebase/remoteconfig.template.json`): `ai_cloud_model`, `ai_routing` (JSON task → mode), `ai_adapt_budget_ms`, and `feature_*` flags. Defaults are bundled in-app, so the app works on first launch offline.
+- **Remote Config** (template in `firebase/remoteconfig.template.json`): `ai_cloud_model`, `ai_cloud_model_fast`, `ai_routing` (JSON task → mode), `ai_adapt_budget_ms` (clamped to 0.5–5 s in the app), and `feature_*` flags as features land. Defaults are bundled in-app, so the app works on first launch offline.
 
 ## 7. Shared session format (`shared/`)
 

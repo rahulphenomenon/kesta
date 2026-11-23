@@ -33,6 +33,7 @@ The AI composes sessions **only** from these archetypes, filling the parameters 
 |----|-----------|------|----------|-------------|------------|
 | `easy_aerobic` | Easy aerobic | 20–60 min at L2 | n/a | 1 | All |
 | `tempo` | Tempo | 2 × 8–15 min at L3 | 2–3 min at L2 | 2–3 | All |
+| `fartlek` | Fartlek ("speed play"; Holmér, Sweden, 1930s) | Surges of 30 s–3 min at L3–L4 | 45 s–3 min at L2 between surges | 4–10 surges | All |
 | `norwegian_4x4` | 4 × 4 (Helgerud et al., 2007) | 4 min at L4–L5 (85–95% HRmax) | 3 min active at L2–L3 | 2–4 (4 standard) | Beginner+ (beginners start at 2–3 reps) |
 | `long_intervals` | Long intervals | 3–5 min at L4 | 2–3 min at L2 | 3–6 | Intermediate+ |
 | `short_intervals` | 30/30s | 30 s at L5 | 30 s at L1–L2 | 8–20, in 1–2 sets | Intermediate+ |
@@ -40,6 +41,9 @@ The AI composes sessions **only** from these archetypes, filling the parameters 
 | `hills` | Hill repeats (run only) | 45–90 s uphill at L4–L5 | Walk or jog down | 6–10 | Intermediate+ |
 | `sprint_intervals` | Sprint intervals (SIT) | 20–30 s all-out | 2–4 min easy | 4–8 | Advanced only, never in week 1 |
 | `benchmark` | Benchmark test (§5) | Protocol-defined | n/a | 1 | All, scheduled |
+
+- **Fartlek:** the ranges above are Kesta's choice, kept inside the library's existing L3–L4 work and L2 recovery levels. Surge lengths vary within a session. Verify the archetype against a primary source before the iOS rules engine ships it.
+- **Demo sessions** (the SPECS Lens fixtures in `devpost/design-brief.md`) are shortened to 5:00 to show the logic. They are fixtures, not plans, so the warm-up and cool-down minimums don't apply to them. They are always labeled as demo.
 
 Work durations can be time-based or distance-based (e.g. 4 × 800 m). The interval grammar in [ARCHITECTURE.md](ARCHITECTURE.md) supports time, distance, repeated sets and open-ended ("until you press next") intervals.
 

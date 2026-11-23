@@ -66,7 +66,7 @@ Then comes **the plan reveal.** This week's sessions appear immediately and the 
 
 - A **training block** runs 6–12 weeks toward a target VO2 max. It is built from phases (base, build, peak) with a lighter week every 3–4 weeks.
 - **Rolling detail:** the next 1–2 weeks are fully specified (every interval). Later weeks are outlined by session type and get filled in as they approach. Adapting therefore feels natural instead of like constant rewriting.
-- **Week view:** each session shows its type ("4 × 4 min hard", "Easy aerobic 30 min", "Benchmark: 12-minute test"), its duration, and an intensity strip.
+- **Week view:** each session shows its name ("4 × 4 min", "Aerobic base", "Fitness test"), its duration, its effort, and an intensity strip. The name never repeats the duration or effort shown beside it.
 - **Edit by talking:**
   - Examples: "Move Thursday to Friday." "I'm travelling 15–22 Dec, hotel gym only." "Keep sessions under 30 minutes." "Swap Saturday's run for the bike."
   - Kesta shows a **change preview** (moved, removed or changed items, each with a one-line reason). The user chooses Apply or Cancel. Applied edits can be undone.

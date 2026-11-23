@@ -91,4 +91,4 @@ Kesta is entered in two hackathons. This file is the source of truth for the rul
 
 ## Disclosure text (both forms)
 
-> Kesta was built from scratch during the submission period. Third-party components: Firebase Apple SDK (Apache-2.0); Snap Lens Studio packages (SpectaclesInteractionKit, SpectaclesUIKit, Motion, Icons) and the CLAD plugin; Apple frameworks (SwiftUI, FoundationModels, HealthKit, CoreLocation, ActivityKit). AI coding assistants were used throughout.
+> Kesta was built from scratch during the submission period. Third-party components: Firebase Apple SDK (Apache-2.0); Snap Lens Studio packages (SpectaclesInteractionKit, SpectaclesUIKit, Motion, Icons, and for tests LEAF with its Bitmoji 3D dependency) and the CLAD plugin; Apple frameworks (SwiftUI, FoundationModels, HealthKit, CoreLocation, ActivityKit). AI coding assistants were used throughout.

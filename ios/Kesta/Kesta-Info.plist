@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged with the generated Info.plist. Holds only what build settings can't express. -->
+<plist version="1.0">
+<dict>
+	<key>UILaunchScreen</key>
+	<dict>
+		<!-- The launch screen matches the first screen's board ground, so launch has no white flash. -->
+		<key>UIColorName</key>
+		<string>BoardGround</string>
+	</dict>
+</dict>
+</plist>

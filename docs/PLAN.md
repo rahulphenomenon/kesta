@@ -1,0 +1,91 @@
+# Build Plan
+
+Dates are 2026. Update the status column as work lands, and keep this file honest.
+
+## iPhone app → Firebase #BuildHybridAI (due Mon Nov 30, 2 PM PT)
+
+| Dates | Milestone | Done when | Status |
+|---|---|---|---|
+| Nov 17 | Foundations | Product, training, architecture and hackathon docs; agent instructions; license | in progress |
+| Nov 18 | Skeleton | Xcode project in `ios/` builds and runs; Firebase configured (Auth anonymous, Firestore, App Check debug, Remote Config); hybrid "hello" call shows the on-device/cloud badge in the Simulator | done, except the first real cloud call (needs the user's OK): see Nov 18 notes |
+| Nov 19 | Domain core | `TrainingKit` models, interval grammar, `TrainingRules` (zones, formulas, progression and safety clamps) with unit tests | done: see Nov 19–23 notes |
+| Nov 20–21 | Plan generation | Onboarding flow; cloud block outline plus on-device week detail; progressive plan reveal; Firestore persistence; week view and Today | done: AI-shaped plans (Gemini 4 Hydrogen, on-device fallback, rules always decide) and Firestore sync verified in the Simulator; `detailWeek` deferred (see Nov 19–23 notes) |
+| Nov 22–23 | Session engine | Interval state machine, voice and haptics, demo HR signal, GPS (simulated route), live screen, crash-safe state | |
+| Nov 24 | Mid-session adaptation | Triggers, then rules, then the on-device coach phrasing it; works in airplane mode | |
+| Nov 25 | Debrief and adapt | Effort check, summary, coach note, post-session plan adjustment | |
+| Nov 26 | Edit by talking | Plain-language edits produce a change preview, apply, undo; hybrid routing | |
+| Nov 27 | Benchmarks and progress | Cooper, 1.5-mile and ramp test; VO2 max chart with sources; fitness band | |
+| Nov 28 | Polish | Design pass, accessibility pass, edge cases, performance; P1 items if time allows (Live Activity, Health write-back) | |
+| Nov 29 | Ship | Repo public with README; video recorded, edited and uploaded; Devpost form submitted by 6 PM PT | |
+| Nov 30 | Buffer | Fixes only, before 2 PM PT | |
+
+### Nov 18 notes
+
+- **Done:**
+  - `ios/Kesta/Kesta.xcodeproj` (target "Kesta", Swift 6, iOS 27.0) links the five Firebase products and KestaKit.
+  - KestaKit has `TrainingKit`, `SessionKit` and `CoachKit` targets, plus `TrainingKitTests` and `CoachKitTests`.
+  - `CoachKit` has the `Coach` protocol, the `HybridRouter` planner (fallback order unit-tested), `FirebaseCoach` (Apple `LanguageModelSession` over `SystemLanguageModel` and `GeminiLanguageModel`, with per-attempt timeouts and typed fallback reasons), `FakeCoach` and copy rules.
+  - Firebase project configured from the CLI: iOS app registered, AI Logic enabled, Anonymous Auth on, Firestore rules and the Remote Config template deployed from `firebase/`, App Check debug token registered, and App Check enforced for Firestore and AI Logic.
+  - Verified in the Simulator (iPhone 18 Pro, iOS 27.2): anonymous sign-in, the Firestore account document (written under App Check enforcement), the App Check token, the Remote Config fetch, and the on-device model ready.
+  - On-device coach check verified in the Simulator: structured output through Apple's on-device model, the source shown on the route chain, about 3 s warm (the model is prewarmed at launch).
+  - Visual language set: the coach's whiteboard (enamel board ground, marker-black ink, coach blue for the coach's words and controls, flat marker colours for the five effort levels), condensed tabular notation numerals, and the marker underline as the signature mark. Tokens live in the asset catalog with light and dark values. App icon ("4×4" with a marker underline) is rendered by `ios/Tools/RenderAppIcon.swift`. The launch screen uses the board colour.
+  - System check verified in light and dark, at AX5, and on the iPhone 17e.
+  - Apple Team ID set on the Firebase iOS app, so App Attest can validate release builds.
+- **Open:**
+  - The cloud badge needs one real Gemini call, which waits for the user's OK (cost rule). Pick Route → Cloud in the System check and run it.
+  - Add the App Attest entitlement on the first device build.
+
+### Nov 19–23 notes
+
+- **Done:**
+  - `TrainingKit` domain: athlete profile, effort scale, session structure (a tree of blocks), session builders for each archetype, and the rule-based planner. The planner enforces the safety rules: no back-to-back hard days, warm-up of 8 min or more, cool-down of 5 min or more, a 15% cap on weekly hard-minute growth, Steady-only intensity with a health-screen flag until clearance, the over-65 beginner gate, and never going over the athlete's longest session. Each goal shapes the plan: "train for an event" fits the block to the event date (6–12 weeks), and "come back from a break" starts one level gentler. Unit-tested in `TrainingKitTests`.
+  - Onboarding: welcome, then goal (with event date), cardio modes, current routine, fitness (12-minute run, 1.5-mile run, lab value or estimate), basics, schedule and the health screen. Number fields share one focus state per screen, accept digits only, cap their length, and parse either decimal separator.
+  - Plan reveal: starting VO2 max with its source, the block's target, and this week's sessions over their interval profiles.
+  - Today (week strip, today's session, coming up), Plan (every week, with phase and lighter weeks), session detail (warm-up, main set, cool-down, how the effort feels) and Settings (health clearance when flagged, start over, the System check under Developer in debug builds).
+  - The plan is stored on device as JSON in Application Support, with complete file protection.
+  - Verified in the Simulator in light and dark, end to end: onboarding, reveal, Today, Plan, session detail, Settings and start over.
+  - **AI-shaped plans** (`outlineBlock`): the rules fix a `PlanFrame` (weeks, phases, days, safety limits, allowed session types per phase). The coach chooses the hard-session type per phase, how easy sessions grow, and one sentence on why the plan suits the athlete. `RuleBasedPlanner` validates and clamps every choice (hostile-guidance tests prove a safe plan either way). The reveal shows the explanation with its source badge. Cloud first (`gemini-4-hydrogen`, low reasoning, about 10 s, 15 s timeout), then on-device, then rules. Verified end to end in the Simulator on device and in the cloud.
+  - **Prompt evals:** a free on-device eval and a cloud eval (one Gemini request per athlete) in `CoachKitTests`, both manual. 18 Gemini calls were used to tune the prompt (budget 30).
+  - **Firestore sync:** profile and current block write through to `users/{uid}` and `users/{uid}/blocks/{blockId}`; an empty iPhone restores from the account (verified by uninstall and reinstall); Start over clears the account copy. Rules deployed.
+- **Open:**
+  - `detailWeek` (AI-chosen session parameters): session parameters come from the rules' progression ladders for now.
+  - Restoring from the account shows onboarding for a moment before the plan appears.
+  - Benchmarks are mentioned in onboarding copy ("a fitness test later") and land on Nov 27.
+
+## Lens → Learn AR with SPECS (due Mon Dec 7, 5 PM ET)
+
+| Dates | Milestone | Done when | Status |
+|---|---|---|---|
+| Nov 17–18 | Plan | The user runs `plan-lens`; `devpost/design-brief.md` is approved | done |
+| Nov 18–19 | First build | CLAD builds the brief; LEAF tests for each done criterion run in the preview | done Nov 17: all 5 LEAF scenarios pass in preview (225 checks); open design question on HR color at interval starts |
+| Nov 20–Dec 2 | Iterate | Review in the preview against the brief's "After the build" checks; design notes, then fixes; align the session format with iOS | |
+| Nov 18–21 | Three stations (brief Amendment 1) | Cross trainer (Zone 2) and treadmill (fartlek) stations with their own panels; one workout at a time; treadmill capture (DEMO); Link Kesta + workouts from the app + Save to Kesta (Amendment 2); LEAF tests for done criteria 6–10 | in progress: three stations built in the scene (stand-ins, panels, treadmill console) and running; linking, app workouts and Save to Kesta written and running in "not set up" mode. Next: live link test (needs the Firebase values in `Assets/Scripts/KestaFirebaseConfig.ts` and the rules deployed), visual pass on new screens, LEAF tests for criteria 6–10, re-run 1–5 |
+| Dec 3 | Live review | Submit for the live project review; apply the feedback | |
+| Dec 4–5 | Polish and video | Preview recording, design-process segment, edit | |
+| Dec 6 | Ship | Devpost form submitted by 6 PM ET | |
+| Dec 7 | Buffer | Fixes only, before 5 PM ET | |
+
+## Decisions log
+
+- **2026-11-18:**
+  - Lens Amendment 1: bike, cross trainer and treadmill stations. Cross trainer runs Zone 2 (`easy_aerobic`), treadmill runs fartlek (new `fartlek` archetype in TRAINING.md). Each demo workout is 5:00.
+  - Treadmill capture in the preview reads the virtual console (labeled DEMO, source `demo`). Real camera capture is not built.
+  - Lens Amendment 2: the Lens links to the user's account through a one-time code (`lensLinks/{code}` → `lenses/{lensUid}`). The app sends workouts per machine (`lenses/{lensUid}/workouts/{machine}`) and imports finished ones (`lenses/{lensUid}/results`). Contract: ARCHITECTURE.md §6 and `firebase/firestore.rules`. This replaces the earlier per-workout handoff code.
+  - **Tracked for iOS (separate agent):** Settings → Link glasses (enter code, link, unlink); send the next planned session per machine after `TrainingRules`; import results into `users/{uid}/sessions` (rules for that path still to add) and delete them.
+
+- **2026-11-17:**
+  - Product name: Kesta. One public monorepo for both entries; Apache-2.0.
+  - iOS only, with no web companion.
+  - Apple Watch is deferred but designed for, through device-neutral session sources and displays.
+  - All sensors are simulated for demos (demo signals mode, clearly labeled). On-device inference is demoed in the Simulator (this Mac has Apple Intelligence); cloud fallback is demoed on a real iPhone without Apple Intelligence.
+  - No Google quota account for now; reconsider by Nov 25 only if a feature needs it.
+  - All effort goes to the current Specs round.
+  - **Hybrid AI uses the native iOS 27 integration.**
+    - It runs on Firebase Apple SDK 13.2+ (latest), with `GeminiLanguageModel` inside Apple's `LanguageModelSession` alongside `SystemLanguageModel`, routed by our `HybridRouter`. Deployment target: iOS 27.
+    - We rejected pinning the SDK to 12.19.x for the removed `HybridModel`. That is an interim API Firebase dropped in 13.0 (2026-10-07, before the hackathon opened); building on it would be dead-end tech debt for a real app. Firebase's own Foundation Models guide (updated 2026-11-16) is the go-forward path.
+  - On-device inference is limited while the app is in the background. Mid-session coaching therefore uses a session playbook prepared on-device at session start (it works while locked and offline). Fresh on-device lines are generated while the app is in the foreground.
+- **2026-11-17 (iOS skeleton):**
+  - The Firebase account was at its project quota, so Kesta uses an existing development project that was repurposed for it. The project ID is kept out of the repo (`.firebaserc` and `GoogleService-Info.plist` are git-ignored).
+  - The Xcode project lives at `ios/Kesta/` (the Xcode 27 default layout), not `ios/` directly.
+  - `CoachKitTests` was added beside `TrainingKitTests`, because the router's fallback order is safety-relevant and the testing strategy names it.
+  - The app opened on the System check until onboarding landed. It now lives in Settings → Developer (debug builds only).

@@ -1,0 +1,66 @@
+import Foundation
+import TrainingKit
+
+/// A deterministic coach for SwiftUI previews, tests and fixture-driven development.
+/// It never calls a model.
+public struct FakeCoach: Coach {
+    public var source: CoachSource
+    public var latency: Duration
+
+    /// - Parameters:
+    ///   - source: the path to pretend answered.
+    ///   - latency: a delay before answering, to preview loading states.
+    public init(source: CoachSource = .onDevice, latency: Duration = .zero) {
+        self.source = source
+        self.latency = latency
+    }
+
+    @concurrent public func prewarm() async {}
+
+    public func connectionCheck() async -> CoachResult<CoachGreeting> {
+        if latency > .zero {
+            try? await Task.sleep(for: latency)
+        }
+        let line = source == .rules ? CoachTemplates.greeting : "Good to see you. Let's warm up and get to work."
+        return CoachResult(
+            value: CoachGreeting(line: line),
+            source: source,
+            task: .connectionCheck,
+            promptVersion: PromptLibrary.connectionCheck.version,
+            attempts: attempts
+        )
+    }
+
+    /// The rules' defaults with gradual easy growth, so previews show a coach-shaped plan.
+    public func outlineBlock(for frame: PlanFrame) async -> CoachResult<BlockOutline> {
+        if latency > .zero {
+            try? await Task.sleep(for: latency)
+        }
+        let outline = source == .rules
+            ? BlockOutline.rulesOnly(frame: frame)
+            : BlockOutline.validated(
+                slots: frame.defaults.hardSlots,
+                easyGrowth: .gradual,
+                fit: "That builds your fitness steadily on the days you have.",
+                frame: frame
+            )
+        return CoachResult(value: outline, source: source, task: .outlineBlock, promptVersion: 1, attempts: attempts)
+    }
+
+    private var attempts: [CoachAttempt] {
+        switch source {
+        case .onDevice:
+            [CoachAttempt(route: .onDevice, outcome: .succeeded, duration: .milliseconds(640))]
+        case .cloud(let model):
+            [
+                CoachAttempt(route: .onDevice, outcome: .skipped(.onDeviceUnavailable(.deviceNotEligible))),
+                CoachAttempt(route: .cloud(model: model), outcome: .succeeded, duration: .milliseconds(1180)),
+            ]
+        case .rules:
+            [
+                CoachAttempt(route: .onDevice, outcome: .skipped(.onDeviceUnavailable(.appleIntelligenceNotEnabled))),
+                CoachAttempt(route: .cloud(model: "gemini-3.5-flash-lite"), outcome: .skipped(.offline)),
+            ]
+        }
+    }
+}

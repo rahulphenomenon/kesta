@@ -1,0 +1,48 @@
+- !<AssetImportMetadata/00ba0a82-2e56-4d9f-8c8a-5929f96facdf>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> e415ce20-2e6c-46cf-bf78-a21822570628
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> e415ce20-2e6c-46cf-bf78-a21822570628
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> b130dac1-163e-4847-a6d8-39ad1430805c
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/b130dac1-163e-4847-a6d8-39ad1430805c>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 79191f46-5ef7-4579-816e-55fe134d0c59
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    {}
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    -
+      {}
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @ui {"widget":"label", "label":"<span style=\"color: #60A5FA;\">KestaTreadmillScreen – simulated treadmill console (DEMO)</span>"}'

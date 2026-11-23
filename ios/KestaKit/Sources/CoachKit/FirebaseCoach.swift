@@ -1,0 +1,276 @@
+import FirebaseAILogic
+import Foundation
+import FoundationModels
+import Synchronization
+import TrainingKit
+import os
+
+/// Live inputs the coach reads on every request. The app supplies them.
+public struct CoachEnvironment: Sendable {
+    public var configuration: @Sendable () async -> CoachConfiguration
+    public var isForeground: @Sendable () async -> Bool
+    public var isOnline: @Sendable () async -> Bool
+
+    public init(
+        configuration: @escaping @Sendable () async -> CoachConfiguration,
+        isForeground: @escaping @Sendable () async -> Bool,
+        isOnline: @escaping @Sendable () async -> Bool
+    ) {
+        self.configuration = configuration
+        self.isForeground = isForeground
+        self.isOnline = isOnline
+    }
+}
+
+/// The production coach: Apple's on-device model and Gemini through Firebase AI Logic, both run
+/// through Apple's `LanguageModelSession`, chosen per request by `HybridRouter`.
+///
+/// This is the only type that talks to models (docs/ARCHITECTURE.md §2).
+public final class FirebaseCoach: Coach {
+    private let ai: FirebaseAI
+    private let environment: CoachEnvironment
+    private let router = HybridRouter()
+    private let logger = Logger(subsystem: "app.kesta", category: "Coach")
+    /// Token counts of each prompt's fixed parts (instructions and output schema), keyed by task
+    /// and prompt version. They never change for a version, so they're measured once.
+    private let fixedTokenCounts = Mutex<[String: Int]>([:])
+
+    /// - Parameter ai: a `FirebaseAI` instance. Create it after `FirebaseApp.configure()`.
+    public init(ai: FirebaseAI, environment: CoachEnvironment) {
+        self.ai = ai
+        self.environment = environment
+    }
+
+    /// The on-device model's availability right now. Observable: SwiftUI views that read it
+    /// update when Apple Intelligence is turned on or the model finishes downloading.
+    public static var onDeviceStatus: RoutingConditions.OnDeviceStatus {
+        switch SystemLanguageModel.default.availability {
+        case .available: .available
+        case .unavailable(let reason): .unavailable(unavailability(reason))
+        }
+    }
+
+    @concurrent public func prewarm() async {
+        guard Self.onDeviceStatus == .available else { return }
+        LanguageModelSession(model: SystemLanguageModel.default, instructions: Instructions(PromptLibrary.coachRole))
+            .prewarm()
+        logger.info("Prewarmed the on-device model")
+    }
+
+    public func connectionCheck() async -> CoachResult<CoachGreeting> {
+        await run(
+            PromptLibrary.connectionCheck,
+            generating: GreetingOutput.self,
+            validate: { output in
+                CopyRules.validatedLine(output.line, maxWords: 12, allowsDigits: false).map(CoachGreeting.init)
+            },
+            fallback: CoachGreeting(line: CoachTemplates.greeting)
+        )
+    }
+
+    public func outlineBlock(for frame: PlanFrame) async -> CoachResult<BlockOutline> {
+        await run(
+            PromptLibrary.outlineBlock(frame),
+            generating: BlockOutlineOutput.self,
+            validate: { output in
+                let slots = output.hardSlots.map { SlotGuidance(base: $0.base.archetype, build: $0.build.archetype, peak: $0.peak.archetype) }
+                return BlockOutline.validated(slots: slots, easyGrowth: output.easyGrowth.progression, fit: output.fit, frame: frame)
+            },
+            fallback: BlockOutline.rulesOnly(frame: frame)
+        )
+    }
+
+    // MARK: - Routing and execution
+
+    private func run<Output: Generable & Sendable, Value: Sendable>(
+        _ prompt: CoachPrompt,
+        generating outputType: Output.Type,
+        validate: @Sendable (Output) -> Value?,
+        fallback: @autoclosure () -> Value
+    ) async -> CoachResult<Value> {
+        let configuration = await environment.configuration()
+        let mode = configuration.mode(for: prompt.task)
+        let cloudModel = configuration.cloudModel(for: prompt.task)
+        var conditions = RoutingConditions(
+            onDevice: Self.onDeviceStatus,
+            onDeviceTokenEstimate: nil,
+            onDeviceContextSize: SystemLanguageModel.default.contextSize,
+            isForeground: await environment.isForeground(),
+            isOnline: await environment.isOnline()
+        )
+        var plan = router.plan(mode: mode, cloudModel: cloudModel, conditions: conditions)
+        // Measure the prompt only when on-device is the first model tried, so a request that
+        // can't fit goes straight to the next route. When on-device is only the fallback, the
+        // measurement would delay the first model; its own context error covers that case.
+        if plan.first(where: { if case .attempt = $0 { true } else { false } }) == .attempt(.onDevice) {
+            conditions.onDeviceTokenEstimate = await onDeviceTokenEstimate(for: prompt, outputType: outputType, budget: measurementBudget(for: prompt.task, configuration: configuration))
+            plan = router.plan(mode: mode, cloudModel: cloudModel, conditions: conditions)
+        }
+
+        var attempts: [CoachAttempt] = []
+        for decision in plan {
+            guard case .attempt(let route) = decision else {
+                if case .skip(let route, let reason) = decision {
+                    attempts.append(CoachAttempt(route: route, outcome: .skipped(reason)))
+                }
+                continue
+            }
+            let clock = ContinuousClock()
+            let start = clock.now
+            do {
+                let output = try await generate(prompt, outputType, on: route, timeout: timeout(for: prompt.task, route: route, configuration: configuration))
+                let duration = clock.now - start
+                if let value = validate(output) {
+                    attempts.append(CoachAttempt(route: route, outcome: .succeeded, duration: duration))
+                    logger.info("\(prompt.task.rawValue, privacy: .public) answered by \(String(describing: route), privacy: .public)")
+                    return CoachResult(value: value, source: CoachSource(route), task: prompt.task, promptVersion: prompt.version, attempts: attempts)
+                }
+                attempts.append(CoachAttempt(route: route, outcome: .failed(.rejectedByRules), duration: duration))
+            } catch {
+                // The caller went away: stop here instead of trying the next model.
+                if Task.isCancelled {
+                    attempts.append(CoachAttempt(route: route, outcome: .failed(.cancelled), duration: clock.now - start))
+                    return CoachResult(value: fallback(), source: .rules, task: prompt.task, promptVersion: prompt.version, attempts: attempts)
+                }
+                let reason = Self.fallbackReason(for: error)
+                attempts.append(CoachAttempt(route: route, outcome: .failed(reason), duration: clock.now - start))
+                logger.notice("\(prompt.task.rawValue, privacy: .public) failed on \(String(describing: route), privacy: .public): \(String(describing: reason), privacy: .public)")
+            }
+        }
+        logger.notice("\(prompt.task.rawValue, privacy: .public) fell back to rules")
+        return CoachResult(value: fallback(), source: .rules, task: prompt.task, promptVersion: prompt.version, attempts: attempts)
+    }
+
+    /// The prompt's size on the on-device tokenizer, plus response headroom. `nil` if it can't be
+    /// measured in time; the router then lets on-device try, and a context error falls back.
+    private func onDeviceTokenEstimate<Output: Generable>(for prompt: CoachPrompt, outputType: Output.Type, budget: Duration) async -> Int? {
+        let key = "\(prompt.task.rawValue).\(prompt.version)"
+        let cachedFixed = fixedTokenCounts.withLock { $0[key] }
+        let instructions = prompt.instructions
+        let text = prompt.text
+        do {
+            let (fixed, variable) = try await withDeadline(budget) {
+                let model = SystemLanguageModel.default
+                let fixed: Int = if let cachedFixed {
+                    cachedFixed
+                } else {
+                    try await model.tokenCount(for: Instructions(instructions)) + model.tokenCount(for: Output.generationSchema)
+                }
+                return (fixed, try await model.tokenCount(for: text))
+            }
+            fixedTokenCounts.withLock { $0[key] = fixed }
+            return fixed + variable + prompt.maximumResponseTokens
+        } catch {
+            logger.notice("Token count unavailable: \(String(describing: type(of: error)), privacy: .public)")
+            return nil
+        }
+    }
+
+    private func generate<Output: Generable & Sendable>(
+        _ prompt: CoachPrompt,
+        _ outputType: Output.Type,
+        on route: ModelRoute,
+        timeout: Duration
+    ) async throws -> Output {
+        let ai = self.ai
+        return try await withDeadline(timeout) {
+            // A fresh single-turn session per attempt (docs/ARCHITECTURE.md §4.3).
+            switch route {
+            case .onDevice:
+                let options = GenerationOptions(samplingMode: prompt.greedy ? .greedy : nil, maximumResponseTokens: prompt.maximumResponseTokens)
+                let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: Instructions(prompt.instructions))
+                return try await session.respond(to: prompt.text, generating: Output.self, options: options).content
+            case .cloud(let name):
+                // Gemini 3.6 and later ignore sampling settings, and Gemini 4 rejects some values,
+                // so the cloud gets no sampling mode. No token cap either: on Gemini it would cap
+                // thinking as well as the answer, and Firebase doesn't apply it from Apple's API yet.
+                let options = GenerationOptions()
+                let instructions = [prompt.instructions, prompt.cloudExamples].compactMap(\.self).joined(separator: "\n\n")
+                let session = LanguageModelSession(model: ai.geminiLanguageModel(name: name), instructions: Instructions(instructions))
+                let context = ContextOptions(includeSchemaInPrompt: true, reasoningLevel: prompt.cloudReasoning.map(Self.reasoningLevel))
+                return try await session.respond(to: prompt.text, generating: Output.self, options: options, contextOptions: context).content
+            }
+        }
+    }
+
+    private func timeout(for task: CoachTask, route: ModelRoute, configuration: CoachConfiguration) -> Duration {
+        switch (task, route) {
+        case (.adaptInSession, .onDevice): configuration.adaptBudget
+        // The first on-device request after launch also loads the model.
+        case (_, .onDevice): .seconds(20)
+        // The athlete watches the plan being built; a stalled request falls back quickly.
+        case (.outlineBlock, .cloud): .seconds(15)
+        case (_, .cloud): .seconds(30)
+        }
+    }
+
+    private func measurementBudget(for task: CoachTask, configuration: CoachConfiguration) -> Duration {
+        task == .adaptInSession ? configuration.adaptBudget / 3 : .seconds(2)
+    }
+
+    private static func reasoningLevel(_ reasoning: CloudReasoning) -> ContextOptions.ReasoningLevel {
+        switch reasoning {
+        case .light: .light
+        case .moderate: .moderate
+        }
+    }
+
+    // MARK: - Error mapping
+
+    static func fallbackReason(for error: any Error) -> FallbackReason {
+        switch error {
+        case is DeadlineExceeded:
+            return .timedOut
+        case is CancellationError:
+            return .cancelled
+        case let error as LanguageModelError:
+            return fallbackReason(for: error)
+        case let error as GeminiLanguageModel.Error:
+            return fallbackReason(for: error)
+        case is GeneratedContent.ParsingError:
+            return .invalidResponse
+        case let error as SystemLanguageModel.Error:
+            switch error {
+            case .assetsUnavailable: return .onDeviceUnavailable(.modelNotReady)
+            @unknown default: return .unexpectedError(type: "SystemLanguageModel.Error")
+            }
+        default:
+            return .unexpectedError(type: String(describing: type(of: error)))
+        }
+    }
+
+    private static func fallbackReason(for error: LanguageModelError) -> FallbackReason {
+        switch error {
+        case .contextSizeExceeded: .contextSizeExceeded
+        case .rateLimited: .rateLimited
+        case .guardrailViolation: .guardrailViolation
+        case .refusal: .refusal
+        case .timeout: .timedOut
+        case .unsupportedLanguageOrLocale: .unsupportedLanguage
+        case .unsupportedGenerationGuide, .unsupportedCapability, .unsupportedTranscriptContent: .unsupportedRequest
+        default: .unexpectedError(type: "LanguageModelError")
+        }
+    }
+
+    private static func fallbackReason(for error: GeminiLanguageModel.Error) -> FallbackReason {
+        switch error {
+        case .serviceUnavailable: .serviceUnavailable
+        // Firebase maps every URLError, including a cancelled request, to networkFailure.
+        // Cancellation is caught before this mapping runs (see `run`).
+        case .networkFailure: .networkFailure
+        case .modelNotFound: .modelNotFound
+        case .apiError: .cloudAPIError
+        case .invalidResponse: .invalidResponse
+        @unknown default: .unexpectedError(type: "GeminiLanguageModel.Error")
+        }
+    }
+
+    private static func unavailability(_ reason: SystemLanguageModel.Availability.UnavailableReason) -> OnDeviceUnavailability {
+        switch reason {
+        case .deviceNotEligible: .deviceNotEligible
+        case .appleIntelligenceNotEnabled: .appleIntelligenceNotEnabled
+        case .modelNotReady: .modelNotReady
+        @unknown default: .unknown
+        }
+    }
+}

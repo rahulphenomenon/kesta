@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Bundled Remote Config defaults. Keep in sync with firebase/remoteconfig.template.json. -->
+<plist version="1.0">
+<dict>
+	<key>ai_cloud_model</key>
+	<string>gemini-4-hydrogen</string>
+	<key>ai_cloud_model_fast</key>
+	<string>gemini-3.5-flash-lite</string>
+	<key>ai_routing</key>
+	<string>{}</string>
+	<key>ai_adapt_budget_ms</key>
+	<integer>1500</integer>
+</dict>
+</plist>

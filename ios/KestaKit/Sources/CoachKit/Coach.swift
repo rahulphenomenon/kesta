@@ -1,0 +1,71 @@
+import Foundation
+import TrainingKit
+
+/// Kesta's AI coach. Every AI call in the app goes through this protocol.
+///
+/// Methods never throw: when no model can answer, the coach returns a rules-based value with
+/// `source == .rules`, so the app always works (docs/ARCHITECTURE.md §1, design rule 2).
+public protocol Coach: Sendable {
+    /// One short greeting line. Proves the full AI path (routing, model, structured output,
+    /// output rules) without touching training data.
+    func connectionCheck() async -> CoachResult<CoachGreeting>
+
+    /// The coach's choices for a new training block, inside the frame the rules set. The rules
+    /// validate every choice again when they build the block (`RuleBasedPlanner`). Falls back to
+    /// the rules' own plan, with `guidance == nil`.
+    func outlineBlock(for frame: PlanFrame) async -> CoachResult<BlockOutline>
+
+    /// Loads the on-device model ahead of the first request, so the first answer isn't slowed by
+    /// model loading. Free, local, and a no-op when the model is unavailable. Runs off the
+    /// caller's actor: loading takes seconds and must never hold up the UI.
+    @concurrent func prewarm() async
+}
+
+/// The output of `Coach.connectionCheck()`.
+public struct CoachGreeting: Hashable, Sendable {
+    public let line: String
+
+    public init(line: String) {
+        self.line = line
+    }
+}
+
+/// The output of `Coach.outlineBlock(for:)`.
+public struct BlockOutline: Hashable, Sendable {
+    /// The coach's choices, or `nil` when the rules planned alone.
+    public let guidance: PlanGuidance?
+    /// Two sentences on the plan's approach, in the coach's voice.
+    public let reason: String
+
+    public init(guidance: PlanGuidance?, reason: String) {
+        self.guidance = guidance
+        self.reason = reason
+    }
+
+    /// How many of the coach's choices the rules replaced. Zero for rules-only outlines.
+    public var replacedChoices: Int { _replacedChoices }
+    private var _replacedChoices = 0
+
+    /// Turns a model's choices into an outline. AI proposes, rules decide: any session type the
+    /// frame doesn't allow is replaced by the rules' choice, and a sentence that breaks the copy
+    /// rules is replaced by the standard one. The explanation is written from the choices that
+    /// stand, so it always matches the plan.
+    static func validated(slots: [SlotGuidance], easyGrowth: EasyProgression, fit: String, frame: PlanFrame) -> BlockOutline {
+        let resolved = frame.resolve(slots)
+        var replaced = resolved.replaced
+        let checkedFit = CopyRules.validatedText(CopyRules.asSentence(fit), maxSentences: 1, maxWords: 25, allowsDigits: false)
+            .flatMap { CopyRules.mentionsStrength($0) || (frame.goal != .trainForEvent && CopyRules.mentionsEvent($0)) ? nil : $0 }
+        if checkedFit == nil { replaced += 1 }
+        var outline = BlockOutline(
+            guidance: PlanGuidance(hardSlots: resolved.slots, easyMinutes: easyGrowth.minutes(in: frame)),
+            reason: PlanStory.progression(slots: resolved.slots, frame: frame) + " " + (checkedFit ?? CoachTemplates.planFit)
+        )
+        outline._replacedChoices = replaced
+        return outline
+    }
+
+    /// The rules' own plan, explained the same way.
+    static func rulesOnly(frame: PlanFrame) -> BlockOutline {
+        BlockOutline(guidance: nil, reason: PlanStory.progression(slots: frame.defaults.hardSlots, frame: frame) + " " + CoachTemplates.planFit)
+    }
+}

@@ -5,6 +5,12 @@
     - !<own> 00000000-0000-0065-0000-000000000064
     - !<own> 0005641c-028d-459a-0000-000000014b4d
     - !<own> f5d74682-203a-4970-81ea-9fa7b88c96bb
+    - !<own> 5d89d367-9522-4f4e-a826-daa0d4ec86d4
+    - !<own> e92f2a1c-c76f-4f86-9ce7-40329a764ab0
+    - !<own> 8b70557a-191e-4334-b2f0-67cb9ee263fd
+    - !<own> 5712ccf1-c947-4e1a-9bb0-9f265850b98b
+    - !<own> e4c193cb-c163-4d15-8cb6-fcf3888e3311
+    - !<own> 6b643554-1f89-400f-a131-17ad6b432edd
   layers: !<Layers/267ee9a7-aff2-4f9d-9a49-f71214747d03>
     userLayers:
       - id: 1
@@ -34,6 +40,7 @@
   Components:
     - !<own> 00000000-0000-0065-0000-000000000065
     - !<own> e5553c8a-0b7e-4ef4-92d9-3e1318fb82c1
+    - !<own> 0a9f9060-a83e-4789-9f3e-41a19a7a8708
 - !<Camera/00000000-0000-0065-0000-000000000065>
   PrefabRemaps:
     []
@@ -192,6 +199,26 @@
     - !<own> 276368e3-f687-4cc6-947d-24de3a78c9af
   Components:
     []
+- !<RenderMeshVisual/0404252f-2131-464f-9f84-b2223f4b1ddf>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 982e4d71-a939-4df9-ac94-cba5eb35720b
+  Mesh: !<reference> 742eac2d-3ba7-482e-b313-d38336e31b37
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
 - !<SceneObject/0451d993-a1f7-464e-9b69-32c0d9af8ed7>
   PrefabRemaps:
     []
@@ -237,6 +264,36 @@
     []
   Components:
     []
+- !<SceneObject/06c7d041-6495-472f-9840-131025e4d29c>
+  PrefabRemaps:
+    []
+  Name: KestaTMRailLeft
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: -38.000000, y: -62.000000, z: -60.000000}
+    Rotation: {x: 90.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 3.000000, y: 46.000000, z: 3.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 0404252f-2131-464f-9f84-b2223f4b1ddf
+- !<SceneObject/06cf036b-6d24-44bb-abd4-a67d4d724cc9>
+  PrefabRemaps:
+    []
+  Name: KestaTreadmillMain
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 1b4900e5-401c-4393-87d6-62ecfcf6d856
 - !<ScriptComponent/0847d2bb-a13f-4c4a-a404-169f67308f6f>
   PrefabRemaps:
     []
@@ -301,6 +358,11 @@
     - !<own> 05147ea1-cb6b-4629-9484-199a4aa4d92a
   Components:
     []
+- !<AudioListenerComponent/0a9f9060-a83e-4789-9f3e-41a19a7a8708>
+  PrefabRemaps:
+    []
+  Name: Audio Listener
+  Enabled: true
 - !<SceneObject/0c355300-e635-47c1-a8c3-5ddef30b8824>
   PrefabRemaps:
     []
@@ -316,6 +378,26 @@
     - !<own> d90b4bdf-2fbf-4edc-afa1-d23c2d5ba257
   Components:
     []
+- !<RenderMeshVisual/0c5befb3-67b1-41fb-ad1c-b8a8ff9ac07b>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 982e4d71-a939-4df9-ac94-cba5eb35720b
+  Mesh: !<reference> 742eac2d-3ba7-482e-b313-d38336e31b37
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
 - !<SceneObject/0cffb60e-73f6-43c5-bb4f-286d39e0f1f6>
   PrefabRemaps:
     []
@@ -433,6 +515,41 @@
     - !<own> a6af4948-9adc-4052-ae22-db902dd2764e
   Components:
     []
+- !<RenderMeshVisual/1275fd13-0f3c-4348-878d-902d7e557949>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 982e4d71-a939-4df9-ac94-cba5eb35720b
+  Mesh: !<reference> fb65095c-445a-4e5b-ac88-793c01bf138b
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<SceneObject/17c02d60-b467-44f1-a205-1f7743539c85>
+  PrefabRemaps:
+    []
+  Name: KestaTMUprightRight
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 38.000000, y: -108.000000, z: -88.000000}
+    Rotation: {x: 8.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 4.000000, y: 104.000000, z: 4.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> b9d87ad5-1cd1-45fa-ac83-391b540ead96
 - !<SceneObject/181c239f-175e-4912-94fc-d37a2599b2d6>
   PrefabRemaps:
     []
@@ -448,6 +565,74 @@
     []
   Components:
     []
+- !<SceneObject/18ecd81e-a95f-437c-8b8c-4e347f00400e>
+  PrefabRemaps:
+    []
+  Name: KestaPlanView
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -17.400000, z: 0.300000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> a4510e22-0192-461e-be64-23c483a22c7d
+- !<ScriptComponent/1b4900e5-401c-4393-87d6-62ecfcf6d856>
+  PrefabRemaps:
+    []
+  Name: KestaMain
+  Enabled: true
+  ScriptAsset: !<reference> 485c113f-0bd6-46c0-9eaf-18e90fdd3c13
+  ScriptInputsDefault:
+    timeScale: true
+    logEvents: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      machine: treadmill
+      panel: !<MappingBased.AssignableType_1> f188ee98-acbd-4ed7-ab56-7e051cd2e862
+      plan: !<MappingBased.AssignableType_2> eccdcf74-992f-442f-99f1-e7eb59be62ac
+      audio: !<MappingBased.AssignableType_3> 373bef94-b162-4aed-becd-93e633e07b59
+      treadmillScreen: !<MappingBased.AssignableType_4> 897cca3b-9b97-41e1-a40c-f1cea7d12051
+      timeScale: !<float> 1.000000
+      logEvents: true
+  ScriptTypes:
+    "":
+      {}
+- !<SceneObject/1d0bdde1-0d15-4f77-99a6-7f795ade199b>
+  PrefabRemaps:
+    []
+  Name: KestaGripRight
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 24.500000, y: -40.000000, z: -72.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 90.000000}
+    Scale: {x: 3.600000, y: 11.000000, z: 3.600000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 3ca8d2df-5520-431b-a905-cd87add19a67
+- !<SceneObject/1e5bee19-0037-4aca-abdc-ec0b0019280a>
+  PrefabRemaps:
+    []
+  Name: KestaConsole
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -37.000000, z: -76.000000}
+    Rotation: {x: -20.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 12.000000, y: 5.000000, z: 3.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> f01a2d49-de7e-4b97-bab6-fe06bf520293
 - !<RenderMeshVisual/1f969daa-5809-4500-b314-98d91ccba131>
   PrefabRemaps:
     []
@@ -630,6 +815,22 @@
     ring-3_end_end_end: !<reference> b93dfa60-41bd-4999-ac0f-4b2f1df2bdaf
     thumb-3_end_end_end_end: !<reference> 08e3cc22-f2e1-49fb-9ddc-145fe6547ce3
     pinky-3_end_end: !<reference> d08269e3-acd4-4156-b5b9-477ca259611d
+- !<ScriptComponent/2d217cfd-103d-4109-a438-8a7bda31c8d5>
+  PrefabRemaps:
+    []
+  Name: LeafIndex
+  Enabled: true
+  ScriptAsset: !<reference> 05ed7260-0b4e-4b64-bfd0-2cb0da1a10b1
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/2dae2a27-8ce6-466a-8bff-622195c1b3a8>
   PrefabRemaps:
     []
@@ -645,6 +846,44 @@
     - !<own> a7da4af4-3d84-4acd-a31e-920a56b4c5c8
   Components:
     []
+- !<ScriptComponent/2df8bef4-0aad-43a0-8f52-3b189359cd34>
+  PrefabRemaps:
+    []
+  Name: KestaAudioController
+  Enabled: true
+  ScriptAsset: !<reference> 7f21ed1b-634f-4bec-963f-afecca1639f7
+  ScriptInputsDefault:
+    volume: true
+    attenuationStartCm: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      pushChime: !<reference.AudioTrackAsset> 69117534-5984-40e9-b360-75c778f5c107
+      easeOffChime: !<reference.AudioTrackAsset> 40847a91-f8af-444c-8674-152a24dba430
+      beep: !<reference.AudioTrackAsset> 1781f0f2-30b9-4962-9403-f59986ca88b2
+      intervalTone: !<reference.AudioTrackAsset> 29c8b48f-ec66-4b9d-bc64-47ea7fbfcad0
+      finishChime: !<reference.AudioTrackAsset> f2169f37-19a4-491d-8526-d9c1b8db3a3a
+      volume: 0.900000
+      attenuationStartCm: !<float> 60.000000
+  ScriptTypes:
+    "":
+      {}
+- !<SceneObject/300dc3d1-186d-40a7-b699-5c8ecc466776>
+  PrefabRemaps:
+    []
+  Name: KestaHandlebar
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -40.000000, z: -72.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 90.000000}
+    Scale: {x: 3.000000, y: 40.000000, z: 3.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 9d6f7fe0-56ee-44bf-9000-51cee13fe131
 - !<RenderMeshVisual/335c5f8b-2917-49e8-8af5-220696e9bc09>
   PrefabRemaps:
     []
@@ -700,6 +939,21 @@
   BlendNormals: false
   BlendShapes:
     {}
+- !<SceneObject/355a6d8a-8de2-4cc8-b6e0-ac42ca8d72a9>
+  PrefabRemaps:
+    []
+  Name: KestaCTConsole
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -48.000000, z: -68.000000}
+    Rotation: {x: -30.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 26.000000, y: 13.000000, z: 4.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> e601602f-3b12-4ffd-acda-0d5f69b3b8cd
 - !<SceneObject/3661a02d-e367-4cf5-af47-407a191f4ce2>
   PrefabRemaps:
     []
@@ -716,6 +970,29 @@
     - !<own> cec12eef-3a06-4b4a-b0ba-3de212ca34dc
   Components:
     []
+- !<ScriptComponent/373bef94-b162-4aed-becd-93e633e07b59>
+  PrefabRemaps:
+    []
+  Name: KestaAudioController
+  Enabled: true
+  ScriptAsset: !<reference> 7f21ed1b-634f-4bec-963f-afecca1639f7
+  ScriptInputsDefault:
+    volume: true
+    attenuationStartCm: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      pushChime: !<reference.AudioTrackAsset> 69117534-5984-40e9-b360-75c778f5c107
+      easeOffChime: !<reference.AudioTrackAsset> 40847a91-f8af-444c-8674-152a24dba430
+      beep: !<reference.AudioTrackAsset> 1781f0f2-30b9-4962-9403-f59986ca88b2
+      intervalTone: !<reference.AudioTrackAsset> 29c8b48f-ec66-4b9d-bc64-47ea7fbfcad0
+      finishChime: !<reference.AudioTrackAsset> f2169f37-19a4-491d-8526-d9c1b8db3a3a
+      volume: 0.900000
+      attenuationStartCm: !<float> 60.000000
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/38562bff-09c5-4232-bff1-7ea62a1e7ec5>
   PrefabRemaps:
     []
@@ -731,6 +1008,31 @@
     - !<own> 4051028a-c608-4a97-b3d5-1a3912a7c007
   Components:
     []
+- !<ScriptComponent/399fa1de-fb6f-4df6-9549-e914ff8956c9>
+  PrefabRemaps:
+    []
+  Name: KestaMain
+  Enabled: true
+  ScriptAsset: !<reference> 485c113f-0bd6-46c0-9eaf-18e90fdd3c13
+  ScriptInputsDefault:
+    machine: true
+    treadmillScreen: true
+    timeScale: true
+    logEvents: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      machine: bike
+      panel: !<MappingBased.AssignableType_1> 445513e9-babf-4c89-be0e-716ed5bcf88a
+      plan: !<MappingBased.AssignableType_2> a4510e22-0192-461e-be64-23c483a22c7d
+      audio: !<MappingBased.AssignableType_3> 2df8bef4-0aad-43a0-8f52-3b189359cd34
+      treadmillScreen: !<MappingBased.AssignableType_4> 00000000-0000-0000-0000-000000000000
+      timeScale: !<float> 1.000000
+      logEvents: true
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/3a794764-c758-4d72-9d89-bf3ed978113f>
   PrefabRemaps:
     []
@@ -761,6 +1063,26 @@
     - !<own> 54130007-65c1-48d3-b9df-0866d8112e01
   Components:
     []
+- !<RenderMeshVisual/3ca8d2df-5520-431b-a905-cd87add19a67>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 982e4d71-a939-4df9-ac94-cba5eb35720b
+  Mesh: !<reference> 742eac2d-3ba7-482e-b313-d38336e31b37
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
 - !<SceneObject/3de2c7ea-1525-465a-9056-68565a4014a7>
   PrefabRemaps:
     []
@@ -821,6 +1143,34 @@
     []
   Components:
     []
+- !<ScriptComponent/445513e9-babf-4c89-be0e-716ed5bcf88a>
+  PrefabRemaps:
+    []
+  Name: KestaPanelUI
+  Enabled: true
+  ScriptAsset: !<reference> afe2fb52-19c7-4cee-be51-45bbbe138e41
+  ScriptInputsDefault:
+    machine: true
+    workColor: true
+    restColor: true
+    easyColor: true
+    inZoneColor: true
+    belowZoneColor: true
+    aboveZoneColor: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      machine: bike
+      workColor: !<Vec4> {x: 1.000000, y: 0.560000, z: 0.780000, w: 1.000000}
+      restColor: !<Vec4> {x: 0.550000, y: 0.820000, z: 1.000000, w: 1.000000}
+      easyColor: !<Vec4> {x: 0.620000, y: 0.960000, z: 0.880000, w: 1.000000}
+      inZoneColor: !<Vec4> {x: 0.160000, y: 0.620000, z: 0.340000, w: 1.000000}
+      belowZoneColor: !<Vec4> {x: 0.780000, y: 0.520000, z: 0.060000, w: 1.000000}
+      aboveZoneColor: !<Vec4> {x: 0.860000, y: 0.360000, z: 0.300000, w: 1.000000}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/46b79537-a269-46f1-9483-500d7a4170d6>
   PrefabRemaps:
     []
@@ -881,6 +1231,36 @@
     []
   Components:
     - !<own> 5f153ad7-2baa-4fd9-a298-0dcfad86da3b
+- !<SceneObject/50496029-26b0-4a3b-9d0b-01e5745f5b58>
+  PrefabRemaps:
+    []
+  Name: KestaTMConsole
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -56.000000, z: -82.000000}
+    Rotation: {x: -30.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 62.000000, y: 22.000000, z: 6.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 1275fd13-0f3c-4348-878d-902d7e557949
+- !<SceneObject/5188fc18-fa07-4e8c-b647-b838cb8dc1d5>
+  PrefabRemaps:
+    []
+  Name: KestaTMUprightLeft
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: -38.000000, y: -108.000000, z: -88.000000}
+    Rotation: {x: 8.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 4.000000, y: 104.000000, z: 4.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> d55235e9-23da-4bf8-a4aa-a840365db8a0
 - !<SceneObject/52ecefe4-5642-445a-ad16-52ce818076bc>
   PrefabRemaps:
     []
@@ -911,6 +1291,72 @@
     - !<own> 46b79537-a269-46f1-9483-500d7a4170d6
   Components:
     []
+- !<SceneObject/54dfa1f0-a21a-411e-9290-a601940f8826>
+  PrefabRemaps:
+    []
+  Name: KestaCrossTrainerStandIn
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 55ca0246-81c9-4bc1-832f-a25e01e8c6fb
+    - !<own> 825dcb96-7348-4648-ac5f-8d180f9d6162
+    - !<own> a7d555dd-87fa-492f-8e39-026072a8f5b6
+    - !<own> 946c5851-e7f8-4603-8932-bcfe93f35b28
+    - !<own> 355a6d8a-8de2-4cc8-b6e0-ac42ca8d72a9
+    - !<own> 6e941fc0-e072-463c-99f0-0ef541d6b861
+    - !<own> 5ab966d7-e515-43d1-9997-29bbe631ecf7
+  Components:
+    []
+- !<SceneObject/55ca0246-81c9-4bc1-832f-a25e01e8c6fb>
+  PrefabRemaps:
+    []
+  Name: KestaCTHandleLeft
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: -24.000000, y: -95.000000, z: -42.000000}
+    Rotation: {x: -15.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 3.000000, y: 95.000000, z: 3.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 5bd9f9af-8cac-4a31-affc-4d28cebb1219
+- !<SceneObject/5712ccf1-c947-4e1a-9bb0-9f265850b98b>
+  PrefabRemaps:
+    []
+  Name: LEAF Plugin Bridge
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 94ce7dde-1705-4f7d-8251-847b179b2b8e
+- !<SceneObject/585fb4e4-1243-4861-bd58-a4e74c0a7da2>
+  PrefabRemaps:
+    []
+  Name: KestaTMDeck
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -158.000000, z: -25.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 66.000000, y: 8.000000, z: 160.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> ca491fc0-7fe4-4d3b-ba78-b747753b6003
 - !<SceneObject/58ef319f-850e-40dd-8295-e6dc36ab4854>
   PrefabRemaps:
     []
@@ -924,6 +1370,124 @@
     HasSegmentScaleCompensation: false
   Children:
     - !<own> bf2095b6-c6f8-48c8-b840-e0a6cec0dc99
+  Components:
+    []
+- !<SceneObject/59758f0c-160a-47b8-94f7-469785c9ebf9>
+  PrefabRemaps:
+    []
+  Name: KestaGripLeft
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: -24.500000, y: -40.000000, z: -72.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 90.000000}
+    Scale: {x: 3.600000, y: 11.000000, z: 3.600000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> b01f97eb-31c9-4dc8-a703-24e6b2a43891
+- !<SceneObject/59ab1cf8-ec91-49f3-a394-ab7ae4bdf23a>
+  PrefabRemaps:
+    []
+  Name: KestaPanelAudio
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 373bef94-b162-4aed-becd-93e633e07b59
+- !<SceneObject/5ab966d7-e515-43d1-9997-29bbe631ecf7>
+  PrefabRemaps:
+    []
+  Name: KestaCTPedalRight
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 13.000000, y: -150.000000, z: -18.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 13.000000, y: 3.000000, z: 38.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> ecd9da24-1fa4-4e8f-b3af-97cbf38d86b9
+- !<RenderMeshVisual/5b65fdbc-2fbf-40a4-9c87-046da7b6f71b>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 982e4d71-a939-4df9-ac94-cba5eb35720b
+  Mesh: !<reference> fb65095c-445a-4e5b-ac88-793c01bf138b
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<RenderMeshVisual/5bd9f9af-8cac-4a31-affc-4d28cebb1219>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> dce9d0ce-241a-4de2-a003-41f8de975ed8
+  Mesh: !<reference> 742eac2d-3ba7-482e-b313-d38336e31b37
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<SceneObject/5caf5ba5-f53e-4448-844c-b724119fe1e1>
+  PrefabRemaps:
+    []
+  Name: KestaTreadmillPanel
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -30.000000, z: -62.000000}
+    Rotation: {x: -26.600000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 6340783b-5cba-4505-8533-2e279d0ab9c9
+    - !<own> 59ab1cf8-ec91-49f3-a394-ab7ae4bdf23a
+  Components:
+    - !<own> f188ee98-acbd-4ed7-ab56-7e051cd2e862
+- !<SceneObject/5d89d367-9522-4f4e-a826-daa0d4ec86d4>
+  PrefabRemaps:
+    []
+  Name: Kesta
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> b3a9337b-922d-4de4-85ea-93adbf78f1d8
+    - !<own> e0fdb1b2-21b9-4126-91fb-c766323e955a
+    - !<own> a42869b8-5866-4a6c-a450-f6ff32d3a564
   Components:
     []
 - !<ScriptComponent/5f153ad7-2baa-4fd9-a298-0dcfad86da3b>
@@ -950,6 +1514,41 @@
   ScriptTypes:
     "":
       {}
+- !<SceneObject/6165b4e8-41e9-4a55-b974-dc1003f7d407>
+  PrefabRemaps:
+    []
+  Name: KestaTreadmillScreen
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -54.400002, z: -79.199997}
+    Rotation: {x: -30.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 897cca3b-9b97-41e1-a40c-f1cea7d12051
+- !<SceneObject/61df354b-87d5-4c03-a72a-4018bb153279>
+  PrefabRemaps:
+    []
+  Name: KestaTreadmillStandIn
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 5188fc18-fa07-4e8c-b647-b838cb8dc1d5
+    - !<own> 17c02d60-b467-44f1-a205-1f7743539c85
+    - !<own> 06c7d041-6495-472f-9840-131025e4d29c
+    - !<own> dc03b6b6-1fdf-4dbd-bece-e7a8454d3a8c
+    - !<own> 50496029-26b0-4a3b-9d0b-01e5745f5b58
+    - !<own> 585fb4e4-1243-4861-bd58-a4e74c0a7da2
+  Components:
+    []
 - !<ScriptComponent/62967490-d66e-4479-8829-e5c9da5b5b57>
   PrefabRemaps:
     []
@@ -974,6 +1573,21 @@
   ScriptTypes:
     "":
       {}
+- !<SceneObject/6340783b-5cba-4505-8533-2e279d0ab9c9>
+  PrefabRemaps:
+    []
+  Name: KestaPlanView
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -17.400000, z: 0.300000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> eccdcf74-992f-442f-99f1-e7eb59be62ac
 - !<ScriptComponent/64f27597-c99d-4c59-8a08-05459cc2258d>
   PrefabRemaps:
     []
@@ -1056,6 +1670,40 @@
     - !<own> ca40734c-262f-48d3-affa-9f99cd2940f7
   Components:
     []
+- !<SceneObject/6b643554-1f89-400f-a131-17ad6b432edd>
+  PrefabRemaps:
+    []
+  Name: KestaTreadmillStation
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 160.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 06cf036b-6d24-44bb-abd4-a67d4d724cc9
+    - !<own> 61df354b-87d5-4c03-a72a-4018bb153279
+    - !<own> 5caf5ba5-f53e-4448-844c-b724119fe1e1
+    - !<own> 6165b4e8-41e9-4a55-b974-dc1003f7d407
+  Components:
+    []
+- !<ScriptComponent/6bb541db-9241-45f9-98a8-4bd8fa8fbfd1>
+  PrefabRemaps:
+    []
+  Name: AgentInspectScript
+  Enabled: true
+  ScriptAsset: !<reference> 0b25079c-f5bf-4c6d-96c4-f43b89dfa213
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/6c1f70d7-86d0-4972-b203-29780f8798e6>
   PrefabRemaps:
     []
@@ -1086,6 +1734,21 @@
     - !<own> 4c195c04-c397-454e-bd08-3485f37d84fe
   Components:
     []
+- !<SceneObject/6e941fc0-e072-463c-99f0-0ef541d6b861>
+  PrefabRemaps:
+    []
+  Name: KestaCTPedalLeft
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: -13.000000, y: -150.000000, z: -18.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 13.000000, y: 3.000000, z: 38.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 5b65fdbc-2fbf-40a4-9c87-046da7b6f71b
 - !<SceneObject/7037a633-4899-4f2e-bc97-2e3f35395687>
   PrefabRemaps:
     []
@@ -1116,6 +1779,21 @@
     - !<own> 879ce45b-bd5e-40ff-a3fe-d821523427e4
   Components:
     - !<own> 64f27597-c99d-4c59-8a08-05459cc2258d
+- !<SceneObject/7409f515-d55a-4da2-8879-bf01539d0815>
+  PrefabRemaps:
+    []
+  Name: KestaPanelAudio
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 2df8bef4-0aad-43a0-8f52-3b189359cd34
 - !<SceneObject/74d13517-1dbf-42e6-b536-27afc4909c65>
   PrefabRemaps:
     []
@@ -1176,6 +1854,26 @@
     []
   Components:
     - !<own> c8e031d3-a8a1-468a-a419-427f8556de4c
+- !<RenderMeshVisual/7833d2ac-1ddf-4a4f-ba3b-0e61b6647092>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 982e4d71-a939-4df9-ac94-cba5eb35720b
+  Mesh: !<reference> 742eac2d-3ba7-482e-b313-d38336e31b37
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
 - !<SceneObject/7aa85bd8-d423-42cd-b190-473711e94929>
   PrefabRemaps:
     []
@@ -1270,6 +1968,21 @@
     []
   Components:
     - !<own> 335c5f8b-2917-49e8-8af5-220696e9bc09
+- !<SceneObject/825dcb96-7348-4648-ac5f-8d180f9d6162>
+  PrefabRemaps:
+    []
+  Name: KestaCTHandleRight
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 24.000000, y: -95.000000, z: -42.000000}
+    Rotation: {x: -15.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 3.000000, y: 95.000000, z: 3.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 0c5befb3-67b1-41fb-ad1c-b8a8ff9ac07b
 - !<SceneObject/82a4b4e8-283b-441c-8b94-9fdc50c958f2>
   PrefabRemaps:
     []
@@ -1330,6 +2043,29 @@
     - !<own> 6c1f70d7-86d0-4972-b203-29780f8798e6
   Components:
     []
+- !<ScriptComponent/86347860-a3c9-49d3-9450-ad0472630eb1>
+  PrefabRemaps:
+    []
+  Name: KestaAudioController
+  Enabled: true
+  ScriptAsset: !<reference> 7f21ed1b-634f-4bec-963f-afecca1639f7
+  ScriptInputsDefault:
+    volume: true
+    attenuationStartCm: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      pushChime: !<reference.AudioTrackAsset> 69117534-5984-40e9-b360-75c778f5c107
+      easeOffChime: !<reference.AudioTrackAsset> 40847a91-f8af-444c-8674-152a24dba430
+      beep: !<reference.AudioTrackAsset> 1781f0f2-30b9-4962-9403-f59986ca88b2
+      intervalTone: !<reference.AudioTrackAsset> 29c8b48f-ec66-4b9d-bc64-47ea7fbfcad0
+      finishChime: !<reference.AudioTrackAsset> f2169f37-19a4-491d-8526-d9c1b8db3a3a
+      volume: 0.900000
+      attenuationStartCm: !<float> 60.000000
+  ScriptTypes:
+    "":
+      {}
 - !<ScriptComponent/8729b982-a0ed-49a3-bfd0-400bb465f64f>
   PrefabRemaps:
     []
@@ -1364,6 +2100,38 @@
     - !<own> 1fc7fa3e-6910-4741-b8a7-1b6660a39a9d
   Components:
     - !<own> 28e05826-1521-46fa-a54c-80f2957ec80c
+- !<ScriptComponent/897cca3b-9b97-41e1-a40c-f1cea7d12051>
+  PrefabRemaps:
+    []
+  Name: KestaTreadmillScreen
+  Enabled: true
+  ScriptAsset: !<reference> e415ce20-2e6c-46cf-bf78-a21822570628
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
+- !<SceneObject/8b70557a-191e-4334-b2f0-67cb9ee263fd>
+  PrefabRemaps:
+    []
+  Name: AiPreviewAgent Handler
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 6bb541db-9241-45f9-98a8-4bd8fa8fbfd1
+    - !<own> c0ed161a-6333-4cb9-b93d-0858047c2920
 - !<SceneObject/8b877074-7eee-4be1-b669-714f8d5a1da3>
   PrefabRemaps:
     []
@@ -1432,6 +2200,21 @@
     - !<own> 8cb3dd13-6ebf-41e6-9a23-94a69dd96f87
   Components:
     []
+- !<SceneObject/91767d39-9bb1-416c-8f3a-8249cc01dadf>
+  PrefabRemaps:
+    []
+  Name: KestaPanelAudio
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 86347860-a3c9-49d3-9450-ad0472630eb1
 - !<SceneObject/9468c53c-f76f-49b7-8a49-b5ec6af1c5a3>
   PrefabRemaps:
     []
@@ -1448,6 +2231,37 @@
     - !<own> e9454e66-5d09-4a8a-bcd7-dea762326a48
   Components:
     []
+- !<SceneObject/946c5851-e7f8-4603-8932-bcfe93f35b28>
+  PrefabRemaps:
+    []
+  Name: KestaCTRail
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -157.000000, z: -35.000000}
+    Rotation: {x: 90.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 6.000000, y: 110.000000, z: 6.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> ab90f106-a05b-4682-9ca7-72e6f8b09ca3
+- !<ScriptComponent/94ce7dde-1705-4f7d-8251-847b179b2b8e>
+  PrefabRemaps:
+    []
+  Name: MessagingBridge
+  Enabled: true
+  ScriptAsset: !<reference> 9aa407db-2872-4afc-a162-cf7faf2a0f29
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/988c408a-99dc-47e6-b7c4-efbf4bf8dc3c>
   PrefabRemaps:
     []
@@ -1494,6 +2308,26 @@
   ScriptTypes:
     "":
       {}
+- !<RenderMeshVisual/9d6f7fe0-56ee-44bf-9000-51cee13fe131>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> dce9d0ce-241a-4de2-a003-41f8de975ed8
+  Mesh: !<reference> 742eac2d-3ba7-482e-b313-d38336e31b37
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
 - !<SceneObject/9e373d68-993f-4c8f-83a0-6644f1d9fefd>
   PrefabRemaps:
     []
@@ -1524,6 +2358,48 @@
     - !<own> 46ea93d6-d161-4453-9064-6ac11e1d6523
   Components:
     []
+- !<SceneObject/a42869b8-5866-4a6c-a450-f6ff32d3a564>
+  PrefabRemaps:
+    []
+  Name: KestaPanel
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -25.000000, z: -66.000000}
+    Rotation: {x: -20.700001, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 18ecd81e-a95f-437c-8b8c-4e347f00400e
+    - !<own> 7409f515-d55a-4da2-8879-bf01539d0815
+  Components:
+    - !<own> 445513e9-babf-4c89-be0e-716ed5bcf88a
+- !<ScriptComponent/a4510e22-0192-461e-be64-23c483a22c7d>
+  PrefabRemaps:
+    []
+  Name: KestaPlanUI
+  Enabled: true
+  ScriptAsset: !<reference> fead7bb2-bfae-455b-b5e2-04c221e44dbf
+  ScriptInputsDefault:
+    highlightColor: true
+    workColor: true
+    restColor: true
+    easyColor: true
+    machine: true
+    doneOpacity: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      highlightColor: !<Vec4> {x: 0.450000, y: 0.720000, z: 1.000000, w: 1.000000}
+      workColor: !<Vec4> {x: 1.000000, y: 0.560000, z: 0.780000, w: 1.000000}
+      restColor: !<Vec4> {x: 0.550000, y: 0.820000, z: 1.000000, w: 1.000000}
+      easyColor: !<Vec4> {x: 0.620000, y: 0.960000, z: 0.880000, w: 1.000000}
+      machine: bike
+      doneOpacity: 0.450000
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/a4b1ce71-4840-4493-bc52-58f3c13933e1>
   PrefabRemaps:
     []
@@ -1603,6 +2479,21 @@
     - !<own> b22d97e6-4c06-4135-af29-d26adb2b9d86
   Components:
     []
+- !<SceneObject/a7d555dd-87fa-492f-8e39-026072a8f5b6>
+  PrefabRemaps:
+    []
+  Name: KestaCTMast
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -105.000000, z: -74.000000}
+    Rotation: {x: -8.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 5.000000, y: 105.000000, z: 5.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 7833d2ac-1ddf-4a4f-ba3b-0e61b6647092
 - !<SceneObject/a7da4af4-3d84-4acd-a31e-920a56b4c5c8>
   PrefabRemaps:
     []
@@ -1648,6 +2539,26 @@
     []
   Components:
     - !<own> 11c4bb09-7c38-4023-9802-74f9f28709a9
+- !<RenderMeshVisual/ab90f106-a05b-4682-9ca7-72e6f8b09ca3>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> dce9d0ce-241a-4de2-a003-41f8de975ed8
+  Mesh: !<reference> 742eac2d-3ba7-482e-b313-d38336e31b37
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
 - !<SceneObject/abfa4c71-3560-46f0-9471-90e212f21185>
   PrefabRemaps:
     []
@@ -1663,6 +2574,73 @@
     - !<own> f6687ab7-52ac-408d-a892-8a9559125450
   Components:
     []
+- !<ScriptComponent/aec6b092-04c2-4aeb-8f55-58a711acc034>
+  PrefabRemaps:
+    []
+  Name: KestaPanelUI
+  Enabled: true
+  ScriptAsset: !<reference> afe2fb52-19c7-4cee-be51-45bbbe138e41
+  ScriptInputsDefault:
+    workColor: true
+    restColor: true
+    easyColor: true
+    inZoneColor: true
+    belowZoneColor: true
+    aboveZoneColor: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      machine: crossTrainer
+      workColor: !<Vec4> {x: 1.000000, y: 0.560000, z: 0.780000, w: 1.000000}
+      restColor: !<Vec4> {x: 0.550000, y: 0.820000, z: 1.000000, w: 1.000000}
+      easyColor: !<Vec4> {x: 0.620000, y: 0.960000, z: 0.880000, w: 1.000000}
+      inZoneColor: !<Vec4> {x: 0.160000, y: 0.620000, z: 0.340000, w: 1.000000}
+      belowZoneColor: !<Vec4> {x: 0.780000, y: 0.520000, z: 0.060000, w: 1.000000}
+      aboveZoneColor: !<Vec4> {x: 0.860000, y: 0.360000, z: 0.300000, w: 1.000000}
+  ScriptTypes:
+    "":
+      {}
+- !<RenderMeshVisual/afdf0f33-63c4-43b0-8987-9e2c3b02134b>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> dce9d0ce-241a-4de2-a003-41f8de975ed8
+  Mesh: !<reference> 742eac2d-3ba7-482e-b313-d38336e31b37
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<RenderMeshVisual/b01f97eb-31c9-4dc8-a703-24e6b2a43891>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 982e4d71-a939-4df9-ac94-cba5eb35720b
+  Mesh: !<reference> 742eac2d-3ba7-482e-b313-d38336e31b37
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
 - !<SceneObject/b22d97e6-4c06-4135-af29-d26adb2b9d86>
   PrefabRemaps:
     []
@@ -1678,6 +2656,21 @@
     - !<own> 3de2c7ea-1525-465a-9056-68565a4014a7
   Components:
     []
+- !<SceneObject/b3a9337b-922d-4de4-85ea-93adbf78f1d8>
+  PrefabRemaps:
+    []
+  Name: KestaMain
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 399fa1de-fb6f-4df6-9549-e914ff8956c9
 - !<SceneObject/b463be13-dddb-4b36-a3dd-c344bd3d8ef5>
   PrefabRemaps:
     []
@@ -1768,6 +2761,46 @@
     - !<own> 11ac73c9-b802-4eb6-abf5-f73054ca7e20
   Components:
     []
+- !<RenderMeshVisual/b9d87ad5-1cd1-45fa-ac83-391b540ead96>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 982e4d71-a939-4df9-ac94-cba5eb35720b
+  Mesh: !<reference> 742eac2d-3ba7-482e-b313-d38336e31b37
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<RenderMeshVisual/b9f2ffa5-0f8b-4a9e-8c02-d8db8e786d28>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> dce9d0ce-241a-4de2-a003-41f8de975ed8
+  Mesh: !<reference> 742eac2d-3ba7-482e-b313-d38336e31b37
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
 - !<SceneObject/bb75b5ea-8baf-4d8d-bcf8-49bd79873881>
   PrefabRemaps:
     []
@@ -1843,6 +2876,46 @@
     []
   Components:
     []
+- !<ScriptComponent/c0ed161a-6333-4cb9-b93d-0858047c2920>
+  PrefabRemaps:
+    []
+  Name: AgentInteractScript
+  Enabled: true
+  ScriptAsset: !<reference> 29091811-e792-46be-bfa4-28ddec5f11be
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
+- !<ScriptComponent/c178bbe1-1d4a-46c4-89b1-fe18703b74d3>
+  PrefabRemaps:
+    []
+  Name: KestaMain
+  Enabled: true
+  ScriptAsset: !<reference> 485c113f-0bd6-46c0-9eaf-18e90fdd3c13
+  ScriptInputsDefault:
+    treadmillScreen: true
+    timeScale: true
+    logEvents: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      machine: crossTrainer
+      panel: !<MappingBased.AssignableType_1> aec6b092-04c2-4aeb-8f55-58a711acc034
+      plan: !<MappingBased.AssignableType_2> d6b97b69-fac9-474b-9812-b110dd95083d
+      audio: !<MappingBased.AssignableType_3> 86347860-a3c9-49d3-9450-ad0472630eb1
+      treadmillScreen: !<MappingBased.AssignableType_4> 00000000-0000-0000-0000-000000000000
+      timeScale: !<float> 1.000000
+      logEvents: true
+  ScriptTypes:
+    "":
+      {}
 - !<ScriptComponent/c8e031d3-a8a1-468a-a419-427f8556de4c>
   PrefabRemaps:
     []
@@ -1886,6 +2959,41 @@
     - !<own> 0a0e1d78-8246-4f5b-ab1a-fdc51837956d
   Components:
     []
+- !<RenderMeshVisual/ca491fc0-7fe4-4d3b-ba78-b747753b6003>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 982e4d71-a939-4df9-ac94-cba5eb35720b
+  Mesh: !<reference> fb65095c-445a-4e5b-ac88-793c01bf138b
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<SceneObject/cb0e8096-cede-4ab0-a8ec-fa4219e8c6a4>
+  PrefabRemaps:
+    []
+  Name: KestaPlanView
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -17.400000, z: 0.300000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> d6b97b69-fac9-474b-9812-b110dd95083d
 - !<Skin/ccf4d3bc-d3c2-4580-b9c5-62f164ef7eef>
   PrefabRemaps:
     []
@@ -2021,6 +3129,26 @@
     - !<own> 38562bff-09c5-4232-bff1-7ea62a1e7ec5
   Components:
     []
+- !<RenderMeshVisual/d55235e9-23da-4bf8-a4aa-a840365db8a0>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> dce9d0ce-241a-4de2-a003-41f8de975ed8
+  Mesh: !<reference> 742eac2d-3ba7-482e-b313-d38336e31b37
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
 - !<SceneObject/d5f63266-b1ce-419f-847b-3c9f347b3ee2>
   PrefabRemaps:
     []
@@ -2036,6 +3164,31 @@
     - !<own> bbcbfc17-8d65-4333-bce1-6f7239f690b8
   Components:
     []
+- !<ScriptComponent/d6b97b69-fac9-474b-9812-b110dd95083d>
+  PrefabRemaps:
+    []
+  Name: KestaPlanUI
+  Enabled: true
+  ScriptAsset: !<reference> fead7bb2-bfae-455b-b5e2-04c221e44dbf
+  ScriptInputsDefault:
+    highlightColor: true
+    workColor: true
+    restColor: true
+    easyColor: true
+    doneOpacity: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      highlightColor: !<Vec4> {x: 0.450000, y: 0.720000, z: 1.000000, w: 1.000000}
+      workColor: !<Vec4> {x: 1.000000, y: 0.560000, z: 0.780000, w: 1.000000}
+      restColor: !<Vec4> {x: 0.550000, y: 0.820000, z: 1.000000, w: 1.000000}
+      easyColor: !<Vec4> {x: 0.620000, y: 0.960000, z: 0.880000, w: 1.000000}
+      machine: crossTrainer
+      doneOpacity: 0.450000
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/d9071294-12e8-425f-98f1-bf308a02639e>
   PrefabRemaps:
     []
@@ -2096,6 +3249,21 @@
     - !<own> f74a6bbb-4fba-4d8b-9b4e-64dd1c3e9ac3
   Components:
     []
+- !<SceneObject/dc03b6b6-1fdf-4dbd-bece-e7a8454d3a8c>
+  PrefabRemaps:
+    []
+  Name: KestaTMRailRight
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 38.000000, y: -62.000000, z: -60.000000}
+    Rotation: {x: 90.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 3.000000, y: 46.000000, z: 3.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> afdf0f33-63c4-43b0-8987-9e2c3b02134b
 - !<SceneObject/dcc36a33-e23d-48f3-8e96-f9c9fd3cd030>
   PrefabRemaps:
     []
@@ -2124,6 +3292,25 @@
     HasSegmentScaleCompensation: false
   Children:
     - !<own> d4a9c5e3-fe96-4824-9b20-59f5ad39eabd
+  Components:
+    []
+- !<SceneObject/e0fdb1b2-21b9-4126-91fb-c766323e955a>
+  PrefabRemaps:
+    []
+  Name: KestaBikeStandIn
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 300dc3d1-186d-40a7-b699-5c8ecc466776
+    - !<own> 59758f0c-160a-47b8-94f7-469785c9ebf9
+    - !<own> 1d0bdde1-0d15-4f77-99a6-7f795ade199b
+    - !<own> ed1eacff-399e-4093-b0f9-618420091c49
+    - !<own> 1e5bee19-0037-4aca-abdc-ec0b0019280a
   Components:
     []
 - !<RenderMeshVisual/e1031f7e-3474-489f-a529-282f7192f812>
@@ -2176,6 +3363,23 @@
     - !<own> 6a7a67db-5675-49bb-8f31-ba0588e3cffc
   Components:
     []
+- !<SceneObject/e4c193cb-c163-4d15-8cb6-fcf3888e3311>
+  PrefabRemaps:
+    []
+  Name: KestaCrossTrainerStation
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: -160.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> e87560c2-b9e4-4c8c-aeb6-f8fa0a839008
+    - !<own> 54dfa1f0-a21a-411e-9290-a601940f8826
+    - !<own> fb59d646-10d0-4b2a-829d-e9de46746cb4
+  Components:
+    []
 - !<SceneObject/e4cc465d-cc83-42cf-9600-a1d7f6590e11>
   PrefabRemaps:
     []
@@ -2201,6 +3405,26 @@
     InvertRotation: false
   SurfaceOptions: !<SurfaceOptions>
     EnhanceWithNativeAR: false
+- !<RenderMeshVisual/e601602f-3b12-4ffd-acda-0d5f69b3b8cd>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 982e4d71-a939-4df9-ac94-cba5eb35720b
+  Mesh: !<reference> fb65095c-445a-4e5b-ac88-793c01bf138b
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
 - !<SceneObject/e76a5053-8f30-4cda-9cd1-def2036e3255>
   PrefabRemaps:
     []
@@ -2216,6 +3440,36 @@
     - !<own> 0f983d21-20bc-4d89-a991-fbb95bacbd64
   Components:
     []
+- !<SceneObject/e87560c2-b9e4-4c8c-aeb6-f8fa0a839008>
+  PrefabRemaps:
+    []
+  Name: KestaCrossTrainerMain
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> c178bbe1-1d4a-46c4-89b1-fe18703b74d3
+- !<SceneObject/e92f2a1c-c76f-4f86-9ce7-40329a764ab0>
+  PrefabRemaps:
+    []
+  Name: LeafIndex
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 2d217cfd-103d-4109-a438-8a7bda31c8d5
 - !<SceneObject/e9454e66-5d09-4a8a-bcd7-dea762326a48>
   PrefabRemaps:
     []
@@ -2254,6 +3508,86 @@
     Fingers_length: 0.000000
     Thumb_inflate: 0.000000
     Thumb_length: 0.000000
+- !<ScriptComponent/eccdcf74-992f-442f-99f1-e7eb59be62ac>
+  PrefabRemaps:
+    []
+  Name: KestaPlanUI
+  Enabled: true
+  ScriptAsset: !<reference> fead7bb2-bfae-455b-b5e2-04c221e44dbf
+  ScriptInputsDefault:
+    highlightColor: true
+    workColor: true
+    restColor: true
+    easyColor: true
+    doneOpacity: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      highlightColor: !<Vec4> {x: 0.450000, y: 0.720000, z: 1.000000, w: 1.000000}
+      workColor: !<Vec4> {x: 1.000000, y: 0.560000, z: 0.780000, w: 1.000000}
+      restColor: !<Vec4> {x: 0.550000, y: 0.820000, z: 1.000000, w: 1.000000}
+      easyColor: !<Vec4> {x: 0.620000, y: 0.960000, z: 0.880000, w: 1.000000}
+      machine: treadmill
+      doneOpacity: 0.450000
+  ScriptTypes:
+    "":
+      {}
+- !<RenderMeshVisual/ecd9da24-1fa4-4e8f-b3af-97cbf38d86b9>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 982e4d71-a939-4df9-ac94-cba5eb35720b
+  Mesh: !<reference> fb65095c-445a-4e5b-ac88-793c01bf138b
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<SceneObject/ed1eacff-399e-4093-b0f9-618420091c49>
+  PrefabRemaps:
+    []
+  Name: KestaStem
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -60.000000, z: -75.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 4.000000, y: 38.000000, z: 4.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> b9f2ffa5-0f8b-4a9e-8c02-d8db8e786d28
+- !<RenderMeshVisual/f01a2d49-de7e-4b97-bab6-fe06bf520293>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 982e4d71-a939-4df9-ac94-cba5eb35720b
+  Mesh: !<reference> fb65095c-445a-4e5b-ac88-793c01bf138b
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
 - !<SceneObject/f0394c5d-4c44-4c65-a77c-e1c7e05ca905>
   PrefabRemaps:
     []
@@ -2269,6 +3603,33 @@
     []
   Components:
     []
+- !<ScriptComponent/f188ee98-acbd-4ed7-ab56-7e051cd2e862>
+  PrefabRemaps:
+    []
+  Name: KestaPanelUI
+  Enabled: true
+  ScriptAsset: !<reference> afe2fb52-19c7-4cee-be51-45bbbe138e41
+  ScriptInputsDefault:
+    workColor: true
+    restColor: true
+    easyColor: true
+    inZoneColor: true
+    belowZoneColor: true
+    aboveZoneColor: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      machine: treadmill
+      workColor: !<Vec4> {x: 1.000000, y: 0.560000, z: 0.780000, w: 1.000000}
+      restColor: !<Vec4> {x: 0.550000, y: 0.820000, z: 1.000000, w: 1.000000}
+      easyColor: !<Vec4> {x: 0.620000, y: 0.960000, z: 0.880000, w: 1.000000}
+      inZoneColor: !<Vec4> {x: 0.160000, y: 0.620000, z: 0.340000, w: 1.000000}
+      belowZoneColor: !<Vec4> {x: 0.780000, y: 0.520000, z: 0.060000, w: 1.000000}
+      aboveZoneColor: !<Vec4> {x: 0.860000, y: 0.360000, z: 0.300000, w: 1.000000}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/f36287fd-ed56-442d-ba20-78f9ef6f3502>
   PrefabRemaps:
     []
@@ -2364,6 +3725,22 @@
     - !<own> a7526b33-fca3-4f28-8e32-b0e9aa13c4b4
   Components:
     []
+- !<SceneObject/fb59d646-10d0-4b2a-829d-e9de46746cb4>
+  PrefabRemaps:
+    []
+  Name: KestaCrossTrainerPanel
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -30.000000, z: -60.000000}
+    Rotation: {x: -26.600000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> cb0e8096-cede-4ab0-a8ec-fa4219e8c6a4
+    - !<own> 91767d39-9bb1-416c-8f3a-8249cc01dadf
+  Components:
+    - !<own> aec6b092-04c2-4aeb-8f55-58a711acc034
 - !<SceneObject/fcc185fc-4e88-4e9e-9c71-40bd83b1b0ed>
   PrefabRemaps:
     []

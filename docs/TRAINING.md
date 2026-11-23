@@ -1,0 +1,125 @@
+# Kesta: Training Model and Rules
+
+This document defines the **deterministic training rules**, meaning everything that must be correct and safe regardless of what the AI says. The AI *chooses, composes, phrases and explains* within these rules. The rules engine (`TrainingRules` in the iOS app) *validates and clamps* every AI output against them.
+
+> **Implementation rule:** every formula and threshold here has a code constant with a doc comment citing its source. Before shipping, verify each formula against its primary source and record that check in the code comment. Never tune these values by feel.
+
+Kesta is not a medical device and does not give medical advice. The app says so in onboarding and in Settings.
+
+---
+
+## 1. Intensity model
+
+There is one scale for every mode and every device.
+
+| Level | Name (UI) | RPE (CR-10) | % HRmax | Talk test | Typical use |
+|------:|-----------|-------------|---------|-----------|-------------|
+| 1 | Recovery | 1–2 | 50–60% | Full conversation | Warm-up start, recovery |
+| 2 | Easy | 3–4 | 60–70% | Comfortable sentences | Aerobic base, active rest |
+| 3 | Steady | 5–6 | 70–80% | Short sentences | Tempo, long reps |
+| 4 | Hard | 7–8 | 80–90% | A few words | Threshold and VO2 max intervals |
+| 5 | Very hard | 9–10 | 90–100% | None | Short VO2 max and sprint reps |
+
+- **HRmax:** use the measured value if the user provides one. Otherwise use the Tanaka estimate, **208 − 0.7 × age** (Tanaka, Monahan & Seals, *JACC* 2001), labeled "estimated."
+- **HR zones** are percentages of HRmax (above). When resting HR is known, the heart-rate-reserve method (Karvonen) is an option for advanced users later; it is not in P0.
+- **Without HR:** targets are expressed as effort words and RPE, and the session coaches by feel. We never display an HR zone that wasn't computed from a measured HR.
+- **Pace and power targets** (P1) come from benchmark results. They are never invented by the AI.
+
+## 2. Session library (archetypes)
+
+The AI composes sessions **only** from these archetypes, filling the parameters within the stated ranges. Every hard session includes a warm-up of **8 minutes or more** (ending with 2–3 short pickups) and a cool-down of **5 minutes or more**.
+
+| ID | Archetype | Work | Recovery | Reps / sets | Level gate |
+|----|-----------|------|----------|-------------|------------|
+| `easy_aerobic` | Easy aerobic | 20–60 min at L2 | n/a | 1 | All |
+| `tempo` | Tempo | 2 × 8–15 min at L3 | 2–3 min at L2 | 2–3 | All |
+| `fartlek` | Fartlek ("speed play"; Holmér, Sweden, 1930s) | Surges of 30 s–3 min at L3–L4 | 45 s–3 min at L2 between surges | 4–10 surges | All |
+| `norwegian_4x4` | 4 × 4 (Helgerud et al., 2007) | 4 min at L4–L5 (85–95% HRmax) | 3 min active at L2–L3 | 2–4 (4 standard) | Beginner+ (beginners start at 2–3 reps) |
+| `long_intervals` | Long intervals | 3–5 min at L4 | 2–3 min at L2 | 3–6 | Intermediate+ |
+| `short_intervals` | 30/30s | 30 s at L5 | 30 s at L1–L2 | 8–20, in 1–2 sets | Intermediate+ |
+| `ronnestad_30_15` | 30/15s (Rønnestad et al., 2015) | 30 s at L5 | 15 s at L1–L2 | 3 sets × 10–13 reps, 3 min between sets | Advanced |
+| `hills` | Hill repeats (run only) | 45–90 s uphill at L4–L5 | Walk or jog down | 6–10 | Intermediate+ |
+| `sprint_intervals` | Sprint intervals (SIT) | 20–30 s all-out | 2–4 min easy | 4–8 | Advanced only, never in week 1 |
+| `benchmark` | Benchmark test (§5) | Protocol-defined | n/a | 1 | All, scheduled |
+
+- **Fartlek:** the ranges above are Kesta's choice, kept inside the library's existing L3–L4 work and L2 recovery levels. Surge lengths vary within a session. Verify the archetype against a primary source before the iOS rules engine ships it.
+- **Demo sessions** (the SPECS Lens fixtures in `devpost/design-brief.md`) are shortened to 5:00 to show the logic. They are fixtures, not plans, so the warm-up and cool-down minimums don't apply to them. They are always labeled as demo.
+
+Work durations can be time-based or distance-based (e.g. 4 × 800 m). The interval grammar in [ARCHITECTURE.md](ARCHITECTURE.md) supports time, distance, repeated sets and open-ended ("until you press next") intervals.
+
+## 3. Weekly structure
+
+| Level (self-declared + VO2 estimate) | Sessions / week | Hard sessions / week (L4–L5) | Notes |
+|---|---|---|---|
+| Beginner | 2–3 | 1 | The other sessions are `easy_aerobic`. A 4 × 4 starts at 2–3 reps. |
+| Intermediate | 3–4 | 2 | Never on consecutive days. |
+| Advanced | 4–6 | 2–3 | At most 3 hard sessions. |
+
+- Aim for roughly **80/20**: about 80% of weekly time at L1–L3 and about 20% at L4–L5.
+- **No hard sessions on back-to-back days**, and none the day after a benchmark.
+- Respect the user's available days and maximum session length *exactly*. If the minimum effective session doesn't fit, tell the user rather than cramming it in.
+
+## 4. Progression and adaptation
+
+**Block structure:** 6–12 weeks, in three phases: base (more L2–L3, introduce intervals), build (raise hard minutes), peak (quality over volume). A lighter week every 3rd or 4th week reduces volume by 30–40%.
+
+**Progression limits (enforced by the rules engine):**
+- Weekly **hard minutes** (time at L4–L5) rise by **at most about 15% a week** and never jump more than one archetype step at a time.
+- Change **one variable per step**: reps, *or* rep duration, *or* recovery. Never several at once.
+- Total weekly duration rises by **at most about 10% a week**.
+
+**After a session:**
+
+| Signal | Action on the next similar session |
+|---|---|
+| Completed, effort "Right" | Progress as planned |
+| Completed, effort "Easy" twice in a row | Progress one step (within the limits) |
+| Effort "Hard" | Repeat the same session |
+| Effort "Too hard" or any rep cut short | Step back one notch: one fewer rep or 30–60 s more recovery |
+| HR above the zone ceiling for most of the work (when HR is measured) | Step back one notch |
+
+**Missed sessions:**
+- Never "make up" a missed hard session by stacking it.
+- Missing one session lets the week reshuffle while keeping the hard-day spacing.
+- Missing 7–13 days repeats the previous week. Missing 14 days or more steps back one phase and suggests a benchmark.
+
+**Mid-session adaptation (rules engine decides, coach phrases):**
+
+| Trigger (P0) | Allowed change to the *remaining* intervals |
+|---|---|
+| HR above the zone ceiling + 5 bpm for over 60 s in a work rep | Next reps shortened by 25% or one rep removed |
+| HR not below about 75% HRmax by the end of a recovery | Recovery +30–60 s |
+| User taps *Too hard* | One of the above, the user's choice of "shorter reps" or "more rest" |
+| User taps *Feeling strong* (P1) | No intensity increase mid-session. It's logged for post-session progression instead. |
+
+## 5. Benchmarks and VO2 max estimation
+
+**VO2 max source hierarchy** (highest wins, and the source and date are always shown):
+1. Lab test, entered manually
+2. Kesta benchmark test (the most recent within 8 weeks)
+3. Apple Health VO2 max (cardio fitness)
+4. Heart-rate ratio estimate (needs measured HRmax *and* resting HR)
+5. Non-exercise estimate from onboarding answers
+
+**Formulas:**
+
+| Test | Protocol | Formula (VO2 max in ml·kg⁻¹·min⁻¹) | Source |
+|---|---|---|---|
+| Cooper 12-minute run | Max distance in 12 min after a warm-up | `(distance_m − 504.9) / 44.73` | Cooper, *JAMA* 1968 |
+| 1.5-mile run | Fastest time over 2,414 m | `3.5 + 483 / time_min` | Common field formula (ACSM) |
+| Rockport 1-mile walk | Brisk walk, record time and the HR at the end | `132.853 − 0.0769·weight_lb − 0.3877·age + 6.315·sex − 3.2649·time_min − 0.1565·HR_end` (sex: 1 = male, 0 = female) | Kline et al., *MSSE* 1987 |
+| Cycling ramp test | +20–25 W/min to exhaustion; maximal aerobic power (MAP) is the last full minute's average | `10.8 · MAP_W / weight_kg + 7` (labeled estimate) | ACSM leg-cycling equation applied at MAP |
+| HR ratio | Measured HRmax and resting HR | `15.3 · HRmax / HRrest` | Uth et al., *EJAP* 2004 |
+| Non-exercise | Age, sex, BMI, physical-activity rating (PA-R 0–7) | `56.363 + 1.921·PA-R − 0.381·age − 0.754·BMI + 10.987·sex` | Jackson et al., *MSSE* 1990 |
+
+- **Fitness band:** we show the user's VO2 max as a band for their age and sex, using the FRIEND registry reference percentiles (Kaminsky et al., *Mayo Clin Proc* 2015). Encode the table from the primary source with a citation, and never have the AI generate it.
+- **Target VO2 max** for a block is set by the rules engine from level and block length: about +1.5 to 4 ml/kg/min over 8–12 weeks, larger for untrained users and smaller for trained ones. It is shown as a *target, not a promise*. The AI may explain it but not set it.
+- **The AI never invents** VO2 max values, percentiles, "fitness ages" or projections. These all come from formulas and tables.
+
+## 6. Safety
+
+- **Health screen** in onboarding: PAR-Q+-style yes/no items. Any "yes" triggers a recommendation to get medical clearance and caps intensity at L3 until the user confirms clearance. The user can always choose gentler.
+- **Age:** 18 and over only. Users over 65, or anyone with a "yes" on the health screen, start at the beginner gate regardless of their self-declared level.
+- **Stop rule** (shown before the first hard session and available in-session): stop immediately and seek help for chest pain, unusual breathlessness, dizziness or palpitations.
+- **No sprint intervals** for beginners, in week 1, or within 48 h of a benchmark.
+- **Heat, illness, injury:** a plain-language edit like "I'm sick" or "my knee hurts" triggers rest or an easy-only week plus a doctor note for injuries. Kesta never coaches through pain.

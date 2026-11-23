@@ -1,0 +1,10 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Ready when you are." : {
+      "comment" : "Coach greeting used when no AI model is available.",
+      "extractionState" : "manual"
+    }
+  },
+  "version" : "1.0"
+}

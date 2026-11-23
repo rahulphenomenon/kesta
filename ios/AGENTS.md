@@ -1,0 +1,78 @@
+# Kesta iOS: Engineering Rules
+
+Applies to everything under `ios/`. Read the root [`AGENTS.md`](../AGENTS.md) hard rules and [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) first.
+
+## Stack
+
+- **Language and platform:** Swift 6 language mode with strict concurrency. iOS 27.0 deployment target, which Firebase's `GeminiLanguageModel` requires. Built with Xcode 27.
+- **Frameworks:** SwiftUI and Observation (`@Observable`); no UIKit unless a framework requires it. FoundationModels is imported only in `CoachKit` (by `FirebaseCoach`, next to Firebase AI Logic). The app target never imports it.
+- **Dependencies:** SPM only. Firebase Apple SDK **13.2.0 or later, up to the next major version**. Products: `FirebaseAILogic`, `FirebaseAppCheck`, `FirebaseAuth`, `FirebaseFirestore`, `FirebaseRemoteConfig`.
+- **AI:** Apple's `LanguageModelSession`, with either `SystemLanguageModel.default` (on-device) or Firebase's `GeminiLanguageModel` (cloud), chosen by `HybridRouter` (see `docs/ARCHITECTURE.md` §4.3–4.4).
+- **Don't follow the legacy pages.** Firebase's older "hybrid/ios" page shows the removed 12.x `HybridModel` API, so don't use it.
+- **Structured output:** Apple `@Generable` DTOs in `CoachKit`. Add nothing else without a strong reason, and record it in `docs/HACKATHONS.md` disclosures.
+- **Modules:** domain logic goes in the local package `ios/KestaKit` (`TrainingKit`, `SessionKit`, `CoachKit`); UI and services go in the `Kesta` app target. `TrainingKit` imports Foundation only.
+
+## Commands
+
+```bash
+# Package tests (fast, no simulator)
+swift test --package-path ios/KestaKit
+
+# App build
+xcodebuild -project ios/Kesta/Kesta.xcodeproj -scheme Kesta \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' build
+```
+
+Unit tests live in KestaKit (`TrainingKitTests`, `CoachKitTests`). The app target has none; verify it by running it.
+
+**Layout:** the project is `ios/Kesta/Kesta.xcodeproj` and the app sources are the synchronized folder `ios/Kesta/Kesta/` (`App/`, `Features/`, `DesignSystem/`, `Services/`, `Resources/`). New files in that folder join the target automatically.
+
+**Project file:** Xcode 27 stores the project as text (`project.xcproj`). Prefer changing it in Xcode. If you edit it by hand, validate and normalize it with `xcrun xcprojformatter --update ios/Kesta/Kesta.xcodeproj`, then confirm `xcodebuild -list` reads it.
+
+**String Catalog:** Xcode syncs `Localizable.xcstrings` when it builds in the IDE. After a command-line build, run `xcrun xcstringstool sync` with the target's `.stringsdata` files (under DerivedData `Kesta.build/.../Objects-normal/arm64/`) so new strings land in the catalog.
+
+The primary Simulator is **iPhone 18 Pro, iOS 27.2**. This Mac has Apple Intelligence, so the Simulator runs the on-device model. Also check the smallest supported phone (iPhone 17e) for layout.
+
+## Code conventions
+
+- **Architecture:** each feature folder holds its views plus one `@Observable` feature model. Views stay thin; logic lives in models and KestaKit. No singletons: inject dependencies through a single `AppEnvironment` passed into SwiftUI with `.environment`.
+- **Concurrency:** UI models are `@MainActor`. Domain types are `Sendable` value types. Use `async/await` and `AsyncStream`, never completion handlers or Combine. No `Task.detached` without a comment explaining why.
+- **Errors:** typed errors per module. Never `try!` or force-unwrap outside tests. Every failure the user can feel gets a designed state (copy and recovery action), not an alert dump.
+- **AI calls:** go only through the `Coach` protocol. Every call site handles `CoachResult.source` (show the badge) and the fallback path. Nothing from a model reaches the UI without passing `TrainingRules`.
+- **Honest data:** values with provenance use `Measured<T>`. A view that shows a heart rate, zone or VO2 max must render its provenance (measured, estimated or demo).
+- **Logging:** use `Logger(subsystem: "app.kesta", category: …)`. Never log health values or prompts at `.public` privacy.
+- **Strings:** all user-facing copy goes in the String Catalog (`Localizable.xcstrings`), in the voice from `docs/PRODUCT.md` §8. No exclamation marks.
+- **Previews:** every screen has `#Preview`s for its main states (empty, loaded, error, large Dynamic Type, dark mode), using `FakeCoach` and fixture data.
+
+## UI quality bar
+
+- **Native iOS 27:** NavigationStack, the system tab bar, sheets with detents. Liquid Glass for navigation chrome only, never on content.
+- **Design system:** the visual language is documented in [`DESIGN.md`](../DESIGN.md) (the coach's whiteboard: board ground, marker ink, coach blue, flat effort markers, the marker underline). Use `DesignSystem` tokens (`KestaColor`, `Font.coachLine`, `Font.notation`, `Spacing`, `HitTarget`) for color, type, spacing and the intensity scale. Color values live only in the asset catalog, with light and dark variants. No raw hex colors or magic numbers in feature code.
+- **App icon:** rendered by `ios/Tools/RenderAppIcon.swift`; rerun it after changing the mark, never edit the PNGs by hand.
+- **Intensity:** always shown as a color *plus* an effort word or RPE number, never color alone.
+- **Accessibility:**
+  - Dynamic Type up to AX5 without truncating key data.
+  - VoiceOver labels and grouping on every control and data view.
+  - Reduce Motion respected.
+  - Hit targets of 44 pt or more, and 60 pt or more for in-session controls.
+- **Session screen:** readable at arm's length. Monospaced digits for timers. No layout jumps when digits change.
+- **Skills:** before calling a screen done, run it past the `swiftui-pro` checklist and an `ios-design` / `impeccable` critique, and fix what they find.
+
+## Firebase setup
+
+- `GoogleService-Info.plist` is **git-ignored**. Place it at `ios/Kesta/Kesta/Resources/GoogleService-Info.plist` locally (`firebase apps:sdkconfig IOS <appId> -o <that path>`). If it's missing, unreadable or for another bundle ID, the app shows a designed "Firebase isn't set up" screen instead of crashing.
+- **App Check:** in DEBUG, the debug provider; in release, App Attest. The factory is set before `FirebaseApp.configure()` (`App/FirebaseBootstrap.swift`). App Check is **enforced** for Firestore and AI Logic, so without a valid token neither works.
+  - Create and register a debug token with `firebase appcheck:debugtokens:create --app <appId>`. The CLI keeps it in `~/.config/configstore/firebase-appcheck.json`.
+  - Pass it to the app as the `FIRAAppCheckDebugToken` environment variable: in Xcode, in your *user* scheme's Run environment (user schemes live in git-ignored `xcuserdata`); from the command line, `SIMCTL_CHILD_FIRAAppCheckDebugToken=<token> xcrun simctl launch …`.
+  - Never put the token in a shared scheme, a source file or a plist.
+- **Remote Config** defaults are bundled (`Resources/RemoteConfigDefaults.plist`), so the first launch works offline. Keep them in sync with `firebase/remoteconfig.template.json`.
+- **Backend config** (Firestore rules, Remote Config template, Auth providers) lives in `firebase/` and deploys with `firebase deploy --only firestore:rules,remoteconfig,auth --project <projectId>` from that folder. `.firebaserc` is git-ignored, so no project ID is committed.
+- **Cost:** never trigger a cloud (Gemini) call without the user's OK. Debug builds default the Route (System check, later Settings → Developer) to **On device**, so nothing reaches Gemini unless someone picks Automatic or Cloud.
+
+## Verification before "done"
+
+1. `swift test --package-path ios/KestaKit` passes.
+2. The app builds with no new warnings.
+3. Run it in the Simulator and exercise the feature, including airplane mode for on-device paths. Capture and inspect screenshots.
+4. Check the large Dynamic Type and dark mode previews.
+5. Update `docs/PLAN.md` status.

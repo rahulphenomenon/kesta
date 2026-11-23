@@ -1,0 +1,77 @@
+- !<AssetImportMetadata/54381b6f-fd26-4d35-a628-b1a46e1a44d2>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 485c113f-0bd6-46c0-9eaf-18e90fdd3c13
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 485c113f-0bd6-46c0-9eaf-18e90fdd3c13
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> aef37d4a-703b-4cff-8daa-867dd07da7cf
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/aef37d4a-703b-4cff-8daa-867dd07da7cf>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: c2a9b583-d939-43e7-9de8-bfdd59e943a1
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    audio: false
+    logEvents: false
+    machine: false
+    panel: false
+    plan: false
+    timeScale: false
+    treadmillScreen: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - machine: bike
+      panel: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      plan: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      audio: !<MappingBased.AssignableType_3> 00000000-0000-0000-0000-000000000000
+      treadmillScreen: !<MappingBased.AssignableType_4> 00000000-0000-0000-0000-000000000000
+      timeScale: !<float> 1.000000
+      logEvents: true
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - "// @ui {\"widget\":\"label\", \"label\":\"<span style=\\\"color: #60A5FA;\\\">KestaMain – one station's workout orchestrator</span>\"}"
+    - '// @ui {"widget":"separator"}'
+    - '// @ui {"widget":"label", "label":"<span style=\"color: #60A5FA;\">Station</span>"}'
+    - '// @ui {"widget":"group_start", "label":"Station"}'
+    - '// @input string machine = "bike" {"hint":"Which machine this station is. Picks its demo workout.", "widget":"combobox", "values":[{"label":"Bike", "value":"bike"}, {"label":"Cross trainer", "value":"crossTrainer"}, {"label":"Treadmill", "value":"treadmill"}]}'
+    - '// @ui {"widget":"group_end"}'
+    - '// @ui {"widget":"label", "label":"<span style=\"color: #60A5FA;\">References</span>"}'
+    - '// @ui {"widget":"group_start", "label":"References"}'
+    - "// @input AssignableType_1 panel {\"hint\":\"This station's glance panel (KestaPanelUI)\"}"
+    - "// @input AssignableType_2 plan {\"hint\":\"This station's plan view below the panel (KestaPlanUI)\"}"
+    - "// @input AssignableType_3 audio {\"hint\":\"Spatial cue sounds from this station's panel (KestaAudioController)\"}"
+    - '// @input AssignableType_4 treadmillScreen {"hint":"Treadmill only: the console screen (KestaTreadmillScreen)"}'
+    - '// @ui {"widget":"group_end"}'
+    - '// @ui {"widget":"separator"}'
+    - '// @ui {"widget":"label", "label":"<span style=\"color: #60A5FA;\">Settings</span>"}'
+    - '// @ui {"widget":"group_start", "label":"Settings"}'
+    - '// @input float timeScale = 1 {"hint":"Session clock speed. 1 = real time. Raise it to run the demo faster in preview or tests.", "widget":"slider", "min":1, "max":30, "step":1}'
+    - '// @input bool logEvents = true {"hint":"Print [Kesta:<machine>] lines for phase changes, intervals and cues (useful for tests)"}'
+    - '// @ui {"widget":"group_end"}'

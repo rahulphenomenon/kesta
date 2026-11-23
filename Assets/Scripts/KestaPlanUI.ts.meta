@@ -1,0 +1,67 @@
+- !<AssetImportMetadata/476eff51-3fe4-4c95-b31e-a0585d4613a5>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> fead7bb2-bfae-455b-b5e2-04c221e44dbf
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> fead7bb2-bfae-455b-b5e2-04c221e44dbf
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> ee26ac2e-8a0a-40a4-81bd-db9135791061
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/ee26ac2e-8a0a-40a4-81bd-db9135791061>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 6d349bad-ba61-431a-b4f0-1c904268a817
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    doneOpacity: false
+    easyColor: false
+    highlightColor: false
+    machine: false
+    restColor: false
+    workColor: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - highlightColor: !<Vec4> {x: 0.450000, y: 0.720000, z: 1.000000, w: 1.000000}
+      workColor: !<Vec4> {x: 1.000000, y: 0.560000, z: 0.780000, w: 1.000000}
+      restColor: !<Vec4> {x: 0.550000, y: 0.820000, z: 1.000000, w: 1.000000}
+      easyColor: !<Vec4> {x: 0.620000, y: 0.960000, z: 0.880000, w: 1.000000}
+      machine: bike
+      doneOpacity: 0.450000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @ui {"widget":"label", "label":"<span style=\"color: #60A5FA;\">KestaPlanUI – interval list below the panel</span>"}'
+    - '// @ui {"widget":"separator"}'
+    - '// @ui {"widget":"label", "label":"<span style=\"color: #60A5FA;\">Settings</span>"}'
+    - '// @ui {"widget":"group_start", "label":"Settings"}'
+    - '// @input vec4 highlightColor = "{0.45,0.72,1.0,1}" {"hint":"Highlight behind the current interval", "widget":"color"}'
+    - '// @input vec4 workColor = "{1.0,0.56,0.78,1}" {"hint":"Accent bar color for work intervals (matches the glance panel)", "widget":"color"}'
+    - '// @input vec4 restColor = "{0.55,0.82,1.0,1}" {"hint":"Accent bar color for rest intervals", "widget":"color"}'
+    - '// @input vec4 easyColor = "{0.62,0.96,0.88,1}" {"hint":"Accent bar color for warm-up and cool-down", "widget":"color"}'
+    - '// @input string machine = "bike" {"hint":"Which machine this plan view belongs to. Sets its row count.", "widget":"combobox", "values":[{"label":"Bike", "value":"bike"}, {"label":"Cross trainer", "value":"crossTrainer"}, {"label":"Treadmill", "value":"treadmill"}]}'
+    - '// @input float doneOpacity = 0.45 {"hint":"Opacity of finished intervals (dimmed, still readable on the additive display)", "widget":"slider", "min":0.2, "max":1, "step":0.05}'
+    - '// @ui {"widget":"group_end"}'

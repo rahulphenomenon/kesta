@@ -1,0 +1,116 @@
+import CoachKit
+import FirebaseAILogic
+import Foundation
+import Observation
+
+/// The app's single dependency container, passed into SwiftUI with `.environment`.
+/// Created once, after Firebase is configured. No singletons elsewhere.
+@MainActor
+@Observable
+final class AppEnvironment {
+    let account: AccountService
+    let store: UserStore
+    let remoteConfig: RemoteConfigService
+    let appCheck: AppCheckStatus
+    let connectivity: ConnectivityMonitor
+    let developerSettings: DeveloperSettings
+    let activity: AppActivity
+    let training: TrainingStore
+    let planSync: PlanSync
+    let coach: any Coach
+
+    @ObservationIgnored private var started = false
+
+    init() {
+        let remoteConfig = RemoteConfigService()
+        let connectivity = ConnectivityMonitor()
+        let developerSettings = DeveloperSettings()
+        let activity = AppActivity()
+        self.activity = activity
+        let training = TrainingStore()
+        let planSync = PlanSync(training: training)
+        training.onChange = { [planSync] snapshot in planSync.push(snapshot) }
+        self.training = training
+        self.planSync = planSync
+        self.account = AccountService()
+        self.store = UserStore()
+        self.remoteConfig = remoteConfig
+        self.appCheck = AppCheckStatus()
+        self.connectivity = connectivity
+        self.developerSettings = developerSettings
+
+        // Limited-use App Check tokens prepare AI Logic calls for replay protection.
+        let ai = FirebaseAI.firebaseAI(backend: .googleAI(), useLimitedUseAppCheckTokens: true)
+        self.coach = FirebaseCoach(
+            ai: ai,
+            environment: CoachEnvironment(
+                configuration: { await Self.coachConfiguration(remoteConfig: remoteConfig, developerSettings: developerSettings) },
+                isForeground: { await activity.isForeground },
+                isOnline: { await connectivity.isOnline }
+            )
+        )
+    }
+
+    /// Runs the launch sequence once per process: App Check, Remote Config and the account in
+    /// parallel, then the account document.
+    func start() async {
+        guard !started else { return }
+        started = true
+        connectivity.start()
+
+        async let appCheckVerified: Void = appCheck.verify()
+        async let configFetched: Void = remoteConfig.fetchAndActivate()
+        if let uid = await account.signInIfNeeded() {
+            await store.ensureAccountDocument(uid: uid)
+            if case .ready = store.state { await planSync.start(uid: uid) }
+        }
+        _ = await (appCheckVerified, configFetched)
+    }
+
+    /// Retries whatever failed for lack of network each time the device comes back online.
+    /// Runs for as long as the calling task (the root view's `.task`) lives.
+    func monitorConnectivity() async {
+        for await isOnline in Observations({ self.connectivity.isOnline }) where isOnline {
+            await recoverAfterReconnect()
+        }
+    }
+
+    private func recoverAfterReconnect() async {
+        if case .failed = account.state {
+            await account.signInIfNeeded()
+        }
+        if let uid = account.uid {
+            switch store.state {
+            case .idle, .failed: await store.ensureAccountDocument(uid: uid)
+            case .syncing, .ready: break
+            }
+            switch planSync.state {
+            case .idle, .failed:
+                if case .ready = store.state { await planSync.start(uid: uid) }
+            case .syncing, .synced: break
+            }
+        }
+        if appCheck.state == .failed {
+            await appCheck.verify()
+        }
+        if remoteConfig.state == .fetchFailed {
+            await remoteConfig.fetchAndActivate()
+        }
+    }
+
+    /// The coach's routing configuration right now: Remote Config values plus the developer route.
+    func coachConfiguration() -> CoachConfiguration {
+        Self.coachConfiguration(remoteConfig: remoteConfig, developerSettings: developerSettings)
+    }
+
+    private static func coachConfiguration(remoteConfig: RemoteConfigService, developerSettings: DeveloperSettings) -> CoachConfiguration {
+        let values = remoteConfig.values
+        return CoachConfiguration(
+            cloudModel: values.cloudModel,
+            fastCloudModel: values.fastCloudModel,
+            routing: values.routing,
+            routingOverride: developerSettings.routingOverride,
+            adaptBudget: values.adaptBudget
+        )
+    }
+}

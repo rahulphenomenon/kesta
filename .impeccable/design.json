@@ -1,0 +1,740 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-17T12:20:56.812095+00:00",
+  "title": "Design System: Kesta (iPhone)",
+  "extensions": {
+    "scope": "Kesta iPhone app (ios/) only. The Specs Lens has its own brief in devpost/design-brief.md.",
+    "units": "pt, written as px 1:1",
+    "colorMeta": {
+      "board-ground": {
+        "role": "neutral",
+        "displayName": "Enamel Board",
+        "canonical": "#EDF0F2",
+        "appearance": "light",
+        "assetName": "BoardGround",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#222426",
+          "#3E4042",
+          "#5B5E60",
+          "#7E8182",
+          "#A2A5A7",
+          "#C8CBCD",
+          "#ECEFF1"
+        ]
+      },
+      "board-ground-dark": {
+        "role": "neutral",
+        "displayName": "Enamel Board (dark)",
+        "canonical": "#1A1F24",
+        "appearance": "dark",
+        "assetName": "BoardGround",
+        "tonalRamp": [
+          "#070C10",
+          "#20252A",
+          "#3B4046",
+          "#585E64",
+          "#7B8187",
+          "#9FA5AC",
+          "#C5CBD2",
+          "#E8EFF6"
+        ]
+      },
+      "board-panel": {
+        "role": "neutral",
+        "displayName": "Writing Panel",
+        "canonical": "#FFFFFF",
+        "appearance": "light",
+        "assetName": "BoardPanel",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#242424",
+          "#404040",
+          "#5D5D5D",
+          "#808080",
+          "#A4A4A4",
+          "#CACACA",
+          "#EEEEEE"
+        ]
+      },
+      "board-panel-dark": {
+        "role": "neutral",
+        "displayName": "Writing Panel (dark)",
+        "canonical": "#252B32",
+        "appearance": "dark",
+        "assetName": "BoardPanel",
+        "tonalRamp": [
+          "#070C12",
+          "#1F252B",
+          "#3A4048",
+          "#585E66",
+          "#7A8189",
+          "#9EA5AE",
+          "#C4CBD5",
+          "#E7EFF9"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Marker Black",
+        "canonical": "#14181D",
+        "appearance": "light",
+        "assetName": "Ink",
+        "tonalRamp": [
+          "#080B10",
+          "#20242A",
+          "#3C4046",
+          "#595E64",
+          "#7B8187",
+          "#A0A5AC",
+          "#C5CBD2",
+          "#E9EFF6"
+        ],
+        "contrast": "15.6:1 on board-ground"
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Marker Black (dark)",
+        "canonical": "#EEF1F4",
+        "appearance": "dark",
+        "assetName": "Ink",
+        "tonalRamp": [
+          "#090B0D",
+          "#222426",
+          "#3E4042",
+          "#5B5E60",
+          "#7E8083",
+          "#A2A5A8",
+          "#C8CBCE",
+          "#ECEFF2"
+        ],
+        "contrast": "14.6:1 on board-ground-dark"
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Faded Ink",
+        "canonical": "#56606B",
+        "appearance": "light",
+        "assetName": "InkMuted",
+        "tonalRamp": [
+          "#050C14",
+          "#1C252E",
+          "#37414B",
+          "#555F6A",
+          "#77818D",
+          "#9BA6B2",
+          "#C0CCD9",
+          "#E4F0FD"
+        ],
+        "contrast": "5.6:1 on board-ground"
+      },
+      "ink-muted-dark": {
+        "role": "neutral",
+        "displayName": "Faded Ink (dark)",
+        "canonical": "#A3ADB8",
+        "appearance": "dark",
+        "assetName": "InkMuted",
+        "tonalRamp": [
+          "#060C13",
+          "#1D252D",
+          "#38414A",
+          "#565F68",
+          "#78818C",
+          "#9CA6B1",
+          "#C1CCD7",
+          "#E5F0FC"
+        ],
+        "contrast": "7.3:1 on board-ground-dark; 6.3:1 on board-panel-dark"
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#D5DADF",
+        "appearance": "light",
+        "assetName": "Hairline",
+        "tonalRamp": [
+          "#080C0F",
+          "#212428",
+          "#3C4044",
+          "#5A5E62",
+          "#7C8185",
+          "#A0A5AA",
+          "#C6CBD0",
+          "#EAEFF4"
+        ]
+      },
+      "hairline-dark": {
+        "role": "neutral",
+        "displayName": "Hairline (dark)",
+        "canonical": "#353C44",
+        "appearance": "dark",
+        "assetName": "Hairline",
+        "tonalRamp": [
+          "#060C12",
+          "#1E252C",
+          "#394049",
+          "#575E67",
+          "#79818A",
+          "#9DA6AF",
+          "#C3CCD5",
+          "#E7F0FA"
+        ]
+      },
+      "coach-ink": {
+        "role": "primary",
+        "displayName": "Coach Blue, ink",
+        "canonical": "#2440D6",
+        "appearance": "light",
+        "assetName": "CoachInk",
+        "tonalRamp": [
+          "#060049",
+          "#08106B",
+          "#1D348D",
+          "#3855B1",
+          "#587AD9",
+          "#7B9FFF",
+          "#9FC6FF",
+          "#C2EBFF"
+        ],
+        "contrast": "7.6:1 on board-panel"
+      },
+      "coach-ink-dark": {
+        "role": "primary",
+        "displayName": "Coach Blue, ink (dark)",
+        "canonical": "#9EAEFF",
+        "appearance": "dark",
+        "assetName": "CoachInk",
+        "tonalRamp": [
+          "#07003B",
+          "#17175B",
+          "#2F367C",
+          "#4B569F",
+          "#6C79C6",
+          "#8F9EEE",
+          "#B4C5FF",
+          "#D7E9FF"
+        ],
+        "contrast": "6.8:1 on board-panel-dark"
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Coach Blue, control",
+        "canonical": "#2440D6",
+        "appearance": "light",
+        "assetName": "AccentColor",
+        "tonalRamp": [
+          "#060049",
+          "#08106B",
+          "#1D348D",
+          "#3855B1",
+          "#587AD9",
+          "#7B9FFF",
+          "#9FC6FF",
+          "#C2EBFF"
+        ],
+        "contrast": "white label 7.6:1"
+      },
+      "accent-dark": {
+        "role": "primary",
+        "displayName": "Coach Blue, control (dark)",
+        "canonical": "#4A5FF0",
+        "appearance": "dark",
+        "assetName": "AccentColor",
+        "tonalRamp": [
+          "#090049",
+          "#110D6A",
+          "#26328D",
+          "#4053B1",
+          "#6078D9",
+          "#839DFF",
+          "#A7C4FF",
+          "#CAE8FF"
+        ],
+        "contrast": "white label 5.0:1"
+      },
+      "state-positive": {
+        "role": "state",
+        "displayName": "Positive",
+        "canonical": "#1F8A52",
+        "appearance": "light",
+        "assetName": "StatePositive",
+        "tonalRamp": [
+          "#001600",
+          "#003300",
+          "#00521D",
+          "#00723B",
+          "#30965D",
+          "#5ABC81",
+          "#81E3A6",
+          "#A6FFC9"
+        ]
+      },
+      "state-positive-dark": {
+        "role": "state",
+        "displayName": "Positive (dark)",
+        "canonical": "#3DBE79",
+        "appearance": "dark",
+        "assetName": "StatePositive",
+        "tonalRamp": [
+          "#001800",
+          "#003500",
+          "#005416",
+          "#007535",
+          "#009958",
+          "#41C07B",
+          "#6DE7A0",
+          "#93FFC3"
+        ]
+      },
+      "state-caution": {
+        "role": "state",
+        "displayName": "Caution",
+        "canonical": "#B56A00",
+        "appearance": "light",
+        "assetName": "StateCaution",
+        "tonalRamp": [
+          "#2B0000",
+          "#4C0300",
+          "#6D2800",
+          "#904800",
+          "#B76C04",
+          "#DF903E",
+          "#FFB766",
+          "#FFDB8A"
+        ]
+      },
+      "state-caution-dark": {
+        "role": "state",
+        "displayName": "Caution (dark)",
+        "canonical": "#F0A332",
+        "appearance": "dark",
+        "assetName": "StateCaution",
+        "tonalRamp": [
+          "#2B0000",
+          "#4C0300",
+          "#6D2900",
+          "#904900",
+          "#B66D00",
+          "#DE9216",
+          "#FFB94D",
+          "#FFDD74"
+        ]
+      },
+      "state-critical": {
+        "role": "state",
+        "displayName": "Critical",
+        "canonical": "#CC2237",
+        "appearance": "light",
+        "assetName": "StateCritical",
+        "tonalRamp": [
+          "#340000",
+          "#580000",
+          "#7C0018",
+          "#A12F35",
+          "#CA5557",
+          "#F47A7A",
+          "#FFA09E",
+          "#FFC4C1"
+        ]
+      },
+      "state-critical-dark": {
+        "role": "state",
+        "displayName": "Critical (dark)",
+        "canonical": "#FF5A6C",
+        "appearance": "dark",
+        "assetName": "StateCritical",
+        "tonalRamp": [
+          "#340000",
+          "#580004",
+          "#7C0020",
+          "#A12E3D",
+          "#CA545E",
+          "#F47981",
+          "#FFA0A6",
+          "#FFC4C9"
+        ]
+      },
+      "effort-recovery": {
+        "role": "effort",
+        "displayName": "Recovery",
+        "canonical": "#7F8993",
+        "appearance": "light",
+        "assetName": "EffortRecovery",
+        "tonalRamp": [
+          "#050C13",
+          "#1D252D",
+          "#38414A",
+          "#555F68",
+          "#78818B",
+          "#9CA6B0",
+          "#C1CCD7",
+          "#E5F0FB"
+        ],
+        "status": "defined, not yet used on a shipped screen"
+      },
+      "effort-recovery-dark": {
+        "role": "effort",
+        "displayName": "Recovery (dark)",
+        "canonical": "#86909A",
+        "appearance": "dark",
+        "assetName": "EffortRecovery",
+        "tonalRamp": [
+          "#050C13",
+          "#1D252D",
+          "#384149",
+          "#555F68",
+          "#78818B",
+          "#9CA6B0",
+          "#C1CCD7",
+          "#E5F0FB"
+        ],
+        "status": "defined, not yet used on a shipped screen"
+      },
+      "effort-easy": {
+        "role": "effort",
+        "displayName": "Easy",
+        "canonical": "#1F8A52",
+        "appearance": "light",
+        "assetName": "EffortEasy",
+        "tonalRamp": [
+          "#001600",
+          "#003300",
+          "#00521D",
+          "#00723B",
+          "#30965D",
+          "#5ABC81",
+          "#81E3A6",
+          "#A6FFC9"
+        ],
+        "status": "defined, not yet used on a shipped screen"
+      },
+      "effort-easy-dark": {
+        "role": "effort",
+        "displayName": "Easy (dark)",
+        "canonical": "#3DBE79",
+        "appearance": "dark",
+        "assetName": "EffortEasy",
+        "tonalRamp": [
+          "#001800",
+          "#003500",
+          "#005416",
+          "#007535",
+          "#009958",
+          "#41C07B",
+          "#6DE7A0",
+          "#93FFC3"
+        ],
+        "status": "defined, not yet used on a shipped screen"
+      },
+      "effort-steady": {
+        "role": "effort",
+        "displayName": "Steady",
+        "canonical": "#B57B06",
+        "appearance": "light",
+        "assetName": "EffortSteady",
+        "tonalRamp": [
+          "#260000",
+          "#451100",
+          "#653000",
+          "#874F00",
+          "#AC7300",
+          "#D39837",
+          "#FCBE61",
+          "#FFE286"
+        ],
+        "status": "defined, not yet used on a shipped screen"
+      },
+      "effort-steady-dark": {
+        "role": "effort",
+        "displayName": "Steady (dark)",
+        "canonical": "#E3A92E",
+        "appearance": "dark",
+        "assetName": "EffortSteady",
+        "tonalRamp": [
+          "#260000",
+          "#451100",
+          "#653100",
+          "#865100",
+          "#AC7400",
+          "#D39910",
+          "#FBC04B",
+          "#FFE473"
+        ],
+        "status": "defined, not yet used on a shipped screen"
+      },
+      "effort-hard": {
+        "role": "effort",
+        "displayName": "Hard",
+        "canonical": "#D9560F",
+        "appearance": "light",
+        "assetName": "EffortHard",
+        "tonalRamp": [
+          "#330000",
+          "#570000",
+          "#7A0F00",
+          "#9F3700",
+          "#C75C2C",
+          "#F18153",
+          "#FFA879",
+          "#FFCC9C"
+        ],
+        "status": "defined, not yet used on a shipped screen"
+      },
+      "effort-hard-dark": {
+        "role": "effort",
+        "displayName": "Hard (dark)",
+        "canonical": "#FF7B3D",
+        "appearance": "dark",
+        "assetName": "EffortHard",
+        "tonalRamp": [
+          "#330000",
+          "#560000",
+          "#7A1000",
+          "#9E3700",
+          "#C75C2A",
+          "#F08251",
+          "#FFA877",
+          "#FFCC9A"
+        ],
+        "status": "defined, not yet used on a shipped screen"
+      },
+      "effort-very-hard": {
+        "role": "effort",
+        "displayName": "Very hard",
+        "canonical": "#CC2237",
+        "appearance": "light",
+        "assetName": "EffortVeryHard",
+        "tonalRamp": [
+          "#340000",
+          "#580000",
+          "#7C0018",
+          "#A12F35",
+          "#CA5557",
+          "#F47A7A",
+          "#FFA09E",
+          "#FFC4C1"
+        ],
+        "status": "defined, not yet used on a shipped screen"
+      },
+      "effort-very-hard-dark": {
+        "role": "effort",
+        "displayName": "Very hard (dark)",
+        "canonical": "#FF5A6C",
+        "appearance": "dark",
+        "assetName": "EffortVeryHard",
+        "tonalRamp": [
+          "#340000",
+          "#580004",
+          "#7C0020",
+          "#A12E3D",
+          "#CA545E",
+          "#F47981",
+          "#FFA0A6",
+          "#FFC4C9"
+        ],
+        "status": "defined, not yet used on a shipped screen"
+      }
+    },
+    "typographyMeta": {
+      "large-title": {
+        "displayName": "Large Title",
+        "swiftUI": ".largeTitle (navigation title)",
+        "purpose": "Navigation title; subtitle counts ready checks."
+      },
+      "coach-line": {
+        "displayName": "Coach Line",
+        "swiftUI": "Font.coachLine = .title2.weight(.semibold)",
+        "purpose": "What the coach says, in coach-ink."
+      },
+      "coach-placeholder": {
+        "displayName": "Coach Placeholder",
+        "swiftUI": ".title2",
+        "purpose": "Idle and running placeholder in ink-muted, same slot as the coach line."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "swiftUI": ".headline",
+        "purpose": "Primary button label."
+      },
+      "body": {
+        "displayName": "Body",
+        "swiftUI": ".body",
+        "purpose": "Row labels (ink) and values (ink-muted)."
+      },
+      "label": {
+        "displayName": "Label",
+        "swiftUI": ".subheadline.weight(.semibold)",
+        "purpose": "Source badge and route chain nodes."
+      },
+      "supporting": {
+        "displayName": "Supporting",
+        "swiftUI": ".subheadline",
+        "purpose": "Status line, section headers and footers."
+      },
+      "trace": {
+        "displayName": "Trace",
+        "swiftUI": ".footnote",
+        "purpose": "One line per skipped or failed route."
+      },
+      "notation": {
+        "displayName": "Notation",
+        "swiftUI": "Font.notation(_:) = .system(style, weight: .bold).width(.condensed).monospacedDigit()",
+        "purpose": "Interval numerals with real primes and x. Defined; used in the app icon; not yet on a shipped screen.",
+        "fontSizeNote": "Follows the passed text style; 28 shown is .title."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "run-finish",
+        "value": "spring snappy, 0.35s",
+        "purpose": "Coach panel and rows when a run finishes. Disabled under Reduce Motion."
+      },
+      {
+        "name": "run-start",
+        "value": "spring snappy, 0.25s",
+        "purpose": "State change when a run starts. Disabled under Reduce Motion."
+      },
+      {
+        "name": "coach-line-enter",
+        "value": "opacity + offset y 8pt",
+        "purpose": "Coach line arriving."
+      },
+      {
+        "name": "status-glyph",
+        "value": "contentTransition symbolEffect replace",
+        "purpose": "Status glyph changes."
+      },
+      {
+        "name": "haptic-success",
+        "value": "sensoryFeedback .success",
+        "purpose": "Fires when a run finishes."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "accessibility-sizes",
+        "value": "DynamicTypeSize.isAccessibilitySize (AX1-AX5)",
+        "purpose": "Segmented to inline picker; readiness count to section header; route chain vertical; LabeledContent stacks."
+      },
+      {
+        "name": "bottom-bar-cap",
+        "value": "...DynamicTypeSize.accessibility1",
+        "purpose": "Bottom bar text caps at AX1; content scales to AX5."
+      }
+    ],
+    "markerUnderline": {
+      "height": "3pt",
+      "shape": "capsule",
+      "rotation": "-0.8deg from leading",
+      "clearance": "4pt",
+      "perView": 1,
+      "accessibility": "hidden"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one glass-prominent action per screen, full width in the bottom safe-area bar.",
+      "html": "<button class=\"ds-btn-primary\">Run coach check</button>",
+      "css": ".ds-btn-primary{width:100%;min-height:50px;background:#2440D6;color:#fff;font:600 17px -apple-system,system-ui;border:none;border-radius:9999px;padding:14px 20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35);transition:filter .2s,transform .2s}.ds-btn-primary:hover{filter:brightness(1.08)}.ds-btn-primary:active{transform:scale(.98)}.ds-btn-primary:focus-visible{outline:3px solid #9EAEFF;outline-offset:2px}"
+    },
+    {
+      "name": "Coach Line",
+      "kind": "custom",
+      "refersTo": "coach-line",
+      "description": "What the coach says, title2 semibold in coach-ink.",
+      "html": "<p class=\"ds-coach\">Welcome, ready for your session?</p><p class=\"ds-coach-sub\">Answered in 10.9s.</p>",
+      "css": ".ds-coach{margin:0 0 8px;font:600 22px/1.25 -apple-system,system-ui;color:#2440D6}.ds-coach-sub{margin:0;font:400 15px -apple-system,system-ui;color:#56606B}"
+    },
+    {
+      "name": "Source Badge",
+      "kind": "chip",
+      "refersTo": "source-badge",
+      "description": "Which path answered: symbol in source colour, name in ink, one marker underline.",
+      "html": "<span class=\"ds-badge\"><svg width=\"12\" height=\"16\" viewBox=\"0 0 12 16\" aria-hidden=\"true\"><rect x=\"1\" y=\"1\" width=\"10\" height=\"14\" rx=\"2\" fill=\"none\" stroke=\"#14181D\" stroke-width=\"1.6\"/></svg><span class=\"ds-mark\">On device</span></span>",
+      "css": ".ds-badge{display:inline-flex;align-items:baseline;gap:4px;font:600 15px -apple-system,system-ui;color:#14181D}.ds-mark{position:relative;padding-bottom:4px}.ds-mark::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:9999px;background:#14181D;transform:rotate(-0.8deg);transform-origin:left}"
+    },
+    {
+      "name": "Route Chain",
+      "kind": "custom",
+      "description": "On device, Cloud, Built-in rules: answered as a badge, skipped struck through, not needed faded.",
+      "html": "<div class=\"ds-chain\"><span class=\"ds-node ds-skip\">On device</span><span class=\"ds-arrow\">&rarr;</span><span class=\"ds-node ds-ans\">Cloud</span><span class=\"ds-arrow\">&rarr;</span><span class=\"ds-node ds-fade\">Built-in rules</span></div>",
+      "css": ".ds-chain{display:flex;gap:8px;align-items:baseline;font:600 15px -apple-system,system-ui}.ds-arrow{color:#56606B;font-size:12px}.ds-skip{color:#56606B;text-decoration:line-through}.ds-fade{color:#56606B;font-weight:400}.ds-ans{color:#14181D;position:relative;padding-bottom:4px}.ds-ans::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:9999px;background:#2440D6;transform:rotate(-0.8deg);transform-origin:left}"
+    },
+    {
+      "name": "Status Row",
+      "kind": "card",
+      "refersTo": "panel-row",
+      "description": "Label in ink, value in faded ink, state glyph trailing, on a writing panel.",
+      "html": "<div class=\"ds-rows\"><div class=\"ds-row\"><span>Account</span><span class=\"ds-val\">Anonymous account <svg width=\"18\" height=\"18\" viewBox=\"0 0 18 18\" aria-hidden=\"true\"><circle cx=\"9\" cy=\"9\" r=\"9\" fill=\"#1F8A52\"/><path d=\"M5 9.5l2.6 2.5L13 6.5\" stroke=\"#fff\" stroke-width=\"1.8\" fill=\"none\"/></svg></span></div><div class=\"ds-row\"><span>App Check</span><span class=\"ds-val\">Failed <svg width=\"18\" height=\"18\" viewBox=\"0 0 18 18\" aria-hidden=\"true\"><path d=\"M5.3 0h7.4L18 5.3v7.4L12.7 18H5.3L0 12.7V5.3z\" fill=\"#CC2237\"/><path d=\"M6 6l6 6M12 6l-6 6\" stroke=\"#fff\" stroke-width=\"1.8\"/></svg></span></div></div>",
+      "css": ".ds-rows{background:#FFFFFF;border-radius:22px;padding:0 16px}.ds-row{display:flex;justify-content:space-between;align-items:center;min-height:44px;font:400 17px -apple-system,system-ui;color:#14181D}.ds-row+.ds-row{border-top:1px solid #D5DADF}.ds-val{display:inline-flex;gap:8px;align-items:center;color:#56606B}.ds-row:hover{background:#F6F8F9}"
+    },
+    {
+      "name": "Effort Markers",
+      "kind": "custom",
+      "description": "Flat effort scale, always with words. Defined; not yet on a shipped screen.",
+      "html": "<div class=\"ds-eff\"><span style=\"--c:#7F8993\">Recovery</span><span style=\"--c:#1F8A52\">Easy</span><span style=\"--c:#B57B06\">Steady</span><span style=\"--c:#D9560F\">Hard</span><span style=\"--c:#CC2237\">Very hard</span></div>",
+      "css": ".ds-eff{display:flex;gap:16px;font:600 15px -apple-system,system-ui;color:#14181D}.ds-eff span{position:relative;padding-bottom:4px}.ds-eff span::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:9999px;background:var(--c);transform:rotate(-0.8deg);transform-origin:left}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Track-Side Whiteboard",
+    "overview": "Kesta writes training the way a good coach writes it on the board beside the track: a few marker colours, every number exact. The app is that board, kept tidy. A cool enamel ground holds white writing panels (slate and graphite in dark mode); marker-black ink carries what the athlete owns; coach blue carries what the coach says and every control. It is native iOS throughout: inset grouped lists, system text styles, Liquid Glass only on chrome.\n\nThe category default, a near-black dashboard with neon rings and glowing gradients, is rejected. Depth comes from the board and its panels, not from light effects. Colour is flat, like marker on enamel.",
+    "keyCharacteristics": [
+      "Enamel ground, white panels, marker-black ink, one coach blue.",
+      "SF Pro system text styles only, so everything follows Dynamic Type to AX5.",
+      "One flat marker underline per view, on the thing to take away.",
+      "One glass-prominent primary action, in the bottom bar.",
+      "Status is always glyph plus words, never colour alone."
+    ],
+    "rules": [
+      {
+        "name": "The Split Blue Rule",
+        "body": "Coach blue is two tokens because one value could not serve both dark-mode text and white-label button fills. Text the coach says uses `coach-ink`; anything tappable uses `accent`. Never swap them.",
+        "section": "colors"
+      },
+      {
+        "name": "The Never-Colour-Alone Rule",
+        "body": "Intensity and status are always also carried by words, glyphs or shape (height, position). A colour is a second channel, never the only one.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Numerals Rule",
+        "body": "Any number that changes in place uses monospaced digits, so columns never shift.",
+        "section": "typography"
+      },
+      {
+        "name": "The Stable Slot Rule",
+        "body": "Content that changes state reserves its largest size up front (the coach panel reserves a two-line coach line plus its summary), so the panel and list below never move between idle, running and finished.",
+        "section": "layout"
+      },
+      {
+        "name": "The Glass-Is-Chrome Rule",
+        "body": "Glass belongs to bars and the bar's action; content panels stay opaque and flat.",
+        "section": "elevation"
+      },
+      {
+        "name": "The One Mark Rule",
+        "body": "One marker underline per view, on the single thing the reader should take away.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do read colours through `KestaColor` and spacing through `Spacing`; never write hex or raw numbers in feature code.",
+      "Do put the coach's words in `coach-ink` at Coach Line size, and controls in `accent`.",
+      "Do pair every status or effort colour with a glyph or words.",
+      "Do keep one glass-prominent primary action per screen, in the bottom bar.",
+      "Do verify at AX5, in dark mode, and with Reduce Motion before calling a screen done."
+    ],
+    "donts": [
+      "Don't use one blue for both coach text and filled controls.",
+      "Don't add shadows, glows or gradients to content, or glass to content panels.",
+      "Don't draw more than one marker underline in a view.",
+      "Don't let changing values or state shift layout; reserve the slot.",
+      "Don't use a segmented control at accessibility text sizes."
+    ]
+  }
+}

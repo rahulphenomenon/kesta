@@ -5,7 +5,7 @@ Applies to everything under `ios/`. Read the root [`AGENTS.md`](../AGENTS.md) ha
 ## Stack
 
 - **Language and platform:** Swift 6 language mode with strict concurrency. iOS 27.0 deployment target, which Firebase's `GeminiLanguageModel` requires. Built with Xcode 27.
-- **Frameworks:** SwiftUI and Observation (`@Observable`); no UIKit unless a framework requires it. FoundationModels runs through Firebase AI Logic only, never directly.
+- **Frameworks:** SwiftUI and Observation (`@Observable`); no UIKit unless a framework requires it. FoundationModels is imported only in `CoachKit` (by `FirebaseCoach`, next to Firebase AI Logic). The app target never imports it.
 - **Dependencies:** SPM only. Firebase Apple SDK **13.2.0 or later, up to the next major version**. Products: `FirebaseAILogic`, `FirebaseAppCheck`, `FirebaseAuth`, `FirebaseFirestore`, `FirebaseRemoteConfig`.
 - **AI:** Apple's `LanguageModelSession`, with either `SystemLanguageModel.default` (on-device) or Firebase's `GeminiLanguageModel` (cloud), chosen by `HybridRouter` (see `docs/ARCHITECTURE.md` §4.3–4.4).
 - **Don't follow the legacy pages.** Firebase's older "hybrid/ios" page shows the removed 12.x `HybridModel` API, so don't use it.
@@ -19,13 +19,17 @@ Applies to everything under `ios/`. Read the root [`AGENTS.md`](../AGENTS.md) ha
 swift test --package-path ios/KestaKit
 
 # App build
-xcodebuild -project ios/Kesta.xcodeproj -scheme Kesta \
+xcodebuild -project ios/Kesta/Kesta.xcodeproj -scheme Kesta \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' build
-
-# App tests
-xcodebuild -project ios/Kesta.xcodeproj -scheme Kesta \
-  -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' test
 ```
+
+Unit tests live in KestaKit (`TrainingKitTests`, `CoachKitTests`). The app target has none; verify it by running it.
+
+**Layout:** the project is `ios/Kesta/Kesta.xcodeproj` and the app sources are the synchronized folder `ios/Kesta/Kesta/` (`App/`, `Features/`, `DesignSystem/`, `Services/`, `Resources/`). New files in that folder join the target automatically.
+
+**Project file:** Xcode 27 stores the project as text (`project.xcproj`). Prefer changing it in Xcode. If you edit it by hand, validate and normalize it with `xcrun xcprojformatter --update ios/Kesta/Kesta.xcodeproj`, then confirm `xcodebuild -list` reads it.
+
+**String Catalog:** Xcode syncs `Localizable.xcstrings` when it builds in the IDE. After a command-line build, run `xcrun xcstringstool sync` with the target's `.stringsdata` files (under DerivedData `Kesta.build/.../Objects-normal/arm64/`) so new strings land in the catalog.
 
 The primary Simulator is **iPhone 18 Pro, iOS 27.2**. This Mac has Apple Intelligence, so the Simulator runs the on-device model. Also check the smallest supported phone (iPhone 17e) for layout.
 
@@ -43,7 +47,8 @@ The primary Simulator is **iPhone 18 Pro, iOS 27.2**. This Mac has Apple Intelli
 ## UI quality bar
 
 - **Native iOS 27:** NavigationStack, the system tab bar, sheets with detents. Liquid Glass for navigation chrome only, never on content.
-- **Design system:** use `DesignSystem` tokens for color, type, spacing and the intensity scale. No raw hex colors or magic numbers in feature code.
+- **Design system:** the visual language is documented in [`DESIGN.md`](../DESIGN.md) (the coach's whiteboard: board ground, marker ink, coach blue, flat effort markers, the marker underline). Use `DesignSystem` tokens (`KestaColor`, `Font.coachLine`, `Font.notation`, `Spacing`, `HitTarget`) for color, type, spacing and the intensity scale. Color values live only in the asset catalog, with light and dark variants. No raw hex colors or magic numbers in feature code.
+- **App icon:** rendered by `ios/Tools/RenderAppIcon.swift`; rerun it after changing the mark, never edit the PNGs by hand.
 - **Intensity:** always shown as a color *plus* an effort word or RPE number, never color alone.
 - **Accessibility:**
   - Dynamic Type up to AX5 without truncating key data.
@@ -55,9 +60,14 @@ The primary Simulator is **iPhone 18 Pro, iOS 27.2**. This Mac has Apple Intelli
 
 ## Firebase setup
 
-- `GoogleService-Info.plist` is **git-ignored**. Place it at `ios/Kesta/GoogleService-Info.plist` locally. The app must fail with a clear message, not a crash, if it's missing.
-- **App Check:** in DEBUG, `AppCheckDebugProviderFactory` (set it before `FirebaseApp.configure()`); in release, App Attest. The debug token is registered in the Firebase console and never committed.
-- **Remote Config** defaults are bundled (`RemoteConfigDefaults.plist`), so the first launch works offline.
+- `GoogleService-Info.plist` is **git-ignored**. Place it at `ios/Kesta/Kesta/Resources/GoogleService-Info.plist` locally (`firebase apps:sdkconfig IOS <appId> -o <that path>`). If it's missing, unreadable or for another bundle ID, the app shows a designed "Firebase isn't set up" screen instead of crashing.
+- **App Check:** in DEBUG, the debug provider; in release, App Attest. The factory is set before `FirebaseApp.configure()` (`App/FirebaseBootstrap.swift`). App Check is **enforced** for Firestore and AI Logic, so without a valid token neither works.
+  - Create and register a debug token with `firebase appcheck:debugtokens:create --app <appId>`. The CLI keeps it in `~/.config/configstore/firebase-appcheck.json`.
+  - Pass it to the app as the `FIRAAppCheckDebugToken` environment variable: in Xcode, in your *user* scheme's Run environment (user schemes live in git-ignored `xcuserdata`); from the command line, `SIMCTL_CHILD_FIRAAppCheckDebugToken=<token> xcrun simctl launch …`.
+  - Never put the token in a shared scheme, a source file or a plist.
+- **Remote Config** defaults are bundled (`Resources/RemoteConfigDefaults.plist`), so the first launch works offline. Keep them in sync with `firebase/remoteconfig.template.json`.
+- **Backend config** (Firestore rules, Remote Config template, Auth providers) lives in `firebase/` and deploys with `firebase deploy --only firestore:rules,remoteconfig,auth --project <projectId>` from that folder. `.firebaserc` is git-ignored, so no project ID is committed.
+- **Cost:** never trigger a cloud (Gemini) call without the user's OK. Debug builds default the Route (System check, later Settings → Developer) to **On device**, so nothing reaches Gemini unless someone picks Automatic or Cloud.
 
 ## Verification before "done"
 

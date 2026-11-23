@@ -1,0 +1,214 @@
+import CoachKit
+import Foundation
+import Observation
+import TrainingKit
+
+/// The onboarding questions (docs/PRODUCT.md §5.1): one decision per screen, each with why.
+enum OnboardingStep: Int, CaseIterable, Hashable {
+    case goal
+    case cardio
+    case routine
+    case fitness
+    case body
+    case schedule
+    case health
+
+    var next: OnboardingStep? { OnboardingStep(rawValue: rawValue + 1) }
+    var progress: Double { Double(rawValue + 1) / Double(Self.allCases.count) }
+}
+
+/// How the athlete describes their current fitness (step 4).
+enum FitnessAnswer: Hashable {
+    case notSure
+    case twelveMinuteRun
+    case oneAndHalfMile
+    case lab
+}
+
+/// Collects onboarding answers, validates each step, and builds the first plan.
+@MainActor
+@Observable
+final class OnboardingModel {
+    // Step 1
+    var goal: TrainingGoal?
+    var eventDate: Date?
+    // Step 2
+    var modes: Set<CardioMode> = []
+    // Step 3
+    var sessionsPerWeek = 2
+    var typicalMinutes: Int?
+    var usualEffort: UsualEffort?
+    // Step 4
+    var fitnessAnswer: FitnessAnswer = .notSure
+    var cooperDistance = ""
+    var mileMinutes = ""
+    var mileSeconds = ""
+    var labValue = ""
+    // Step 5
+    var birthYear = ""
+    var sex: FormulaSex?
+    var heightCm = ""
+    var heightFeet = ""
+    var heightInches = ""
+    var weight = ""
+    var knowsHeartRates = false
+    var hrMax = ""
+    var hrRest = ""
+    // Step 6
+    var weekdays: Set<Int> = []
+    var maxSessionMinutes: Int?
+    // Step 7
+    var health = HealthScreen()
+
+    /// The plan built at the end, shown on the reveal before it's saved.
+    private(set) var result: PlanResult?
+    private(set) var profile: AthleteProfile?
+    private(set) var authorship: PlanAuthorship?
+
+    let usesMetric: Bool
+    let now: () -> Date
+    private let calendar: Calendar
+
+    init(usesMetric: Bool = Locale.current.measurementSystem == .metric, calendar: Calendar = .current, now: @escaping () -> Date = Date.init) {
+        self.usesMetric = usesMetric
+        self.calendar = calendar
+        self.now = now
+    }
+
+    // MARK: - Validation
+
+    func isComplete(_ step: OnboardingStep) -> Bool {
+        switch step {
+        case .goal: goal != nil && (goal != .trainForEvent || eventDate != nil)
+        case .cardio: !modes.isEmpty
+        case .routine: (sessionsPerWeek == 0 || typicalMinutes != nil) && usualEffort != nil
+        case .fitness: fitnessValue != nil || fitnessAnswer == .notSure
+        case .body: bodyIssue == nil && parsedBody != nil
+        case .schedule: weekdays.count >= 2 && maxSessionMinutes != nil
+        case .health: true
+        }
+    }
+
+    enum BodyIssue: Equatable {
+        case underage
+        case heartRatesOutOfRange
+    }
+
+    /// A problem with the body answers worth explaining, once they're filled in.
+    var bodyIssue: BodyIssue? {
+        if let year = Int(birthYear), birthYear.count == 4 {
+            let age = calendar.component(.year, from: now()) - year
+            if age < TrainingRules.minimumAge { return .underage }
+        }
+        if knowsHeartRates, !hrMax.isEmpty || !hrRest.isEmpty, parsedHeartRates == nil { return .heartRatesOutOfRange }
+        return nil
+    }
+
+    private struct Body {
+        let birthYear: Int
+        let sex: FormulaSex
+        let heightCm: Double
+        let weightKg: Double
+    }
+
+    private var parsedBody: Body? {
+        guard let year = Int(birthYear), birthYear.count == 4, let sex else { return nil }
+        let age = calendar.component(.year, from: now()) - year
+        guard (TrainingRules.minimumAge...100).contains(age) else { return nil }
+        let height: Double? = usesMetric
+            ? Self.number(heightCm)
+            : Self.number(heightFeet).map { feet in (feet * 12 + (Self.number(heightInches) ?? 0)) * 2.54 }
+        let weightKg: Double? = Self.number(weight).map { usesMetric ? $0 : $0 / 2.20462 }
+        guard let height, (120...230).contains(height), let weightKg, (35...250).contains(weightKg) else { return nil }
+        return Body(birthYear: year, sex: sex, heightCm: height, weightKg: weightKg)
+    }
+
+    private var parsedHeartRates: (max: Int?, rest: Int?)? {
+        let maxValue = Int(hrMax)
+        let restValue = Int(hrRest)
+        if let maxValue, !(120...220).contains(maxValue) { return nil }
+        if let restValue, !(30...100).contains(restValue) { return nil }
+        return (maxValue, restValue)
+    }
+
+    /// Parses a typed number, accepting either decimal separator the keypad may offer.
+    private static func number(_ text: String) -> Double? {
+        Double(text.replacingOccurrences(of: ",", with: "."))
+    }
+
+    /// The VO2 max implied by a typed test result, if it's in a plausible range.
+    var fitnessValue: Double? {
+        switch fitnessAnswer {
+        case .notSure:
+            return nil
+        case .twelveMinuteRun:
+            guard let distance = Self.number(cooperDistance) else { return nil }
+            let meters = usesMetric ? distance : distance * 1609.344
+            guard (800...5000).contains(meters) else { return nil }
+            return Formulas.cooperVO2Max(distanceMeters: meters)
+        case .oneAndHalfMile:
+            guard let minutes = Self.number(mileMinutes) else { return nil }
+            let total = minutes + (Self.number(mileSeconds) ?? 0) / 60
+            guard (7...30).contains(total) else { return nil }
+            return Formulas.oneAndHalfMileVO2Max(timeMinutes: total)
+        case .lab:
+            guard let value = Self.number(labValue), (15...90).contains(value) else { return nil }
+            return value
+        }
+    }
+
+    // MARK: - Building the plan
+
+    /// The profile from the answers, or `nil` while an answer is missing or out of range.
+    func makeProfile() -> AthleteProfile? {
+        guard let goal, let body = parsedBody, let maxSessionMinutes else { return nil }
+        let date = now()
+        let heartRates = knowsHeartRates ? parsedHeartRates : nil
+        return AthleteProfile(
+            goal: goal,
+            modes: modes,
+            current: CurrentTraining(sessionsPerWeek: sessionsPerWeek, typicalMinutes: sessionsPerWeek == 0 ? 0 : (typicalMinutes ?? 0), usualEffort: usualEffort ?? .easy),
+            birthYear: body.birthYear,
+            sex: body.sex,
+            weightKg: body.weightKg,
+            heightCm: body.heightCm,
+            hrMax: heartRates?.max.map { Measured($0, provenance: .measured(source: "Entered by you"), recordedAt: date) },
+            hrRest: heartRates?.rest.map { Measured($0, provenance: .measured(source: "Entered by you"), recordedAt: date) },
+            availability: Availability(weekdays: weekdays, maxSessionMinutes: maxSessionMinutes),
+            health: health,
+            eventDate: goal == .trainForEvent ? eventDate : nil
+        )
+    }
+
+    /// Builds the first plan: the rules set the frame, the coach shapes it, and the rules check
+    /// every choice as they build it. Without any model, the rules plan alone.
+    func buildPlan(using coach: any Coach) async {
+        guard result == nil, let profile = makeProfile() else { return }
+        let date = now()
+        let planner = RuleBasedPlanner(calendar: calendar)
+        let outline = await coach.outlineBlock(for: planner.frame(for: profile, startingOn: date))
+        guard !Task.isCancelled else { return }
+        let fitness = startingFitness(for: profile, on: date)
+        self.profile = profile
+        authorship = PlanAuthorship(source: outline.source, reason: outline.value.reason, guidance: outline.value.guidance, promptVersion: outline.promptVersion)
+        result = planner.makeBlock(for: profile, fitness: fitness, startingOn: date, guidance: outline.value.guidance)
+    }
+
+    /// The best starting VO2 max available, highest authority first (docs/TRAINING.md §5).
+    private func startingFitness(for profile: AthleteProfile, on date: Date) -> FitnessEstimate {
+        switch fitnessAnswer {
+        case .lab:
+            if let value = fitnessValue { return FitnessEstimate(vo2Max: value, source: .lab, measuredAt: date) }
+        case .twelveMinuteRun:
+            if let value = fitnessValue { return FitnessEstimate(vo2Max: value, source: .benchmark(.cooper12Minute), measuredAt: date) }
+        case .oneAndHalfMile:
+            if let value = fitnessValue { return FitnessEstimate(vo2Max: value, source: .benchmark(.oneAndHalfMile), measuredAt: date) }
+        case .notSure:
+            break
+        }
+        if let hrMax = profile.hrMax?.value, let hrRest = profile.hrRest?.value {
+            return FitnessEstimate(vo2Max: Formulas.heartRateRatioVO2Max(hrMax: hrMax, hrRest: hrRest), source: .heartRateRatio, measuredAt: date)
+        }
+        return .nonExercise(for: profile, on: date)
+    }
+}

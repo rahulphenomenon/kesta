@@ -1,0 +1,163 @@
+rules_version = '2';
+
+// Kesta security rules. Every document belongs to one user, and only that user can read or
+// write it. Writes are shape-checked, and anything not matched here is denied.
+// See docs/ARCHITECTURE.md §6.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // users/{uid}: the account root, created once on first launch. Onboarding adds the profile
+    // and a pointer to the current plan; Start over removes them. createdAt and schemaVersion
+    // never change.
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasAll(['createdAt', 'schemaVersion'])
+        && request.resource.data.keys().hasOnly(['createdAt', 'schemaVersion'])
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.schemaVersion == 1;
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profile', 'currentBlockId', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && (!('profile' in request.resource.data) || request.resource.data.profile is map)
+        && (!('currentBlockId' in request.resource.data) || request.resource.data.currentBlockId is string);
+      allow delete: if false;
+
+      // users/{uid}/blocks/{blockId}: a training block with its notes and authorship. The app
+      // validates every session with TrainingRules before it writes one.
+      match /blocks/{blockId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasAll(['schemaVersion', 'updatedAt', 'block', 'notes'])
+          && request.resource.data.keys().hasOnly(['schemaVersion', 'updatedAt', 'block', 'notes', 'authorship'])
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.block is map
+          && request.resource.data.block.id == blockId
+          && request.resource.data.notes is list
+          && (!('authorship' in request.resource.data) || request.resource.data.authorship is map);
+      }
+    }
+
+    // ── SPECS Lens linking (docs/ARCHITECTURE.md §6) ─────────────────────────────────
+    // A Lens signs in anonymously (its uid = lensUid) and shows a one-time link code.
+    // The iPhone app claims the code and links the Lens to the user's account. The app then
+    // sends workouts to the Lens, and the Lens sends finished workouts back.
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isLinkCode(code) {
+      return code.matches('^[A-HJ-NP-Z2-9]{6}$');
+    }
+    function lensDoc(lensUid) {
+      return /databases/$(database)/documents/lenses/$(lensUid);
+    }
+    function isLensOwner(lensUid) {
+      return signedIn() && exists(lensDoc(lensUid)) && get(lensDoc(lensUid)).data.ownerUid == request.auth.uid;
+    }
+    function isLinkedLens(lensUid) {
+      return signedIn() && request.auth.uid == lensUid && exists(lensDoc(lensUid));
+    }
+    function isMachine(m) {
+      return m in ['bike', 'crossTrainer', 'treadmill'];
+    }
+    function isSource(s) {
+      return s in ['demo', 'watch', 'camera'];
+    }
+
+    // lensLinks/{code}: a pairing request from a Lens. Lives 10 minutes; readable only by exact code.
+    match /lensLinks/{code} {
+      allow create: if signedIn() && isLinkCode(code)
+        && request.resource.data.keys().hasOnly(['lensUid', 'createdAt'])
+        && request.resource.data.lensUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow get: if signedIn() && request.time < resource.data.createdAt + duration.value(10, 'm');
+      // The app claims an unclaimed code (not its own Lens uid) by adding linkedUid + linkedAt.
+      allow update: if signedIn()
+        && request.time < resource.data.createdAt + duration.value(10, 'm')
+        && !('linkedUid' in resource.data)
+        && request.auth.uid != resource.data.lensUid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['linkedUid', 'linkedAt'])
+        && request.resource.data.linkedUid == request.auth.uid
+        && request.resource.data.linkedAt == request.time;
+      allow delete: if signedIn() && request.auth.uid == resource.data.lensUid;
+      allow list: if false;
+    }
+
+    // lenses/{lensUid}: the link. Created by the app in the same batch that claims the code.
+    match /lenses/{lensUid} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['ownerUid', 'linkCode', 'linkedAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.linkedAt == request.time
+        && isLinkCode(request.resource.data.linkCode)
+        && getAfter(/databases/$(database)/documents/lensLinks/$(request.resource.data.linkCode)).data.lensUid == lensUid
+        && getAfter(/databases/$(database)/documents/lensLinks/$(request.resource.data.linkCode)).data.linkedUid == request.auth.uid;
+      // The Lens checks its own link first (the document may not exist yet), so test its uid first.
+      allow get: if signedIn() && (request.auth.uid == lensUid || resource.data.ownerUid == request.auth.uid);
+      allow list: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow delete: if signedIn() && (request.auth.uid == lensUid || resource.data.ownerUid == request.auth.uid);
+      allow update: if false;
+
+      // The next workout per machine, written by the app after TrainingRules. The Lens validates
+      // every interval on read (rules can't loop over a list).
+      match /workouts/{machine} {
+        allow read: if isLensOwner(lensUid) || isLinkedLens(lensUid);
+        allow create, update: if isLensOwner(lensUid) && isMachine(machine)
+          && request.resource.data.keys().hasOnly(['schemaVersion', 'machine', 'title', 'archetype', 'hrMaxBpm', 'hrMaxSource', 'intervals', 'updatedAt'])
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.machine == machine
+          && request.resource.data.title is string && request.resource.data.title.size() <= 40
+          && request.resource.data.archetype is string && request.resource.data.archetype.size() <= 40
+          && request.resource.data.hrMaxBpm is int && request.resource.data.hrMaxBpm >= 100 && request.resource.data.hrMaxBpm <= 230
+          && request.resource.data.hrMaxSource in ['measured', 'estimated']
+          && request.resource.data.intervals is list
+          && request.resource.data.intervals.size() >= 1 && request.resource.data.intervals.size() <= 40
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isLensOwner(lensUid);
+      }
+
+      // Finished workouts from the Lens. The app imports each into users/{uid}/sessions, then deletes it.
+      match /results/{resultId} {
+        allow create: if isLinkedLens(lensUid)
+          && request.resource.data.keys().hasAll(['schemaVersion', 'createdAt', 'session'])
+          && request.resource.data.keys().hasOnly(['schemaVersion', 'createdAt', 'session', 'treadmill'])
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.createdAt == request.time
+          && isValidSession(request.resource.data.session)
+          && (!('treadmill' in request.resource.data) || isValidReading(request.resource.data.treadmill));
+        allow read, delete: if isLensOwner(lensUid);
+        allow update: if false;
+      }
+    }
+
+    function isValidSession(s) {
+      return s is map
+        && s.keys().hasAll(['machine', 'workout', 'workoutSource', 'activeSeconds', 'intervalsCompleted', 'intervalsPlanned', 'completed', 'heartRateSource'])
+        && s.keys().hasOnly(['machine', 'workout', 'workoutSource', 'activeSeconds', 'intervalsCompleted', 'intervalsPlanned', 'completed', 'heartRateSource'])
+        && isMachine(s.machine)
+        && s.workout is string && s.workout.size() <= 40
+        && s.workoutSource in ['kesta', 'demo']
+        && s.activeSeconds is int && s.activeSeconds >= 0 && s.activeSeconds <= 21600
+        && s.intervalsCompleted is int && s.intervalsPlanned is int
+        && s.intervalsCompleted >= 0 && s.intervalsCompleted <= s.intervalsPlanned && s.intervalsPlanned <= 40
+        && s.completed is bool
+        && isSource(s.heartRateSource);
+    }
+    function isValidReading(r) {
+      return r is map
+        && r.keys().hasAll(['source', 'speedKmh', 'paceSecPerKm', 'distanceM', 'timeSec'])
+        && r.keys().hasOnly(['source', 'speedKmh', 'paceSecPerKm', 'distanceM', 'timeSec'])
+        && isSource(r.source)
+        && r.speedKmh is number && r.speedKmh >= 0 && r.speedKmh <= 30
+        && r.paceSecPerKm is int && r.paceSecPerKm >= 0 && r.paceSecPerKm <= 3600
+        && r.distanceM is int && r.distanceM >= 0 && r.distanceM <= 100000
+        && r.timeSec is int && r.timeSec >= 0 && r.timeSec <= 21600;
+    }
+  }
+}

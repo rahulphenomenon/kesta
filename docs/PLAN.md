@@ -10,9 +10,9 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
 | Nov 18 | Skeleton | Xcode project in `ios/` builds and runs; Firebase configured (Auth anonymous, Firestore, App Check debug, Remote Config); hybrid "hello" call shows the on-device/cloud badge in the Simulator | done, except the first real cloud call (needs the user's OK): see Nov 18 notes |
 | Nov 19 | Domain core | `TrainingKit` models, interval grammar, `TrainingRules` (zones, formulas, progression and safety clamps) with unit tests | done: see Nov 19–23 notes |
 | Nov 20–21 | Plan generation | Onboarding flow; cloud block outline plus on-device week detail; progressive plan reveal; Firestore persistence; week view and Today | done: AI-shaped plans (Gemini 4 Hydrogen, on-device fallback, rules always decide) and Firestore sync verified in the Simulator; `detailWeek` deferred (see Nov 19–23 notes) |
-| Nov 22–23 | Session engine | Interval state machine, voice and haptics, demo HR signal, GPS (simulated route), live screen, crash-safe state | |
-| Nov 24 | Mid-session adaptation | Triggers, then rules, then the on-device coach phrasing it; works in airplane mode | |
-| Nov 25 | Debrief and adapt | Effort check, summary, coach note, post-session plan adjustment | |
+| Nov 22–23 | Session engine | Interval state machine, voice and haptics, demo HR signal, GPS (simulated route), live screen, crash-safe state | done except GPS and crash-safe state: see Nov 24 notes |
+| Nov 24 | Mid-session adaptation | Triggers, then rules, then the on-device coach phrasing it; works in airplane mode | done in the foreground (rules apply the change, on-device coach phrases it, template fallback); airplane-mode run not yet recorded |
+| Nov 25 | Debrief and adapt | Effort check, summary, coach note, post-session plan adjustment | done: see Nov 24 notes |
 | Nov 26 | Edit by talking | Plain-language edits produce a change preview, apply, undo; hybrid routing | |
 | Nov 27 | Benchmarks and progress | Cooper, 1.5-mile and ramp test; VO2 max chart with sources; fitness band | |
 | Nov 28 | Polish | Design pass, accessibility pass, edge cases, performance; P1 items if time allows (Live Activity, Health write-back) | |
@@ -51,6 +51,22 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - `detailWeek` (AI-chosen session parameters): session parameters come from the rules' progression ladders for now.
   - Restoring from the account shows onboarding for a moment before the plan appears.
   - Benchmarks are mentioned in onboarding copy ("a fitness test later") and land on Nov 27.
+
+### Nov 24 notes
+
+- **Done:**
+  - **Session engine** (`SessionKit`): `SessionEngine` (steps, pause, skip, extend, finish, cues for each step, halfway and the last three seconds), `DemoHeartRate` (always labelled demo; optionally runs above the zone from the second rep) and `AdaptationMonitor` (the §4 triggers). Unit-tested in `SessionKitTests`.
+  - **Session rules** (`TrainingKit/SessionRules.swift`): shortening the remaining reps or lengthening the remaining recoveries, at most two changes a session, effort never raised; after a session, too hard or cut short gives one rep fewer next time (or more rest at the minimum), hard repeats the session, right or easy goes as planned. Unit-tested in `ProgressionTests`.
+  - **Live session**: start screen, 3-2-1, the step, countdown, effort, demo heart rate against the zone, the session strip, Easier / Pause / Skip, end with confirmation. Voice cues duck music; haptics on each step, the last three seconds and each change. Dark in every appearance.
+  - **Debrief**: a receipt (time, reps, work heart rate, heart-rate trace, rep table, changes), a four-way rating, then the on-device coach note and the plan change. Today shows the change and the finished session.
+  - **New design**: monochrome tokens, SF Mono numerals, one signal colour (`DESIGN.md`). Every screen restyled.
+  - The on-device adaptation budget is now 4 s (Remote Config `ai_adapt_budget_ms`, deployed). The rules apply the change at once; only the spoken line waits. The model is prewarmed at session start.
+  - Debug builds: Settings → Developer → Session speed (1×, 10×, 30×), and any session can be started from its detail screen.
+- **Open:**
+  - Crash-safe session state, a Live Activity and the locked-phone playbook (`prepareSessionPlaybook`).
+  - Outdoor GPS pace and route.
+  - Finished sessions are kept on this iPhone only; the block (with done sessions marked) syncs.
+  - Edit by talking, benchmarks and the progress chart.
 
 ## Lens → Learn AR with SPECS (due Mon Dec 7, 5 PM ET)
 

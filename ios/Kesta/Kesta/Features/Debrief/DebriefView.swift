@@ -153,7 +153,7 @@ struct SessionReceipt: View {
                     .foregroundStyle(KestaColor.ink)
             }
 
-            HStack(alignment: .top, spacing: Spacing.xLarge) {
+            StatRow {
                 Stat(value: Duration.seconds(record.activeSeconds).formatted(.time(pattern: .minuteSecond)), unit: "time", style: .title)
                 if record.plannedWorkReps > 1 {
                     Stat(value: "\(record.completedWorkReps)/\(record.plannedWorkReps)", unit: "reps", style: .title)
@@ -161,7 +161,6 @@ struct SessionReceipt: View {
                 if let average = record.averageWorkHeartRate {
                     Stat(value: "\(average)", unit: record.plannedWorkReps > 1 ? "rep bpm · demo" : "avg bpm · demo", style: .title)
                 }
-                Spacer(minLength: 0)
             }
 
             if record.heartRate.count > 3 {

@@ -184,11 +184,10 @@ private struct SessionCard: View {
             StructureStrip(structure: session.structure)
                 .frame(height: 64)
 
-            HStack(alignment: .top, spacing: Spacing.xLarge) {
+            StatRow {
                 Stat(value: "\(session.structure.totalMinutes)", unit: "min")
                 Stat(value: String(localized: session.structure.peakEffort.name).lowercased(), unit: "peak effort")
                 Stat(value: "\(session.structure.peakEffort.rpe.lowerBound)–\(session.structure.peakEffort.rpe.upperBound)", unit: "rpe")
-                Spacer(minLength: 0)
             }
 
             VStack(spacing: Spacing.small) {
@@ -224,7 +223,7 @@ private struct DoneCard: View {
             if let record = completed?.record {
                 StructureStrip(steps: record.steps.map { SessionStep($0.role, .time(seconds: max($0.actualSeconds, 1)), $0.effort) }, current: nil, currentProgress: 0)
                     .frame(height: 64)
-                HStack(alignment: .top, spacing: Spacing.xLarge) {
+                StatRow {
                     Stat(value: Duration.seconds(record.activeSeconds).formatted(.time(pattern: .minuteSecond)), unit: "time")
                     if record.plannedWorkReps > 1 {
                         Stat(value: "\(record.completedWorkReps)/\(record.plannedWorkReps)", unit: "reps")
@@ -232,7 +231,6 @@ private struct DoneCard: View {
                     if let rating = record.rating {
                         Stat(value: String(localized: rating.name).lowercased(), unit: "felt")
                     }
-                    Spacer(minLength: 0)
                 }
                 if let note = completed?.note {
                     Text(note)

@@ -90,7 +90,7 @@ private struct FitnessCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.large) {
-            HStack(alignment: .top, spacing: Spacing.xxLarge) {
+            StatRow {
                 Stat(value: block.startingFitness.vo2Max.formatted(.number.precision(.fractionLength(1))), unit: "vo2 max now", style: .largeTitle)
                 VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                     Text(block.targetVO2Max.formatted(.number.precision(.fractionLength(1))))
@@ -100,7 +100,6 @@ private struct FitnessCard: View {
                         .font(.unit)
                         .foregroundStyle(KestaColor.inkMuted)
                 }
-                Spacer(minLength: 0)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Cardio fitness now \(block.startingFitness.vo2Max.formatted(.number.precision(.fractionLength(1)))) VO2 max. Target \(block.targetVO2Max.formatted(.number.precision(.fractionLength(1)))) by the end of the plan."))

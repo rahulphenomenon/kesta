@@ -108,6 +108,23 @@ struct Stat: View {
     }
 }
 
+/// A row of stats that becomes a column when it doesn't fit, at large text sizes.
+struct StatRow<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: Spacing.xLarge) {
+                content
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: Spacing.medium) {
+                content
+            }
+        }
+    }
+}
+
 /// The primary action: a full-width ink capsule.
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
@@ -116,11 +133,15 @@ struct PrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.headline)
             .foregroundStyle(KestaColor.ground)
+            .multilineTextAlignment(.center)
+            .padding(.vertical, Spacing.small)
             .frame(maxWidth: .infinity, minHeight: 56)
             .background(KestaColor.ink.opacity(isEnabled ? 1 : 0.3), in: .capsule)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
             .contentShape(.capsule)
+            // Button labels stop growing at AX1, so they stay inside their capsule.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 
@@ -130,12 +151,15 @@ struct SecondaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.headline)
             .foregroundStyle(KestaColor.ink)
+            .multilineTextAlignment(.center)
+            .padding(.vertical, Spacing.small)
             .frame(maxWidth: .infinity, minHeight: 56)
             .background(KestaColor.surface.opacity(configuration.isPressed ? 0.6 : 1), in: .capsule)
             .overlay(Capsule().strokeBorder(KestaColor.hairline))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
             .contentShape(.capsule)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 

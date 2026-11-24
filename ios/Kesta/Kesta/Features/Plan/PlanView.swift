@@ -63,10 +63,9 @@ private struct BlockSummary: View {
     var body: some View {
         let done = block.sessions.filter { $0.status == .completed }.count
         VStack(alignment: .leading, spacing: Spacing.large) {
-            HStack(alignment: .top, spacing: Spacing.xLarge) {
+            StatRow {
                 Stat(value: block.startingFitness.vo2Max.formatted(.number.precision(.fractionLength(1))), unit: "vo2 max now", style: .title)
                 Stat(value: block.targetVO2Max.formatted(.number.precision(.fractionLength(1))), unit: "target", style: .title)
-                Spacer(minLength: 0)
             }
             VStack(alignment: .leading, spacing: Spacing.small) {
                 ProgressLine(progress: Double(done) / Double(max(block.sessions.count, 1)))
@@ -83,16 +82,20 @@ private struct BlockSummary: View {
 private struct WeekHeader: View {
     let week: PlanWeek
     let isCurrent: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xxSmall))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Spacing.small))
+        layout {
             Text("Week \(week.index + 1)")
                 .font(.headline)
                 .foregroundStyle(KestaColor.ink)
             Text(week.isLighter ? "\(Text(week.phase.name)), lighter" : "\(Text(week.phase.name))")
                 .font(.numeral(.subheadline))
                 .foregroundStyle(KestaColor.inkMuted)
-            Spacer()
+            if !dynamicTypeSize.isAccessibilitySize { Spacer() }
             if isCurrent {
                 Text("now")
                     .font(.numeral(.subheadline))
@@ -100,6 +103,7 @@ private struct WeekHeader: View {
             }
         }
         .padding(.vertical, Spacing.small)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(KestaColor.ground)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)

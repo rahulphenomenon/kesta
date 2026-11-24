@@ -75,6 +75,8 @@ struct LiveSessionView: View {
             }
         }
         .background(KestaColor.ground.ignoresSafeArea())
+        // Mid-rep, everything must fit one glance; the countdown is already huge.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .sensoryFeedback(.impact(weight: .heavy), trigger: model.stepTick)
         .sensoryFeedback(.impact(weight: .light), trigger: model.countdownTick)
         .sensoryFeedback(.warning, trigger: model.adaptationTick)
@@ -301,6 +303,22 @@ private struct HeartRateReadout: View {
     let isWork: Bool
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+                reading
+                Spacer()
+                target
+            }
+            VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                reading
+                target
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var reading: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
             Image(systemName: "heart.fill")
                 .font(.subheadline)
@@ -319,13 +337,13 @@ private struct HeartRateReadout: View {
                 .padding(.horizontal, Spacing.xSmall + 2)
                 .padding(.vertical, 1)
                 .background(KestaColor.inkMuted, in: .rect(cornerRadius: 4))
-            Spacer()
-            Text(zoneIsEstimated ? "target \(zone.lowerBound)–\(zone.upperBound) est." : "target \(zone.lowerBound)–\(zone.upperBound)")
-                .font(.numeral(.footnote))
-                .foregroundStyle(KestaColor.inkMuted)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText)
+    }
+
+    private var target: some View {
+        Text(zoneIsEstimated ? "target \(zone.lowerBound)–\(zone.upperBound) est." : "target \(zone.lowerBound)–\(zone.upperBound)")
+            .font(.numeral(.footnote))
+            .foregroundStyle(KestaColor.inkMuted)
     }
 
     private var accessibilityText: Text {

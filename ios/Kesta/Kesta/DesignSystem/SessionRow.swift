@@ -38,6 +38,7 @@ struct SessionRow: View {
             }
         }
         .padding(.vertical, Spacing.medium)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }

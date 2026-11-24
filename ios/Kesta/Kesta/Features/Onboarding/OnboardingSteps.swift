@@ -103,17 +103,17 @@ private struct ModeTile: View {
                 HStack(alignment: .top) {
                     Image(systemName: mode.symbol)
                         .font(.title2)
-                        .foregroundStyle(isSelected ? KestaColor.tint : KestaColor.inkMuted)
+                        .foregroundStyle(isSelected ? KestaColor.ink : KestaColor.inkMuted)
                     Spacer(minLength: Spacing.small)
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
-                        .foregroundStyle(isSelected ? KestaColor.tint : KestaColor.hairline)
+                        .foregroundStyle(isSelected ? KestaColor.ink : KestaColor.inkFaint)
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .accessibilityHidden(true)
                 Spacer(minLength: Spacing.medium)
                 Text(mode.name)
-                    .font(.headline)
+                    .font(.body.weight(.medium))
                     .foregroundStyle(KestaColor.ink)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -122,12 +122,12 @@ private struct ModeTile: View {
             // Symbols differ in height, so the name sits on the tile's bottom edge, and tiles in a
             // row share a height: every name lines up.
             .frame(maxWidth: .infinity, minHeight: 92, maxHeight: .infinity, alignment: .topLeading)
-            .background(KestaColor.panel, in: .rect(cornerRadius: 16))
+            .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
             .overlay {
-                RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(isSelected ? KestaColor.tint : KestaColor.hairline, lineWidth: isSelected ? 2 : 1)
+                RoundedRectangle(cornerRadius: Radius.card)
+                    .strokeBorder(isSelected ? KestaColor.ink : .clear, lineWidth: 1.5)
             }
-            .contentShape(.rect(cornerRadius: 16))
+            .contentShape(.rect(cornerRadius: Radius.card))
         }
         .buttonStyle(PressableStyle())
         .sensoryFeedback(.selection, trigger: isSelected)
@@ -145,7 +145,7 @@ private struct RoutineStep: View {
                 SectionTitle("Cardio sessions a week")
                 HStack {
                     Text(model.sessionsPerWeek.formatted())
-                        .font(.notation(.largeTitle))
+                        .font(.figure(.largeTitle))
                         .foregroundStyle(KestaColor.ink)
                         .contentTransition(.numericText(value: Double(model.sessionsPerWeek)))
                         .animation(.snappy, value: model.sessionsPerWeek)
@@ -155,7 +155,7 @@ private struct RoutineStep: View {
                 }
                 .padding(.horizontal, Spacing.large)
                 .padding(.vertical, Spacing.small)
-                .background(KestaColor.panel, in: .rect(cornerRadius: 16))
+                .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
             }
 
             if model.sessionsPerWeek > 0 {
@@ -236,10 +236,13 @@ private struct BodyStep: View {
 
             VStack(alignment: .leading, spacing: Spacing.small) {
                 SectionTitle("Sex")
-                VStack(spacing: Spacing.medium) {
-                    SelectionCard(title: "Female", isSelected: model.sex == .female) { model.sex = .female }
-                    SelectionCard(title: "Male", isSelected: model.sex == .male) { model.sex = .male }
-                    SelectionCard(title: "Prefer not to say", detail: "We'll use the midpoint and label the result an estimate.", isSelected: model.sex == .unspecified) { model.sex = .unspecified }
+                FlowRow([FormulaSex.female, .male, .unspecified]) { sex in
+                    ChoiceChip(title: sex.choiceName, isSelected: model.sex == sex) { model.sex = sex }
+                }
+                if model.sex == .unspecified {
+                    Text("We'll use the midpoint and label the result an estimate.")
+                        .font(.footnote)
+                        .foregroundStyle(KestaColor.inkMuted)
                 }
             }
 
@@ -255,7 +258,7 @@ private struct BodyStep: View {
                     }
                 }
                 .padding(Spacing.large)
-                .background(KestaColor.panel, in: .rect(cornerRadius: 16))
+                .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
                 if model.knowsHeartRates {
                     NumberField(label: "Max heart rate", text: $model.hrMax, unit: "bpm", field: .hrMax, focus: $focus)
                     NumberField(label: "Resting heart rate", text: $model.hrRest, unit: "bpm", field: .hrRest, focus: $focus)
@@ -312,7 +315,7 @@ private struct HealthStep: View {
                 HealthToggle(title: "Pregnancy", isOn: $model.health.pregnancy)
             }
             .padding(.horizontal, Spacing.large)
-            .background(KestaColor.panel, in: .rect(cornerRadius: 16))
+            .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
 
             if model.health.hasFlag {
                 VStack(alignment: .leading, spacing: Spacing.medium) {
@@ -322,7 +325,7 @@ private struct HealthStep: View {
                             .foregroundStyle(KestaColor.ink)
                     }
                     .padding(Spacing.large)
-                    .background(KestaColor.panel, in: .rect(cornerRadius: 16))
+                    .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
                 }
                 .transition(.opacity)
             }
@@ -359,7 +362,7 @@ struct SectionTitle: View {
 
     var body: some View {
         Text(text)
-            .font(.subheadline.weight(.semibold))
+            .font(.subheadline.weight(.medium))
             .foregroundStyle(KestaColor.inkMuted)
             .accessibilityAddTraits(.isHeader)
     }
@@ -372,7 +375,7 @@ struct Notice: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
             Image(systemName: symbol)
-                .foregroundStyle(KestaColor.coach)
+                .foregroundStyle(KestaColor.ink)
                 .accessibilityHidden(true)
             Text(text)
                 .font(.subheadline)
@@ -381,7 +384,7 @@ struct Notice: View {
         }
         .padding(Spacing.large)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(KestaColor.panel, in: .rect(cornerRadius: 16))
+        .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
         .accessibilityElement(children: .combine)
     }
 }
@@ -441,6 +444,16 @@ struct FlowLayout: Layout {
 
 // MARK: - Mode copy
 
+extension FormulaSex {
+    var choiceName: LocalizedStringResource {
+        switch self {
+        case .female: "Female"
+        case .male: "Male"
+        case .unspecified: "Prefer not to say"
+        }
+    }
+}
+
 extension CardioMode {
     var name: LocalizedStringResource {
         switch self {
@@ -486,8 +499,7 @@ private struct EventDateRow: View {
         }
         .padding(.horizontal, Spacing.large)
         .frame(minHeight: 52)
-        .background(KestaColor.panel, in: .rect(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(KestaColor.hairline, lineWidth: 1) }
+        .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
         .onAppear { if date == nil { date = suggested } }
     }
 }

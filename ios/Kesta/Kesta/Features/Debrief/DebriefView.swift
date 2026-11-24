@@ -1,0 +1,383 @@
+import CoachKit
+import SwiftUI
+import TrainingKit
+
+/// Right after a session: what was done, how it felt, and what changes next.
+struct DebriefView: View {
+    let record: SessionRecord
+    let store: TrainingStore
+    let coach: any Coach
+    let onDone: () -> Void
+    @State private var rating: EffortRating?
+    @State private var adjustment: PlanAdjustment?
+    @State private var note: CoachResult<String>?
+    @State private var writing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ScrollViewReader { proxy in
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.xxLarge) {
+                SessionReceipt(record: record)
+
+                VStack(alignment: .leading, spacing: Spacing.medium) {
+                    Text("How did it feel?")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(KestaColor.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    RatingPicker(selection: rating, enabled: rating == nil) { choice in
+                        rate(choice)
+                    }
+                }
+
+                if rating != nil {
+                    CoachNoteCard(note: note?.value, source: note?.source, adjustment: adjustment)
+                        .transition(.opacity)
+                        .id("note")
+                }
+            }
+            .padding(.horizontal, Spacing.page)
+            .padding(.top, Spacing.xLarge)
+            .padding(.bottom, Spacing.huge)
+            .animation(reduceMotion ? nil : .kesta, value: rating)
+            .animation(reduceMotion ? nil : .kestaFade, value: note?.value)
+        }
+        .onChange(of: note?.value) { _, value in
+            guard value != nil else { return }
+            withAnimation(reduceMotion ? nil : .kesta) { proxy.scrollTo("note", anchor: .bottom) }
+        }
+        }
+        .background(KestaColor.ground)
+        .safeAreaBar(edge: .bottom) {
+            Group {
+                if rating == nil {
+                    Button("Save without rating") {
+                        store.complete(record)
+                        onDone()
+                    }
+                    .buttonStyle(.secondary)
+                } else {
+                    Button("Done", action: onDone)
+                        .buttonStyle(.primary)
+                        .disabled(writing)
+                }
+            }
+            .padding(.horizontal, Spacing.page)
+            .padding(.bottom, Spacing.small)
+        }
+        .sensoryFeedback(.success, trigger: rating)
+    }
+
+    private func rate(_ choice: EffortRating) {
+        guard rating == nil else { return }
+        var rated = record
+        rated.rating = choice
+        rating = choice
+        adjustment = store.complete(rated)
+        writing = true
+        Task {
+            let context = DebriefContext(
+                archetype: record.archetype,
+                mode: record.mode,
+                rating: choice,
+                plannedReps: record.plannedWorkReps,
+                completedReps: record.completedWorkReps,
+                repSeconds: record.plannedWorkReps > 1 ? record.planned.steps.first { $0.role == .work }?.seconds : nil,
+                adaptations: record.adaptations.map(\.trigger),
+                endedEarly: record.endedEarly,
+                adjustment: adjustment?.kind
+            )
+            let result = await coach.debriefNote(context)
+            note = result
+            store.attachNote(result.value, source: result.source, to: record.id)
+            writing = false
+        }
+    }
+}
+
+/// A finished session, opened from Today or the plan.
+struct CompletedSessionView: View {
+    let completed: CompletedSession
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.xxLarge) {
+                SessionReceipt(record: completed.record)
+                if let rating = completed.record.rating {
+                    VStack(alignment: .leading, spacing: Spacing.small) {
+                        Text("How it felt")
+                            .font(.numeral(.subheadline))
+                            .foregroundStyle(KestaColor.inkMuted)
+                        Text(rating.name)
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(KestaColor.ink)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                if completed.note != nil || completed.adjustment != nil {
+                    CoachNoteCard(note: completed.note, source: completed.noteSource, adjustment: completed.adjustment)
+                }
+            }
+            .padding(.horizontal, Spacing.page)
+            .padding(.bottom, Spacing.huge)
+        }
+        .background(KestaColor.ground)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(.hidden, for: .tabBar)
+    }
+}
+
+/// The session as done: headline figures, the profile as it ran, each rep, and any changes.
+struct SessionReceipt: View {
+    let record: SessionRecord
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xLarge) {
+            VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                Text("\(Text(record.startedAt, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))) · \(Text(record.mode.name))")
+                    .font(.numeral(.subheadline))
+                    .foregroundStyle(KestaColor.inkMuted)
+                Text(record.endedEarly ? "Ended early" : "Session done")
+                    .font(.largeTitle.weight(.semibold))
+                    .foregroundStyle(KestaColor.ink)
+            }
+
+            HStack(alignment: .top, spacing: Spacing.xLarge) {
+                Stat(value: Duration.seconds(record.activeSeconds).formatted(.time(pattern: .minuteSecond)), unit: "time", style: .title)
+                if record.plannedWorkReps > 1 {
+                    Stat(value: "\(record.completedWorkReps)/\(record.plannedWorkReps)", unit: "reps", style: .title)
+                }
+                if let average = record.averageWorkHeartRate {
+                    Stat(value: "\(average)", unit: "work bpm · demo", style: .title)
+                }
+                Spacer(minLength: 0)
+            }
+
+            if record.heartRate.count > 3 {
+                HeartRateTrace(samples: record.heartRate)
+                    .frame(height: 72)
+            }
+
+            let reps = record.workSteps
+            if reps.count > 1 {
+                VStack(spacing: 0) {
+                    HStack(spacing: Spacing.medium) {
+                        Text("rep").frame(width: 24, alignment: .leading)
+                        Spacer()
+                        Text("time").frame(minWidth: 48, alignment: .trailing)
+                        Text("bpm").frame(minWidth: 32, alignment: .trailing)
+                    }
+                    .font(.unit)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .accessibilityHidden(true)
+                    ForEach(Array(reps.enumerated()), id: \.offset) { index, rep in
+                        RepRow(number: index + 1, rep: rep, longest: reps.map(\.plannedSeconds).max() ?? 1)
+                        if index < reps.count - 1 { DottedRule() }
+                    }
+                }
+            }
+
+            if !record.adaptations.isEmpty {
+                VStack(alignment: .leading, spacing: Spacing.medium) {
+                    ForEach(record.adaptations, id: \.atSecond) { adaptation in
+                        HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
+                            Text(Duration.seconds(adaptation.atSecond), format: .time(pattern: .minuteSecond))
+                                .font(.numeral(.subheadline))
+                                .foregroundStyle(KestaColor.signal)
+                            Text(adaptation.line)
+                                .font(.subheadline)
+                                .foregroundStyle(KestaColor.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct RepRow: View {
+    let number: Int
+    let rep: StepResult
+    let longest: Int
+
+    var body: some View {
+        HStack(spacing: Spacing.medium) {
+            Text("\(number)")
+                .font(.numeral(.subheadline))
+                .foregroundStyle(KestaColor.inkMuted)
+                .frame(width: 24, alignment: .leading)
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(KestaColor.hairline)
+                        .frame(width: proxy.size.width * CGFloat(rep.plannedSeconds) / CGFloat(max(longest, 1)))
+                    Capsule().fill(rep.skipped ? KestaColor.inkFaint : KestaColor.ink)
+                        .frame(width: proxy.size.width * CGFloat(rep.actualSeconds) / CGFloat(max(longest, 1)))
+                }
+            }
+            .frame(height: 4)
+            Text(Duration.seconds(rep.actualSeconds), format: .time(pattern: .minuteSecond))
+                .font(.numeral(.subheadline))
+                .foregroundStyle(KestaColor.ink)
+                .frame(minWidth: 48, alignment: .trailing)
+            Text(rep.averageHeartRate.map { "\($0)" } ?? "--")
+                .font(.numeral(.subheadline))
+                .foregroundStyle(KestaColor.inkMuted)
+                .frame(minWidth: 32, alignment: .trailing)
+        }
+        .padding(.vertical, Spacing.medium)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Rep \(number), \(Duration.seconds(rep.actualSeconds), format: .units(allowed: [.minutes, .seconds], width: .wide))\(rep.skipped ? ", skipped" : "")"))
+    }
+}
+
+/// A receipt-style dotted divider.
+struct DottedRule: View {
+    var body: some View {
+        Line()
+            .stroke(KestaColor.hairline, style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+            .frame(height: 1)
+            .accessibilityHidden(true)
+    }
+
+    nonisolated private struct Line: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path { path in
+                path.move(to: CGPoint(x: 0, y: rect.midY))
+                path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            }
+        }
+    }
+}
+
+/// Heart rate over the session as a single hairline, with its range printed once.
+private struct HeartRateTrace: View {
+    let samples: [Int]
+
+    var body: some View {
+        let low = samples.min() ?? 0
+        let high = samples.max() ?? 1
+        HStack(alignment: .top, spacing: Spacing.small) {
+            Canvas { context, size in
+                let span = CGFloat(max(high - low, 1))
+                var path = Path()
+                for (index, sample) in samples.enumerated() {
+                    let x = size.width * CGFloat(index) / CGFloat(max(samples.count - 1, 1))
+                    let y = size.height - size.height * CGFloat(sample - low) / span
+                    if index == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                }
+                context.stroke(path, with: .color(KestaColor.ink), style: StrokeStyle(lineWidth: 1.25, lineJoin: .round))
+            }
+            VStack(alignment: .trailing) {
+                Text("\(high)")
+                Spacer()
+                Text("\(low)")
+            }
+            .font(.numeral(.caption2))
+            .foregroundStyle(KestaColor.inkMuted)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Heart rate, simulated, from \(low) to \(high) beats per minute"))
+    }
+}
+
+/// Four ratings in a row; the chosen one fills.
+private struct RatingPicker: View {
+    let selection: EffortRating?
+    let enabled: Bool
+    let onSelect: (EffortRating) -> Void
+
+    var body: some View {
+        HStack(spacing: Spacing.small) {
+            ForEach(EffortRating.allCases, id: \.self) { rating in
+                let selected = rating == selection
+                Button {
+                    onSelect(rating)
+                } label: {
+                    Text(rating.name)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(selected ? KestaColor.ground : KestaColor.ink)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(selected ? KestaColor.ink : KestaColor.surface, in: .rect(cornerRadius: Radius.small + 4))
+                        .opacity(selection == nil || selected ? 1 : 0.4)
+                }
+                .buttonStyle(PressScale())
+                .disabled(!enabled)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+    }
+}
+
+/// The coach's note and what the rules changed in the plan.
+private struct CoachNoteCard: View {
+    let note: String?
+    let source: CoachSource?
+    let adjustment: PlanAdjustment?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.medium) {
+            if let note {
+                Text(note)
+                    .font(.body)
+                    .foregroundStyle(KestaColor.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                HStack(spacing: Spacing.small) {
+                    ProgressView().controlSize(.small)
+                    Text("Writing your note")
+                        .font(.subheadline)
+                        .foregroundStyle(KestaColor.inkMuted)
+                }
+            }
+            if let adjustment, let line = adjustment.summary {
+                DottedRule()
+                Text(line)
+                    .font(.numeral(.subheadline))
+                    .foregroundStyle(KestaColor.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let source, note != nil {
+                SourceBadge(source: source)
+            }
+        }
+        .card()
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension EffortRating {
+    var name: LocalizedStringResource {
+        switch self {
+        case .easy: "Easy"
+        case .right: "Right"
+        case .hard: "Hard"
+        case .tooHard: "Too hard"
+        }
+    }
+}
+
+extension PlanAdjustment {
+    /// One line on what changed: "Thu 26 Nov: 4 reps → 3". `nil` when nothing changed.
+    var summary: LocalizedStringResource? {
+        let day = sessionDate.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        switch kind {
+        case .asPlanned: return nil
+        case .repeatSession: return "\(day): repeats this session"
+        case .fewerReps(let from, let to): return "\(day): \(from) reps → \(to)"
+        case .moreRecovery(let seconds): return "\(day): +\(seconds) s rest between reps"
+        }
+    }
+}
+
+extension SessionRecord {
+    /// Average heart rate across work reps, when there was one.
+    var averageWorkHeartRate: Int? {
+        let readings = workSteps.compactMap(\.averageHeartRate)
+        guard !readings.isEmpty else { return steps.compactMap(\.averageHeartRate).first }
+        return readings.reduce(0, +) / readings.count
+    }
+}

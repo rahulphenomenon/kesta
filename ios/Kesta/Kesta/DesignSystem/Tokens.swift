@@ -1,9 +1,9 @@
 import SwiftUI
 
-// Kesta's design tokens. The world: a coach's track-side whiteboard, kept tidy.
-// Enamel board ground, white writing panels, marker-black ink for what the athlete owns, coach
-// blue for what the coach says and for every control, flat marker colours for effort.
-// Colour values live in the asset catalog (light and dark), never in feature code.
+// Kesta's design tokens (DESIGN.md). Monochrome: a soft paper ground, near-black ink, grey for
+// what's secondary, and one signal colour for what is happening now. Numbers and labels are set
+// in SF Mono, prose in SF Pro. Colour values live in the asset catalog (light and dark), never
+// in feature code.
 
 /// Spacing scale. Feature code uses these instead of raw numbers.
 enum Spacing {
@@ -14,44 +14,137 @@ enum Spacing {
     static let large: CGFloat = 16
     static let xLarge: CGFloat = 24
     static let xxLarge: CGFloat = 32
+    static let huge: CGFloat = 48
+    /// Side margin for every screen.
+    static let page: CGFloat = 20
+}
+
+/// Corner radii.
+enum Radius {
+    static let small: CGFloat = 8
+    static let card: CGFloat = 16
 }
 
 /// Minimum touch target heights (ios/AGENTS.md, Accessibility).
 enum HitTarget {
     static let standard: CGFloat = 44
     /// In-session controls, used mid-interval with a raised heart rate.
-    static let session: CGFloat = 60
+    static let session: CGFloat = 64
 }
 
 /// Semantic colours, backed by the asset catalog.
 enum KestaColor {
-    /// The board behind everything.
-    static let ground = Color.boardGround
-    /// Writing panels: list rows and grouped content.
-    static let panel = Color.boardPanel
-    /// Marker black: the athlete's own data and primary text.
+    /// Behind everything.
+    static let ground = Color.ground
+    /// Raised content: cards and grouped rows.
+    static let surface = Color.surface
+    /// Primary text and the athlete's own numbers.
     static let ink = Color.ink
-    /// Faded ink: secondary text and quiet labels.
+    /// Secondary text.
     static let inkMuted = Color.inkMuted
+    /// Tertiary text, empty tracks and placeholders.
+    static let inkFaint = Color.inkFaint
     static let hairline = Color.hairline
-    /// Coach blue for text: everything the coach says.
-    static let coach = Color.coachInk
-    /// Coach blue for controls: the app tint and filled buttons, deep enough for white labels.
+    /// What is happening now: the live rep, today, a change the coach just made. Used sparingly.
+    static let signal = Color.signal
+    /// Controls: ink, so buttons are black on light and white on dark.
     static let tint = Color.accentColor
-
-    static let positive = Color.statePositive
-    static let caution = Color.stateCaution
-    static let critical = Color.stateCritical
 }
 
-/// Type roles. All are system text styles, so they follow Dynamic Type.
+/// Type roles. All scale with Dynamic Type.
 extension Font {
-    /// What the coach says, at reading size.
-    static let coachLine = Font.title2.weight(.semibold)
-    /// Interval notation numerals: condensed, bold, tabular. Columns never shift when digits change.
-    static func notation(_ style: Font.TextStyle) -> Font {
-        .system(style, weight: .bold).width(.condensed).monospacedDigit()
+    /// Big numerals: the countdown, a session's headline figure. Light SF Mono.
+    static func figure(_ style: Font.TextStyle = .largeTitle, weight: Font.Weight = .light) -> Font {
+        .system(style, design: .monospaced, weight: weight)
     }
+
+    /// Numbers inline with text: durations, heart rates, dates. Tabular by design.
+    static func numeral(_ style: Font.TextStyle = .body, weight: Font.Weight = .regular) -> Font {
+        .system(style, design: .monospaced, weight: weight)
+    }
+
+    /// Small mono labels under a value ("min", "avg bpm"). Lowercase, like the values they sit under.
+    static let unit = Font.system(.caption, design: .monospaced)
+}
+
+/// Motion. One spring for state changes, one fade for content swaps. Both are skipped with
+/// Reduce Motion by the views that use them.
+extension Animation {
+    static let kesta = Animation.spring(duration: 0.4, bounce: 0.1)
+    static let kestaFade = Animation.easeOut(duration: 0.2)
+}
+
+extension View {
+    /// A raised card on the ground.
+    func card(padding: CGFloat = Spacing.large) -> some View {
+        self.padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
+    }
+
+    /// The side margin every screen uses.
+    func screenPadding() -> some View {
+        padding(.horizontal, Spacing.page)
+    }
+}
+
+/// A value with a small unit label beneath it: "24:00 / min".
+struct Stat: View {
+    let value: String
+    let unit: LocalizedStringResource
+    var style: Font.TextStyle = .title2
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xxSmall) {
+            Text(value)
+                .font(.numeral(style))
+                .foregroundStyle(KestaColor.ink)
+                .contentTransition(.numericText())
+            Text(unit)
+                .font(.unit)
+                .foregroundStyle(KestaColor.inkMuted)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The primary action: a full-width ink capsule.
+struct PrimaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(KestaColor.ground)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(KestaColor.ink.opacity(isEnabled ? 1 : 0.3), in: .capsule)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .contentShape(.capsule)
+    }
+}
+
+/// A secondary action: an outlined capsule.
+struct SecondaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(KestaColor.ink)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(KestaColor.surface.opacity(configuration.isPressed ? 0.6 : 1), in: .capsule)
+            .overlay(Capsule().strokeBorder(KestaColor.hairline))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .contentShape(.capsule)
+    }
+}
+
+extension ButtonStyle where Self == PrimaryButtonStyle {
+    static var primary: PrimaryButtonStyle { PrimaryButtonStyle() }
+}
+
+extension ButtonStyle where Self == SecondaryButtonStyle {
+    static var secondary: SecondaryButtonStyle { SecondaryButtonStyle() }
 }
 
 /// Status tone for diagnostic rows. Always a glyph plus words, never colour alone.
@@ -72,10 +165,9 @@ enum StatusTone: Equatable {
 
     var color: Color {
         switch self {
-        case .positive: KestaColor.positive
+        case .positive: KestaColor.ink
         case .inProgress: KestaColor.inkMuted
-        case .caution: KestaColor.caution
-        case .critical: KestaColor.critical
+        case .caution, .critical: KestaColor.signal
         }
     }
 }

@@ -10,7 +10,7 @@ struct SystemCheckView: View {
         List {
             Section {
                 CoachPanel(model: model)
-                    .listRowBackground(KestaColor.panel)
+                    .listRowBackground(KestaColor.surface)
             } header: {
                 // At accessibility sizes the readiness count moves out of the navigation bar,
                 // whose subtitle doesn't cap with the title.
@@ -71,7 +71,7 @@ struct SystemCheckView: View {
             Text("Cloud").tag(RoutingOverride.forceCloud)
         }
         .disabled(model.isRunning)
-        .listRowBackground(KestaColor.panel)
+        .listRowBackground(KestaColor.surface)
     }
 
     private var routeFooter: LocalizedStringResource {
@@ -104,7 +104,7 @@ private struct CoachPanel: View {
             // the panel, and the list below it, don't move between idle, running and finished.
             ZStack(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: Spacing.small) {
-                    Text(verbatim: "\n").font(.coachLine)
+                    Text(verbatim: "\n").font(.title2.weight(.semibold))
                     Text(verbatim: " ").font(.subheadline)
                 }
                 .hidden()
@@ -154,8 +154,8 @@ private struct CoachPanel: View {
             .accessibilityElement(children: .combine)
         case .finished(let result, _, _):
             Text(result.value.line)
-                .font(.coachLine)
-                .foregroundStyle(KestaColor.coach)
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(KestaColor.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .transition(.opacity.combined(with: .offset(y: Spacing.small)))
         }
@@ -262,7 +262,7 @@ private struct StatusRowView: View {
             Text(row.title)
                 .foregroundStyle(KestaColor.ink)
         }
-        .listRowBackground(KestaColor.panel)
+        .listRowBackground(KestaColor.surface)
         .accessibilityElement(children: .combine)
     }
 }

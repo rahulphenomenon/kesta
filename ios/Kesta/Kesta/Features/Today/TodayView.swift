@@ -1,36 +1,46 @@
 import SwiftUI
 import TrainingKit
 
-/// The daily screen: this week at a glance, and what to do today and why.
+/// The daily screen: the week at a glance, and what to do today.
 struct TodayView: View {
     let store: TrainingStore
     let systemCheck: SystemCheckModel
     @State private var selectedDay = Calendar.current.startOfDay(for: .now)
     @State private var showingSettings = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                if let block = store.snapshot?.block {
-                    VStack(alignment: .leading, spacing: Spacing.xLarge) {
+                if let snapshot = store.snapshot {
+                    let block = snapshot.block
+                    VStack(alignment: .leading, spacing: Spacing.xxLarge) {
                         WeekStrip(days: Self.calendarWeek(containing: .now), sessions: block.sessions, selection: $selectedDay)
 
-                        if let session = block.sessions.first(where: { Calendar.current.isDate($0.date, inSameDayAs: selectedDay) }) {
-                            NavigationLink(value: session) {
-                                HeroCard(session: session)
+                        Group {
+                            if let session = block.sessions.first(where: { Calendar.current.isDate($0.date, inSameDayAs: selectedDay) }) {
+                                if session.status == .completed, let completed = store.completed(for: session.id) {
+                                    DoneCard(session: session, completed: completed)
+                                } else {
+                                    SessionCard(session: session, store: store)
+                                }
+                            } else {
+                                RestCard(next: block.sessions.first { $0.date > selectedDay && $0.status == .planned })
                             }
-                            .buttonStyle(PressableStyle())
-                            .id(session.id)
-                        } else {
-                            RestCard(next: block.sessions.first { $0.date > selectedDay })
+                        }
+                        .id(selectedDay)
+                        .transition(.opacity)
+
+                        if let adjustment = snapshot.lastAdjustment, let line = adjustment.summary,
+                           adjustment.sessionDate >= Calendar.current.startOfDay(for: .now) {
+                            AdjustmentNote(line: line)
                         }
 
-                        let upcoming = block.sessions.filter { $0.date > selectedDay }.prefix(3)
+                        let upcoming = block.sessions.filter { $0.date > max(selectedDay, Calendar.current.startOfDay(for: .now)) }.prefix(4)
                         if !upcoming.isEmpty {
-                            VStack(alignment: .leading, spacing: Spacing.medium) {
+                            VStack(alignment: .leading, spacing: Spacing.small) {
                                 Text("Coming up")
-                                    .font(.title3.weight(.bold))
+                                    .font(.headline)
                                     .foregroundStyle(KestaColor.ink)
                                     .accessibilityAddTraits(.isHeader)
                                 VStack(spacing: 0) {
@@ -40,26 +50,31 @@ struct TodayView: View {
                                             .buttonStyle(.plain)
                                     }
                                 }
-                                .padding(.horizontal, Spacing.large)
-                                .background(KestaColor.panel, in: .rect(cornerRadius: 16))
                             }
                         }
                     }
-                    .padding(.horizontal, Spacing.large)
-                    .padding(.bottom, Spacing.xLarge)
-                    .animation(.snappy(duration: 0.3), value: selectedDay)
+                    .padding(.horizontal, Spacing.page)
+                    .padding(.top, Spacing.small)
+                    .padding(.bottom, Spacing.huge)
+                    .animation(reduceMotion ? nil : .kestaFade, value: selectedDay)
                 }
             }
             .background(KestaColor.ground)
-            .navigationTitle("Today")
-            // At accessibility sizes the bar subtitle truncates; the week strip shows the date.
-            .navigationSubtitle(dynamicTypeSize.isAccessibilitySize ? Text(verbatim: "") : Text(Date.now, format: .dateTime.weekday(.wide).day().month(.wide)))
-            .navigationDestination(for: PlannedSession.self) { SessionDetailView(session: $0) }
+            .navigationTitle(Text(Date.now, format: .dateTime.weekday(.wide).day().month(.wide)))
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: PlannedSession.self) { session in
+                if let completed = store.completed(for: session.id) {
+                    CompletedSessionView(completed: completed)
+                } else {
+                    SessionDetailView(session: session, store: store)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
                 }
             }
+            .tint(KestaColor.ink)
             .sheet(isPresented: $showingSettings) {
                 SettingsView(store: store, systemCheck: systemCheck)
             }
@@ -80,58 +95,52 @@ struct TodayView: View {
         guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return [] }
         return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: interval.start) }
     }
-
 }
 
 // MARK: - Week strip
 
-/// Seven days with a marker bar under each training day, as tall as its hardest effort.
+/// Seven days. A filled dot is a session done, an open dot one to come; no dot is rest.
 private struct WeekStrip: View {
     let days: [Date]
     let sessions: [PlannedSession]
     @Binding var selection: Date
 
     var body: some View {
-        HStack(spacing: Spacing.xSmall) {
+        HStack(spacing: 0) {
             ForEach(days, id: \.self) { day in
                 let session = sessions.first { Calendar.current.isDate($0.date, inSameDayAs: day) }
                 let isSelected = Calendar.current.isDate(day, inSameDayAs: selection)
                 let isToday = Calendar.current.isDateInToday(day)
-                let isPast = day < Calendar.current.startOfDay(for: .now)
                 Button {
                     selection = day
                 } label: {
-                    VStack(spacing: Spacing.xSmall) {
+                    VStack(spacing: Spacing.small) {
                         Text(day, format: .dateTime.weekday(.narrow))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(isSelected ? Color.white.opacity(0.85) : KestaColor.inkMuted)
+                            .font(.numeral(.caption))
+                            .foregroundStyle(KestaColor.inkMuted)
                         Text(day, format: .dateTime.day())
-                            .font(.notation(.title3))
-                            .foregroundStyle(isSelected ? Color.white : (isPast ? KestaColor.inkMuted : KestaColor.ink))
-                        ZStack(alignment: .bottom) {
-                            Color.clear.frame(height: 14)
-                            if let session {
-                                Capsule()
-                                    .fill(isSelected ? Color.white : session.structure.peakEffort.color.opacity(isPast ? 0.35 : 1))
-                                    .frame(width: 14, height: max(4, 14 * session.structure.peakEffort.profileHeight))
+                            .font(.numeral(.body, weight: isToday ? .semibold : .regular))
+                            .foregroundStyle(isSelected ? KestaColor.ground : (isToday ? KestaColor.signal : KestaColor.ink))
+                            .frame(width: 36, height: 36)
+                            .background(Circle().fill(isSelected ? KestaColor.ink : .clear))
+                        Group {
+                            switch session?.status {
+                            case .completed?: Circle().fill(KestaColor.ink)
+                            case .planned?: Circle().strokeBorder(KestaColor.ink, lineWidth: 1.25)
+                            case .skipped?: Circle().strokeBorder(KestaColor.inkFaint, lineWidth: 1.25)
+                            case nil: Color.clear
                             }
                         }
+                        .frame(width: 6, height: 6)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 76)
-                    .background {
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(isSelected ? KestaColor.tint : KestaColor.panel)
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 16)
-                            .strokeBorder(isToday && !isSelected ? KestaColor.tint : .clear, lineWidth: 2)
-                    }
+                    .frame(maxWidth: .infinity, minHeight: HitTarget.standard)
+                    .contentShape(.rect)
                 }
-                .buttonStyle(PressableStyle())
+                .buttonStyle(.plain)
                 .sensoryFeedback(.selection, trigger: isSelected)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(accessibilityLabel(day: day, session: session, isToday: isToday))
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             }
         }
         // Seven cells must fit one row, so the strip caps its text like navigation chrome.
@@ -143,65 +152,98 @@ private struct WeekStrip: View {
         let date = Text(day, format: .dateTime.weekday(.wide).day().month(.wide))
         let prefix = isToday ? Text("Today, \(date)") : date
         guard let session else { return Text("\(prefix), rest day") }
-        return Text("\(prefix), \(Text(SessionCopy.name(for: session))), \(Text(session.structure.peakEffort.name))")
+        let status: Text = session.status == .completed ? Text(", done") : Text(verbatim: "")
+        return Text("\(prefix), \(Text(SessionCopy.name(for: session)))\(status)")
     }
 }
 
 // MARK: - Cards
 
-/// Today's session, front and centre.
-private struct HeroCard: View {
+/// A planned session: what it is, why, its shape, and Start.
+private struct SessionCard: View {
     let session: PlannedSession
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let store: TrainingStore
 
     var body: some View {
-        let stacked = dynamicTypeSize.isAccessibilitySize
-        VStack(alignment: .leading, spacing: Spacing.large) {
+        let isToday = DayLabel.isToday(session.date)
+        let isPast = session.date < Calendar.current.startOfDay(for: .now)
+        VStack(alignment: .leading, spacing: Spacing.xLarge) {
             VStack(alignment: .leading, spacing: Spacing.small) {
-                // The screen is already titled Today; other days name themselves.
-                Group {
-                    if DayLabel.isToday(session.date) {
-                        Text(session.mode.name)
-                    } else {
-                        Text("\(DayLabel.text(for: session.date)) · \(Text(session.mode.name))")
-                    }
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(KestaColor.inkMuted)
+                Text("\(DayLabel.text(for: session.date)) · \(Text(session.mode.name))")
+                    .font(.numeral(.subheadline))
+                    .foregroundStyle(KestaColor.inkMuted)
                 Text(SessionCopy.name(for: session))
-                    .font(.title.weight(.bold))
+                    .font(.largeTitle.weight(.semibold))
                     .foregroundStyle(KestaColor.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(SessionCopy.purpose(of: session.archetype))
-                    .font(.subheadline)
+                    .font(.body)
                     .foregroundStyle(KestaColor.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            StructureStrip(structure: session.structure, animated: true)
-                .frame(height: 56)
+            StructureStrip(structure: session.structure)
+                .frame(height: 64)
 
-            AdaptiveRow(stacked: stacked) {
-                Text("\(session.structure.totalMinutes) min")
-                    .font(.notation(.headline))
-                    .foregroundStyle(KestaColor.ink)
-                EffortTag(level: session.structure.peakEffort)
-                Text(session.structure.peakEffort.rpeLabel)
-                    .font(.subheadline)
-                    .foregroundStyle(KestaColor.inkMuted)
-                if !stacked {
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(KestaColor.inkMuted)
-                        .accessibilityHidden(true)
+            HStack(alignment: .top, spacing: Spacing.xLarge) {
+                Stat(value: "\(session.structure.totalMinutes)", unit: "min")
+                Stat(value: String(localized: session.structure.peakEffort.name).lowercased(), unit: "peak effort")
+                Stat(value: "\(session.structure.peakEffort.rpe.lowerBound)–\(session.structure.peakEffort.rpe.upperBound)", unit: "rpe")
+                Spacer(minLength: 0)
+            }
+
+            VStack(spacing: Spacing.small) {
+                if isToday || isPast {
+                    StartSessionButton(session: session, store: store, title: isPast ? "Do it today" : "Start")
                 }
+                NavigationLink(value: session) {
+                    Text("See every step")
+                }
+                .buttonStyle(.secondary)
             }
         }
-        .padding(Spacing.large)
-        .background(KestaColor.panel, in: .rect(cornerRadius: 16))
-        .contentShape(.rect(cornerRadius: 16))
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(Text("Shows every step of the session"))
+    }
+}
+
+/// A session already done.
+private struct DoneCard: View {
+    let session: PlannedSession
+    let completed: CompletedSession
+
+    var body: some View {
+        let record = completed.record
+        VStack(alignment: .leading, spacing: Spacing.xLarge) {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                Text("\(DayLabel.text(for: session.date)) · done")
+                    .font(.numeral(.subheadline))
+                    .foregroundStyle(KestaColor.inkMuted)
+                Text(SessionCopy.name(for: session))
+                    .font(.largeTitle.weight(.semibold))
+                    .foregroundStyle(KestaColor.ink)
+            }
+            StructureStrip(steps: record.steps.map { SessionStep($0.role, .time(seconds: max($0.actualSeconds, 1)), $0.effort) }, current: nil, currentProgress: 0)
+                .frame(height: 64)
+            HStack(alignment: .top, spacing: Spacing.xLarge) {
+                Stat(value: Duration.seconds(record.activeSeconds).formatted(.time(pattern: .minuteSecond)), unit: "time")
+                if record.plannedWorkReps > 1 {
+                    Stat(value: "\(record.completedWorkReps)/\(record.plannedWorkReps)", unit: "reps")
+                }
+                if let rating = record.rating {
+                    Stat(value: String(localized: rating.name).lowercased(), unit: "felt")
+                }
+                Spacer(minLength: 0)
+            }
+            if let note = completed.note {
+                Text(note)
+                    .font(.body)
+                    .foregroundStyle(KestaColor.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            NavigationLink(value: session) {
+                Text("See the session")
+            }
+            .buttonStyle(.secondary)
+        }
     }
 }
 
@@ -210,24 +252,65 @@ private struct RestCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
-            Text("Rest day")
-                .font(.title.weight(.bold))
+            Text("Rest")
+                .font(.largeTitle.weight(.semibold))
                 .foregroundStyle(KestaColor.ink)
-            Text("Rest is when your body adapts to the work. Easy walking is fine.")
-                .font(.subheadline)
+            Text("Your body adapts to training on rest days. An easy walk is fine.")
+                .font(.body)
                 .foregroundStyle(KestaColor.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
             if let next {
-                Text("Next: \(DayLabel.text(for: next.date)), \(Text(SessionCopy.name(for: next)))")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(KestaColor.coach)
-                    .padding(.top, Spacing.xSmall)
+                Text("Next  \(DayLabel.text(for: next.date)), \(Text(SessionCopy.name(for: next)))")
+                    .font(.numeral(.subheadline))
+                    .foregroundStyle(KestaColor.ink)
+                    .padding(.top, Spacing.small)
             }
         }
-        .padding(Spacing.large)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(KestaColor.panel, in: .rect(cornerRadius: 16))
         .accessibilityElement(children: .combine)
     }
 }
 
+/// What the rules changed after the last session.
+private struct AdjustmentNote: View {
+    let line: LocalizedStringResource
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.subheadline)
+                .foregroundStyle(KestaColor.signal)
+                .accessibilityHidden(true)
+            Text("Adjusted  \(Text(line).foregroundStyle(KestaColor.ink))")
+                .font(.numeral(.subheadline))
+                .foregroundStyle(KestaColor.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Starts a session full screen. The session is presented from `MainView`, so it stays up
+/// while the screens behind it change.
+struct StartSessionButton: View {
+    let session: PlannedSession
+    let store: TrainingStore
+    var title: LocalizedStringResource = "Start"
+    @Environment(SessionLauncher.self) private var launcher
+
+    var body: some View {
+        Button {
+            launcher.running = session
+        } label: {
+            Text(title)
+        }
+        .buttonStyle(.primary)
+    }
+}
+
+/// The session running full screen, if any.
+@MainActor
+@Observable
+final class SessionLauncher {
+    var running: PlannedSession?
+}

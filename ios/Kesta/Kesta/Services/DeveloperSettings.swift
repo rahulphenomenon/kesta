@@ -7,10 +7,23 @@ import Observation
 @Observable
 final class DeveloperSettings {
     private static let routingOverrideKey = "developer.routingOverride"
+    private static let sessionSpeedKey = "developer.sessionSpeed"
+    private static let heartRunsHighKey = "developer.demoHeartRunsHigh"
     private let defaults: UserDefaults
 
     var routingOverride: RoutingOverride {
         didSet { defaults.set(routingOverride.rawValue, forKey: Self.routingOverrideKey) }
+    }
+
+    /// How fast session time runs, for reviewing a whole session in a few minutes. Debug only.
+    var sessionSpeed: Double {
+        didSet { defaults.set(sessionSpeed, forKey: Self.sessionSpeedKey) }
+    }
+
+    /// Makes the demo heart rate run above the zone from the second rep, so the rules adapt the
+    /// session. On by default, so every demo session shows adaptation.
+    var demoHeartRunsHigh: Bool {
+        didSet { defaults.set(demoHeartRunsHigh, forKey: Self.heartRunsHighKey) }
     }
 
     /// Debug builds start on-device only, so development never sends a paid cloud request by
@@ -25,6 +38,8 @@ final class DeveloperSettings {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        sessionSpeed = max(1, defaults.double(forKey: Self.sessionSpeedKey))
+        demoHeartRunsHigh = defaults.object(forKey: Self.heartRunsHighKey) as? Bool ?? true
         routingOverride = defaults.string(forKey: Self.routingOverrideKey).flatMap(RoutingOverride.init(rawValue:)) ?? Self.defaultRoutingOverride
     }
 }

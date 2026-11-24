@@ -10,6 +10,6 @@
 	<key>ai_routing</key>
 	<string>{}</string>
 	<key>ai_adapt_budget_ms</key>
-	<integer>1500</integer>
+	<integer>4000</integer>
 </dict>
 </plist>

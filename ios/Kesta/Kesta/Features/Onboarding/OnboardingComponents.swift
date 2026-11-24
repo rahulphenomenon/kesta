@@ -15,7 +15,7 @@ struct StepScaffold<Content: View>: View {
             VStack(alignment: .leading, spacing: Spacing.xLarge) {
                 VStack(alignment: .leading, spacing: Spacing.small) {
                     Text(title)
-                        .font(.title.weight(.bold))
+                        .font(.title.weight(.semibold))
                         .foregroundStyle(KestaColor.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(why)
@@ -27,7 +27,7 @@ struct StepScaffold<Content: View>: View {
                 .accessibilityAddTraits(.isHeader)
                 content
             }
-            .padding(.horizontal, Spacing.large)
+            .padding(.horizontal, Spacing.page)
             .padding(.top, Spacing.small)
             .padding(.bottom, Spacing.xLarge)
         }
@@ -40,7 +40,7 @@ struct StepScaffold<Content: View>: View {
     }
 }
 
-/// The one primary action of a screen, on glass in the bottom bar.
+/// The one primary action of a screen, pinned to the bottom.
 struct PrimaryActionButton: View {
     let title: LocalizedStringResource
     var isEnabled = true
@@ -49,13 +49,10 @@ struct PrimaryActionButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.headline)
-                .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.glassProminent)
-        .controlSize(.large)
+        .buttonStyle(.primary)
         .disabled(!isEnabled)
-        .padding(.horizontal, Spacing.large)
+        .padding(.horizontal, Spacing.page)
         .padding(.bottom, Spacing.small)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
@@ -68,7 +65,7 @@ struct StepProgress: View {
     var body: some View {
         ProgressView(value: value)
             .progressViewStyle(.linear)
-            .tint(KestaColor.tint)
+            .tint(KestaColor.ink)
             .frame(width: 140)
             .animation(.snappy, value: value)
             .accessibilityLabel(Text("Question progress"))
@@ -88,16 +85,9 @@ struct SelectionCard: View {
     var body: some View {
         Button(action: action) {
             HStack(alignment: .center, spacing: Spacing.medium) {
-                if let symbol {
-                    Image(systemName: symbol)
-                        .font(.title3)
-                        .foregroundStyle(isSelected ? KestaColor.tint : KestaColor.inkMuted)
-                        .frame(width: 32)
-                        .accessibilityHidden(true)
-                }
                 VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                     Text(title)
-                        .font(.headline)
+                        .font(.body.weight(.medium))
                         .foregroundStyle(KestaColor.ink)
                     if let detail {
                         Text(detail)
@@ -110,18 +100,18 @@ struct SelectionCard: View {
                 Spacer(minLength: Spacing.small)
                 Image(systemName: indicator)
                     .font(.title3)
-                    .foregroundStyle(isSelected ? KestaColor.tint : KestaColor.hairline)
+                    .foregroundStyle(isSelected ? KestaColor.ink : KestaColor.inkFaint)
                     .contentTransition(.symbolEffect(.replace))
                     .accessibilityHidden(true)
             }
             .padding(Spacing.large)
             .frame(maxWidth: .infinity, minHeight: HitTarget.standard, alignment: .leading)
-            .background(KestaColor.panel, in: .rect(cornerRadius: 16))
+            .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
             .overlay {
-                RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(isSelected ? KestaColor.tint : KestaColor.hairline, lineWidth: isSelected ? 2 : 1)
+                RoundedRectangle(cornerRadius: Radius.card)
+                    .strokeBorder(isSelected ? KestaColor.ink : .clear, lineWidth: 1.5)
             }
-            .contentShape(.rect(cornerRadius: 16))
+            .contentShape(.rect(cornerRadius: Radius.card))
         }
         .buttonStyle(PressableStyle())
         .sensoryFeedback(.selection, trigger: isSelected)
@@ -143,12 +133,11 @@ struct ChoiceChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(isSelected ? Color.white : KestaColor.ink)
+                .font(.numeral(.subheadline, weight: .medium))
+                .foregroundStyle(isSelected ? KestaColor.ground : KestaColor.ink)
                 .padding(.horizontal, Spacing.large)
                 .frame(minHeight: HitTarget.standard)
-                .background(isSelected ? KestaColor.tint : KestaColor.panel, in: .capsule)
-                .overlay { Capsule().strokeBorder(isSelected ? .clear : KestaColor.hairline, lineWidth: 1) }
+                .background(isSelected ? KestaColor.ink : KestaColor.surface, in: .capsule)
         }
         .buttonStyle(PressableStyle())
         .sensoryFeedback(.selection, trigger: isSelected)
@@ -171,11 +160,10 @@ struct WeekdayPicker: View {
                     if isOn { selection.remove(weekday) } else { selection.insert(weekday) }
                 } label: {
                     Text(calendar.veryShortWeekdaySymbols[weekday - 1])
-                        .font(.headline)
-                        .foregroundStyle(isOn ? Color.white : KestaColor.ink)
+                        .font(.numeral(.headline, weight: .medium))
+                        .foregroundStyle(isOn ? KestaColor.ground : KestaColor.ink)
                         .frame(maxWidth: .infinity, minHeight: HitTarget.standard)
-                        .background(isOn ? KestaColor.tint : KestaColor.panel, in: .circle)
-                        .overlay { Circle().strokeBorder(isOn ? .clear : KestaColor.hairline, lineWidth: 1) }
+                        .background(isOn ? KestaColor.ink : KestaColor.surface, in: .circle)
                 }
                 .buttonStyle(PressableStyle())
                 .sensoryFeedback(.selection, trigger: isOn)
@@ -220,7 +208,7 @@ struct NumberField: View {
             TextField(text: $text, prompt: Text(verbatim: "–")) { Text(label) }
                 .keyboardType(allowsDecimal ? .decimalPad : .numberPad)
                 .multilineTextAlignment(.trailing)
-                .font(.notation(.title3))
+                .font(.numeral(.title3))
                 .foregroundStyle(KestaColor.ink)
                 .focused(focus, equals: field)
                 .frame(maxWidth: .infinity, minHeight: 52)
@@ -234,12 +222,12 @@ struct NumberField: View {
                 .foregroundStyle(KestaColor.inkMuted)
         }
         .padding(.horizontal, Spacing.large)
-        .background(KestaColor.panel, in: .rect(cornerRadius: 16))
+        .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(isFocused ? KestaColor.tint : KestaColor.hairline, lineWidth: isFocused ? 2 : 1)
+            RoundedRectangle(cornerRadius: Radius.card)
+                .strokeBorder(isFocused ? KestaColor.ink : .clear, lineWidth: 1.5)
         }
-        .contentShape(.rect(cornerRadius: 16))
+        .contentShape(.rect(cornerRadius: Radius.card))
         // The padding and the unit sit outside the field; a tap there focuses it too.
         .onTapGesture { focus.wrappedValue = field }
         .onChange(of: text) { _, typed in

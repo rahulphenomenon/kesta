@@ -8,43 +8,75 @@ struct PlanView: View {
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
-                List {
+                ScrollView {
                     if let block = store.snapshot?.block {
-                        ForEach(block.weeks) { week in
-                            Section {
-                                ForEach(week.sessions) { session in
-                                    NavigationLink(value: session) { SessionRow(session: session) }
-                                        .listRowBackground(KestaColor.panel)
-                                        // SessionRow carries its own vertical padding.
-                                        .listRowInsets(.vertical, Spacing.xSmall)
+                        let current = currentWeekIndex(in: block)
+                        VStack(alignment: .leading, spacing: Spacing.xLarge) {
+                            BlockSummary(block: block, currentWeek: current)
+                            LazyVStack(alignment: .leading, spacing: Spacing.xxLarge, pinnedViews: [.sectionHeaders]) {
+                                ForEach(block.weeks) { week in
+                                    Section {
+                                        VStack(spacing: 0) {
+                                            ForEach(Array(week.sessions.enumerated()), id: \.element.id) { index, session in
+                                                if index > 0 { Divider().overlay(KestaColor.hairline) }
+                                                NavigationLink(value: session) { SessionRow(session: session) }
+                                                    .buttonStyle(.plain)
+                                            }
+                                        }
+                                    } header: {
+                                        WeekHeader(week: week, isCurrent: week.index == current)
+                                    }
+                                    .id(week.index)
                                 }
-                            } header: {
-                                WeekHeader(week: week, isCurrent: week.index == currentWeekIndex(in: block))
                             }
-                            .id(week.index)
                         }
+                        .padding(.horizontal, Spacing.page)
+                        .padding(.bottom, Spacing.huge)
+                        .onAppear { proxy.scrollTo(current, anchor: .top) }
                     }
                 }
-                .listStyle(.insetGrouped)
-                .scrollContentBackground(.hidden)
                 .background(KestaColor.ground)
                 .navigationTitle("Plan")
-                .navigationSubtitle(subtitle)
-                .navigationDestination(for: PlannedSession.self) { SessionDetailView(session: $0) }
-                .onAppear {
-                    if let block = store.snapshot?.block { proxy.scrollTo(currentWeekIndex(in: block), anchor: .top) }
+                .navigationBarTitleDisplayMode(.inline)
+                .navigationDestination(for: PlannedSession.self) { session in
+                    if let completed = store.completed(for: session.id) {
+                        CompletedSessionView(completed: completed)
+                    } else {
+                        SessionDetailView(session: session, store: store)
+                    }
                 }
+                .tint(KestaColor.ink)
             }
         }
     }
 
-    private var subtitle: LocalizedStringResource {
-        guard let block = store.snapshot?.block else { return "" }
-        return "Week \(currentWeekIndex(in: block) + 1) of \(block.weeks.count)"
-    }
-
     private func currentWeekIndex(in block: TrainingBlock) -> Int {
         TodayView.week(containing: .now, in: block)?.index ?? 0
+    }
+}
+
+/// Where the block is going: fitness now, the target, and how far through.
+private struct BlockSummary: View {
+    let block: TrainingBlock
+    let currentWeek: Int
+
+    var body: some View {
+        let done = block.sessions.filter { $0.status == .completed }.count
+        VStack(alignment: .leading, spacing: Spacing.large) {
+            HStack(alignment: .top, spacing: Spacing.xLarge) {
+                Stat(value: block.startingFitness.vo2Max.formatted(.number.precision(.fractionLength(1))), unit: "vo2 max now", style: .title)
+                Stat(value: block.targetVO2Max.formatted(.number.precision(.fractionLength(1))), unit: "target", style: .title)
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                ProgressLine(progress: Double(done) / Double(max(block.sessions.count, 1)))
+                Text("Week \(currentWeek + 1) of \(block.weeks.count) · \(done) of \(block.sessions.count) sessions done")
+                    .font(.numeral(.footnote))
+                    .foregroundStyle(KestaColor.inkMuted)
+            }
+        }
+        .padding(.top, Spacing.small)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -56,23 +88,19 @@ private struct WeekHeader: View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
             Text("Week \(week.index + 1)")
                 .font(.headline)
-                .foregroundStyle(isCurrent ? KestaColor.coach : KestaColor.ink)
-            Text(week.phase.name)
-                .font(.subheadline)
+                .foregroundStyle(KestaColor.ink)
+            Text(week.isLighter ? "\(Text(week.phase.name)), lighter" : "\(Text(week.phase.name))")
+                .font(.numeral(.subheadline))
                 .foregroundStyle(KestaColor.inkMuted)
-            if week.isLighter {
-                Text("Lighter week")
-                    .font(.subheadline)
-                    .foregroundStyle(KestaColor.inkMuted)
-            }
             Spacer()
             if isCurrent {
-                Text("This week")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(KestaColor.coach)
+                Text("now")
+                    .font(.numeral(.subheadline))
+                    .foregroundStyle(KestaColor.signal)
             }
         }
-        .textCase(nil)
+        .padding(.vertical, Spacing.small)
+        .background(KestaColor.ground)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }

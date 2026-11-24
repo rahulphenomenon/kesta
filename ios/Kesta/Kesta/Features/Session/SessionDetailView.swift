@@ -1,57 +1,75 @@
 import SwiftUI
 import TrainingKit
 
-/// Every step of a session, written the way a coach writes it on the board.
+/// Every step of a session, the way a coach writes it.
 struct SessionDetailView: View {
     let session: PlannedSession
+    let store: TrainingStore
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.xLarge) {
-                VStack(alignment: .leading, spacing: Spacing.medium) {
+            VStack(alignment: .leading, spacing: Spacing.xxLarge) {
+                VStack(alignment: .leading, spacing: Spacing.small) {
+                    Text("\(DayLabel.text(for: session.date)) · \(Text(session.mode.name))")
+                        .font(.numeral(.subheadline))
+                        .foregroundStyle(KestaColor.inkMuted)
+                    Text(SessionCopy.name(for: session))
+                        .font(.largeTitle.weight(.semibold))
+                        .foregroundStyle(KestaColor.ink)
                     Text(SessionCopy.purpose(of: session.archetype))
                         .font(.body)
                         .foregroundStyle(KestaColor.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
-                    HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
-                        Text("\(session.structure.totalMinutes) min")
-                            .font(.notation(.headline))
-                            .foregroundStyle(KestaColor.ink)
-                        EffortTag(level: session.structure.peakEffort)
-                        Text(session.mode.name)
-                            .font(.subheadline)
-                            .foregroundStyle(KestaColor.inkMuted)
-                    }
-                    .accessibilityElement(children: .combine)
                 }
 
-                StructureStrip(structure: session.structure, animated: true)
-                    .frame(height: 96)
+                StructureStrip(structure: session.structure)
+                    .frame(height: 88)
 
-                VStack(alignment: .leading, spacing: Spacing.medium) {
-                    Text("The session")
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(KestaColor.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    VStack(spacing: 0) {
-                        ForEach(Array(SessionSection.sections(of: session.structure).enumerated()), id: \.offset) { index, section in
-                            if index > 0 { Divider().overlay(KestaColor.hairline) }
-                            SectionRow(section: section)
-                        }
+                VStack(spacing: 0) {
+                    ForEach(Array(SessionSection.sections(of: session.structure).enumerated()), id: \.offset) { index, section in
+                        if index > 0 { DottedRule() }
+                        SectionRow(section: section)
                     }
-                    .padding(.horizontal, Spacing.large)
-                    .background(KestaColor.panel, in: .rect(cornerRadius: 16))
+                    DottedRule()
+                    HStack {
+                        Text("Total")
+                            .font(.headline)
+                        Spacer()
+                        Text("\(session.structure.totalMinutes) min")
+                            .font(.numeral(.headline))
+                    }
+                    .foregroundStyle(KestaColor.ink)
+                    .padding(.vertical, Spacing.medium)
+                    .accessibilityElement(children: .combine)
                 }
 
                 EffortGuide(level: session.structure.peakEffort)
             }
-            .padding(.horizontal, Spacing.large)
-            .padding(.bottom, Spacing.xLarge)
+            .padding(.horizontal, Spacing.page)
+            .padding(.bottom, Spacing.huge)
         }
         .background(KestaColor.ground)
-        .navigationTitle(Text(SessionCopy.name(for: session)))
-        .navigationSubtitle(DayLabel.text(for: session.date))
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(.hidden, for: .tabBar)
+        .safeAreaBar(edge: .bottom) {
+            if session.status == .planned, canStart {
+                StartSessionButton(session: session, store: store)
+                    .padding(.horizontal, Spacing.page)
+                    .padding(.bottom, Spacing.small)
+            }
+        }
+    }
+}
+
+extension SessionDetailView {
+    /// Sessions start on their day or later. Debug builds can start any session, to review the
+    /// session screens without waiting for the day.
+    private var canStart: Bool {
+        #if DEBUG
+        true
+        #else
+        session.date < Calendar.current.startOfDay(for: .now).addingTimeInterval(86_400)
+        #endif
     }
 }
 
@@ -87,11 +105,7 @@ private struct SectionRow: View {
     let section: SessionSection
 
     var body: some View {
-        HStack(alignment: .top, spacing: Spacing.medium) {
-            Capsule()
-                .fill(marker.color)
-                .frame(width: 4)
-                .accessibilityHidden(true)
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
             VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                 Text(title)
                     .font(.headline)
@@ -101,7 +115,8 @@ private struct SectionRow: View {
                     .foregroundStyle(KestaColor.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: Spacing.small)
+            EffortMeter(level: marker)
         }
         .padding(.vertical, Spacing.medium)
         .accessibilityElement(children: .combine)
@@ -174,25 +189,20 @@ private struct EffortGuide: View {
     let level: EffortLevel
 
     var body: some View {
-        HStack(alignment: .top, spacing: Spacing.medium) {
-            Circle()
-                .fill(level.color)
-                .frame(width: 12, height: 12)
-                .padding(.top, Spacing.xSmall)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Spacing.xxSmall) {
+        VStack(alignment: .leading, spacing: Spacing.small) {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
                 Text("How \(level.name) feels")
                     .font(.headline)
                     .foregroundStyle(KestaColor.ink)
-                Text(level.feel)
-                    .font(.subheadline)
-                    .foregroundStyle(KestaColor.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                EffortMeter(level: level)
             }
+            Text(level.feel)
+                .font(.body)
+                .foregroundStyle(KestaColor.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(Spacing.large)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(KestaColor.panel, in: .rect(cornerRadius: 16))
+        .card()
         .accessibilityElement(children: .combine)
     }
 }

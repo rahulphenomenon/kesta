@@ -6,6 +6,8 @@ struct SettingsView: View {
     let systemCheck: SystemCheckModel
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingStartOver = false
+    @Environment(AppEnvironment.self) private var environment
+    private var developer: Bindable<DeveloperSettings> { Bindable(environment.developerSettings) }
 
     var body: some View {
         NavigationStack {
@@ -15,7 +17,7 @@ struct SettingsView: View {
                         Toggle(isOn: clearanceBinding(for: profile)) {
                             Text("My doctor has cleared me for hard exercise")
                         }
-                        .listRowBackground(KestaColor.panel)
+                        .listRowBackground(KestaColor.surface)
                     } header: {
                         Text("Health")
                     } footer: {
@@ -23,26 +25,41 @@ struct SettingsView: View {
                     }
                 }
 
-                Section("About") {
-                    Text("Kesta isn't a medical device and doesn't give medical advice. Stop and get help if you have chest pain, unusual breathlessness, dizziness or palpitations.")
-                        .font(.subheadline)
-                        .foregroundStyle(KestaColor.inkMuted)
-                        .listRowBackground(KestaColor.panel)
-                }
-
                 Section {
                     Button("Start over", role: .destructive) { confirmingStartOver = true }
-                        .listRowBackground(KestaColor.panel)
+                        .listRowBackground(KestaColor.surface)
                 } footer: {
                     Text("Go through the questions again and get a new plan.")
                 }
 
+                Section {
+                    Toggle("Demo heart rate runs high", isOn: developer.demoHeartRunsHigh)
+                        .listRowBackground(KestaColor.surface)
+                } header: {
+                    Text("Demo")
+                } footer: {
+                    Text("Heart rate is simulated. With this on, it rises above the zone from the second rep, and Kesta eases the rest of the session.")
+                }
+
+                Section("About") {
+                    Text("Kesta isn't a medical device and doesn't give medical advice. Stop and get help if you have chest pain, unusual breathlessness, dizziness or palpitations.")
+                        .font(.subheadline)
+                        .foregroundStyle(KestaColor.inkMuted)
+                        .listRowBackground(KestaColor.surface)
+                }
+
                 #if DEBUG
                 Section("Developer") {
+                    Picker("Session speed", selection: developer.sessionSpeed) {
+                        Text("1×").tag(1.0)
+                        Text("10×").tag(10.0)
+                        Text("30×").tag(30.0)
+                    }
+                    .listRowBackground(KestaColor.surface)
                     NavigationLink("System check") {
                         SystemCheckView(model: systemCheck)
                     }
-                    .listRowBackground(KestaColor.panel)
+                    .listRowBackground(KestaColor.surface)
                 }
                 #endif
             }
@@ -51,6 +68,7 @@ struct SettingsView: View {
             .background(KestaColor.ground)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .tint(KestaColor.ink)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -62,7 +80,7 @@ struct SettingsView: View {
                     store.reset()
                 }
             } message: {
-                Text("Your current plan will be replaced.")
+                Text("Your plan and finished sessions are removed from this iPhone and your account.")
             }
         }
     }

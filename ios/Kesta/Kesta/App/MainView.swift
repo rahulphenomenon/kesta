@@ -1,9 +1,11 @@
 import SwiftUI
 
-/// The app after onboarding: Today and Plan as peer tabs.
+/// The app after onboarding: Today and Plan as peer tabs, and a session full screen over both.
 struct MainView: View {
     let store: TrainingStore
     let systemCheck: SystemCheckModel
+    @State private var launcher = SessionLauncher()
+    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
         TabView {
@@ -14,6 +16,12 @@ struct MainView: View {
                 PlanView(store: store)
             }
         }
-        .tint(KestaColor.tint)
+        .tint(KestaColor.ink)
+        .environment(launcher)
+        .fullScreenCover(item: $launcher.running) { session in
+            if let profile = store.snapshot?.profile {
+                SessionFlowView(session: session, profile: profile, store: store, coach: environment.coach, developer: environment.developerSettings)
+            }
+        }
     }
 }

@@ -16,7 +16,7 @@
       "valueType": "JSON"
     },
     "ai_adapt_budget_ms": {
-      "defaultValue": { "value": "1500" },
+      "defaultValue": { "value": "4000" },
       "description": "On-device latency budget for mid-session adaptation, in milliseconds.",
       "valueType": "NUMBER"
     }

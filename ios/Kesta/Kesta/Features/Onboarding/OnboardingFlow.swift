@@ -31,7 +31,7 @@ struct OnboardingFlow: View {
                     }
                 }
         }
-        .tint(KestaColor.tint)
+        .tint(KestaColor.ink)
     }
 
     private func advance(from step: OnboardingStep) {
@@ -53,46 +53,38 @@ struct WelcomeView: View {
     private let example = SessionBuilder.norwegian4x4(reps: 4)
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: "Kesta")
-                    .font(.title3.weight(.heavy).width(.condensed))
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: "kesta")
+                .font(.numeral(.title3, weight: .medium))
+                .foregroundStyle(KestaColor.ink)
+                .accessibilityAddTraits(.isHeader)
+
+            Spacer(minLength: Spacing.xxLarge)
+
+            StructureStrip(structure: example)
+                .frame(height: 120)
+                .accessibilityHidden(true)
+
+            Spacer(minLength: Spacing.xxLarge)
+
+            VStack(alignment: .leading, spacing: Spacing.medium) {
+                Text("Get measurably fitter.")
+                    .font(.largeTitle.weight(.semibold))
                     .foregroundStyle(KestaColor.ink)
-                    .accessibilityAddTraits(.isHeader)
-
-                Spacer(minLength: Spacing.xxLarge)
-
-                VStack(alignment: .leading, spacing: Spacing.medium) {
-                    StructureStrip(structure: example, animated: true, showsTrack: false)
-                        .frame(height: 140)
-                        .accessibilityHidden(true)
-                    Text("A typical session: warm up, four hard efforts, cool down.")
-                        .font(.subheadline)
-                        .foregroundStyle(KestaColor.inkMuted)
-                }
-
-                Spacer(minLength: Spacing.xxLarge)
-
-                VStack(alignment: .leading, spacing: Spacing.medium) {
-                    Text("Get measurably fitter.")
-                        .font(.largeTitle.weight(.bold))
-                        .foregroundStyle(KestaColor.ink)
-                    Text("Kesta plans the interval sessions that raise your cardio fitness and fits them to your week.")
-                        .font(.title3)
-                        .foregroundStyle(KestaColor.inkMuted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text("Kesta plans the interval sessions that raise your cardio fitness, fits them to your week, and coaches you through each one.")
+                    .font(.body)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, Spacing.xLarge)
-            .padding(.vertical, Spacing.large)
-            .containerRelativeFrame(.vertical, alignment: .top) { height, _ in height }
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .padding(.horizontal, Spacing.page)
+        .padding(.vertical, Spacing.large)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(KestaColor.ground)
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: Spacing.small) {
                 PrimaryActionButton(title: "Get started", action: onStart)
-                Text("Takes about 2 minutes. No account needed.")
+                Text("About two minutes. No account needed.")
                     .font(.footnote)
                     .foregroundStyle(KestaColor.inkMuted)
                     .padding(.bottom, Spacing.xSmall)

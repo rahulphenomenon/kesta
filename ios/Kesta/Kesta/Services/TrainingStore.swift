@@ -15,6 +15,13 @@ final class TrainingStore {
         var notes: [PlanNote]
         /// Who shaped the plan. `nil` in plans saved before the coach planned.
         var authorship: PlanAuthorship?
+        /// Finished sessions, newest first. Optional so older saves still load.
+        var history: [CompletedSession]?
+        /// The last change the rules made after a session, shown on Today until the session it
+        /// changed has passed.
+        var lastAdjustment: PlanAdjustment?
+
+        var sessions: [CompletedSession] { history ?? [] }
     }
 
     private(set) var snapshot: Snapshot?
@@ -63,6 +70,33 @@ final class TrainingStore {
         save(profile: profile, result: result, authorship: snapshot.authorship)
     }
 
+    /// Records a rated session: marks it done, lets the rules adjust the next similar session,
+    /// and keeps it in history. Returns what the rules changed.
+    @discardableResult
+    func complete(_ record: SessionRecord) -> PlanAdjustment? {
+        guard var snapshot else { return nil }
+        let (block, adjustment) = TrainingRules.adjust(snapshot.block, after: record)
+        snapshot.block = block
+        snapshot.history = [CompletedSession(record: record, adjustment: adjustment)] + snapshot.sessions.filter { $0.id != record.id }
+        if let adjustment { snapshot.lastAdjustment = adjustment }
+        save(snapshot)
+        return adjustment
+    }
+
+    /// Adds the coach's note to a finished session.
+    func attachNote(_ note: String, source: CoachSource, to id: UUID) {
+        guard var snapshot, let index = snapshot.sessions.firstIndex(where: { $0.id == id }) else { return }
+        var history = snapshot.sessions
+        history[index].note = note
+        history[index].noteSource = source
+        snapshot.history = history
+        save(snapshot)
+    }
+
+    func completed(for plannedID: UUID) -> CompletedSession? {
+        snapshot?.sessions.first { $0.record.plannedSessionID == plannedID }
+    }
+
     /// Clears the plan so onboarding runs again.
     func reset() {
         snapshot = nil
@@ -81,6 +115,16 @@ final class TrainingStore {
     static var defaultURL: URL {
         URL.applicationSupportDirectory.appending(path: "Kesta/training.json")
     }
+}
+
+/// A finished session with what followed from it.
+struct CompletedSession: Codable, Equatable, Identifiable, Sendable {
+    var record: SessionRecord
+    var adjustment: PlanAdjustment?
+    var note: String?
+    var noteSource: CoachSource?
+
+    var id: UUID { record.id }
 }
 
 /// Who shaped a plan, and why, so the app can say so (ios/AGENTS.md, AI calls).

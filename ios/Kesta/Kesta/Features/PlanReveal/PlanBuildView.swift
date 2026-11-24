@@ -25,23 +25,29 @@ struct PlanBuildView: View {
     }
 }
 
-/// The wait while the plan is built: a session drawn on the board, over and over.
+/// The wait while the plan is built: a session's profile filling in from left to right.
 private struct BuildingPlanView: View {
     private let example = SessionBuilder.norwegian4x4(reps: 4)
-    @State private var drawing = 0
+    @State private var progress: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.large) {
+        VStack(alignment: .leading, spacing: Spacing.xLarge) {
             Spacer()
-            StructureStrip(structure: example, animated: true, showsTrack: false)
-                .frame(height: 96)
-                .id(drawing)
-                .accessibilityHidden(true)
+            ZStack {
+                StructureStrip(structure: example)
+                    .opacity(0.15)
+                StructureStrip(structure: example)
+                    .mask(alignment: .leading) {
+                        Rectangle().scaleEffect(x: reduceMotion ? 1 : progress, anchor: .leading)
+                    }
+            }
+            .frame(height: 96)
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.xSmall) {
                 HStack(spacing: Spacing.small) {
                     Text("Building your plan")
-                        .font(.title2.weight(.bold))
+                        .font(.title2.weight(.semibold))
                         .foregroundStyle(KestaColor.ink)
                     if reduceMotion { ProgressView() }
                 }
@@ -52,16 +58,14 @@ private struct BuildingPlanView: View {
             Spacer()
             Spacer()
         }
-        .padding(.horizontal, Spacing.large)
+        .padding(.horizontal, Spacing.page)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(KestaColor.ground)
         .accessibilityElement(children: .combine)
-        .task {
+        .navigationBarBackButtonHidden()
+        .onAppear {
             guard !reduceMotion else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1.8))
-                drawing += 1
-            }
+            withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: false)) { progress = 1 }
         }
     }
 }

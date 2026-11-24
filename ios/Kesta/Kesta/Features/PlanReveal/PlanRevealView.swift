@@ -2,8 +2,8 @@ import CoachKit
 import SwiftUI
 import TrainingKit
 
-/// The moment the plan appears: where you start, where you're aiming, and this week's sessions,
-/// with the first one ready today when today is a training day.
+/// The moment the plan appears: where you start, where you're aiming, why the plan suits you,
+/// and this week's sessions.
 struct PlanRevealView: View {
     let result: PlanResult
     let authorship: PlanAuthorship
@@ -15,23 +15,22 @@ struct PlanRevealView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.xLarge) {
+            VStack(alignment: .leading, spacing: Spacing.xxLarge) {
                 VStack(alignment: .leading, spacing: Spacing.small) {
-                    Text("Your plan is ready")
-                        .font(.largeTitle.weight(.bold))
+                    Text("Your plan")
+                        .font(.largeTitle.weight(.semibold))
                         .foregroundStyle(KestaColor.ink)
-                    Text(summary)
-                        .font(.title3)
+                    Text("\(block.weeks.count) weeks · \(firstWeek?.sessions.count ?? 0) sessions a week")
+                        .font(.numeral(.subheadline))
                         .foregroundStyle(KestaColor.inkMuted)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-                CoachNote(text: authorship.reason, source: authorship.source)
 
                 FitnessCard(block: block)
 
+                CoachNote(text: authorship.reason, source: authorship.source)
+
                 if !result.notes.isEmpty {
-                    VStack(spacing: Spacing.medium) {
+                    VStack(alignment: .leading, spacing: Spacing.medium) {
                         ForEach(result.notes, id: \.self) { note in
                             Notice(symbol: note.symbol, text: note.message)
                         }
@@ -39,23 +38,21 @@ struct PlanRevealView: View {
                 }
 
                 if let firstWeek {
-                    VStack(alignment: .leading, spacing: Spacing.medium) {
+                    VStack(alignment: .leading, spacing: Spacing.small) {
                         Text("This week")
-                            .font(.title2.weight(.bold))
+                            .font(.headline)
                             .foregroundStyle(KestaColor.ink)
                             .accessibilityAddTraits(.isHeader)
                         VStack(spacing: 0) {
                             ForEach(Array(firstWeek.sessions.enumerated()), id: \.element.id) { index, session in
                                 if index > 0 { Divider().overlay(KestaColor.hairline) }
-                                SessionRow(session: session, animated: true)
+                                SessionRow(session: session)
                             }
                         }
-                        .padding(.horizontal, Spacing.large)
-                        .background(KestaColor.panel, in: .rect(cornerRadius: 16))
                     }
                 }
             }
-            .padding(.horizontal, Spacing.large)
+            .padding(.horizontal, Spacing.page)
             .padding(.bottom, Spacing.xLarge)
         }
         .background(KestaColor.ground)
@@ -67,11 +64,6 @@ struct PlanRevealView: View {
         .sensoryFeedback(.success, trigger: appeared)
         .onAppear { appeared = true }
     }
-
-    private var summary: LocalizedStringResource {
-        let perWeek = firstWeek?.sessions.count ?? 0
-        return "\(block.weeks.count) weeks, \(perWeek) sessions a week, on the days you chose."
-    }
 }
 
 /// The coach's word on the plan, with where it came from.
@@ -82,8 +74,8 @@ struct CoachNote: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.medium) {
             Text(text)
-                .font(.body.weight(.medium))
-                .foregroundStyle(KestaColor.coach)
+                .font(.body)
+                .foregroundStyle(KestaColor.ink)
                 .fixedSize(horizontal: false, vertical: true)
             SourceBadge(source: source)
         }
@@ -98,43 +90,29 @@ private struct FitnessCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.large) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                    Text("Cardio fitness now")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(KestaColor.inkMuted)
-                    HStack(alignment: .firstTextBaseline, spacing: Spacing.xSmall) {
-                        Text(block.startingFitness.vo2Max.formatted(.number.precision(.fractionLength(1))))
-                            .font(.notation(.largeTitle))
-                            .foregroundStyle(KestaColor.ink)
-                        Text("VO2 max")
-                            .font(.subheadline)
-                            .foregroundStyle(KestaColor.inkMuted)
-                    }
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: Spacing.xSmall) {
-                    Text("Target")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(KestaColor.inkMuted)
+            HStack(alignment: .top, spacing: Spacing.xxLarge) {
+                Stat(value: block.startingFitness.vo2Max.formatted(.number.precision(.fractionLength(1))), unit: "vo2 max now", style: .largeTitle)
+                VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                     Text(block.targetVO2Max.formatted(.number.precision(.fractionLength(1))))
-                        .font(.notation(.largeTitle))
-                        .foregroundStyle(KestaColor.coach)
-                        .markerUnderline(KestaColor.coach)
+                        .font(.numeral(.largeTitle))
+                        .foregroundStyle(KestaColor.signal)
+                    Text("target")
+                        .font(.unit)
+                        .foregroundStyle(KestaColor.inkMuted)
                 }
+                Spacer(minLength: 0)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Cardio fitness now \(block.startingFitness.vo2Max.formatted(.number.precision(.fractionLength(1)))) VO2 max. Target \(block.targetVO2Max.formatted(.number.precision(.fractionLength(1)))) by the end of the plan."))
 
-            Divider().overlay(KestaColor.hairline)
+            DottedRule()
 
             Text(block.startingFitness.source.provenance)
                 .font(.footnote)
                 .foregroundStyle(KestaColor.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(Spacing.large)
-        .background(KestaColor.panel, in: .rect(cornerRadius: 16))
+        .card()
     }
 }
 

@@ -1,0 +1,391 @@
+import CoachKit
+import SessionKit
+import SwiftUI
+import TrainingKit
+
+/// A session from start to debrief, presented full screen.
+struct SessionFlowView: View {
+    let store: TrainingStore
+    let coach: any Coach
+    @State private var model: LiveSessionModel
+    @State private var record: SessionRecord?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(session: PlannedSession, profile: AthleteProfile, store: TrainingStore, coach: any Coach, developer: DeveloperSettings) {
+        self.store = store
+        self.coach = coach
+        #if DEBUG
+        let speed = developer.sessionSpeed
+        #else
+        let speed = 1.0
+        #endif
+        _model = State(initialValue: LiveSessionModel(session: session, profile: profile, coach: coach, speed: speed, heartRunsHigh: developer.demoHeartRunsHigh))
+    }
+
+    var body: some View {
+        Group {
+            if let record {
+                DebriefView(record: record, store: store, coach: coach, onDone: { dismiss() })
+                    .transition(.opacity)
+            } else {
+                LiveSessionView(model: model, onClose: { dismiss() })
+                    .transition(.opacity)
+            }
+        }
+        // The session is its own mode: dark, high contrast, through to the debrief.
+        .preferredColorScheme(.dark)
+        .animation(reduceMotion ? nil : .kestaFade, value: record == nil)
+        .onChange(of: model.phase) { _, phase in
+            if phase == .finished { record = model.makeRecord() }
+        }
+        .interactiveDismissDisabled()
+        .persistentSystemOverlays(.hidden)
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+}
+
+/// The live screen: readable at arm's length, with big controls.
+struct LiveSessionView: View {
+    let model: LiveSessionModel
+    let onClose: () -> Void
+    @State private var confirmingEnd = false
+    @State private var choosingEasier = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            switch model.phase {
+            case .ready:
+                ReadyView(model: model)
+            case .countdown(let count):
+                Spacer()
+                Text("\(count)")
+                    .font(.system(size: 160, weight: .ultraLight, design: .monospaced))
+                    .foregroundStyle(KestaColor.ink)
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(reduceMotion ? nil : .kesta, value: count)
+                    .accessibilityLabel(Text("Starting in \(count)"))
+                Spacer()
+            case .running, .finished:
+                RunningView(model: model)
+                controls
+            }
+        }
+        .background(KestaColor.ground.ignoresSafeArea())
+        .sensoryFeedback(.impact(weight: .heavy), trigger: model.stepTick)
+        .sensoryFeedback(.impact(weight: .light), trigger: model.countdownTick)
+        .sensoryFeedback(.warning, trigger: model.adaptationTick)
+        .confirmationDialog("End this session?", isPresented: $confirmingEnd, titleVisibility: .visible) {
+            Button("End session", role: .destructive) { model.end() }
+            Button("Keep going", role: .cancel) {}
+        } message: {
+            Text("What you've done so far is saved.")
+        }
+        .confirmationDialog("Make it easier", isPresented: $choosingEasier, titleVisibility: .visible) {
+            ForEach(model.tooHardOptions, id: \.self) { change in
+                Button(change.choiceTitle) { model.tooHard(change) }
+            }
+            Button("Skip this step") { model.skip() }
+            Button("Keep going", role: .cancel) {}
+        } message: {
+            Text("Effort stays the same. Only the rest of the session changes.")
+        }
+    }
+
+    private var topBar: some View {
+        HStack {
+            Button {
+                if model.phase == .ready { onClose() } else { confirmingEnd = true }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.body.weight(.medium))
+                    .frame(width: HitTarget.standard, height: HitTarget.standard)
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .accessibilityLabel(model.phase == .ready ? Text("Close") : Text("End session"))
+            Spacer()
+            if model.phase == .running {
+                Text(Duration.seconds(model.engine.elapsed), format: .time(pattern: .minuteSecond))
+                    .font(.numeral(.headline))
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .accessibilityLabel(Text("Elapsed \(Duration.seconds(model.engine.elapsed), format: .units(allowed: [.minutes, .seconds], width: .wide))"))
+            }
+        }
+        .tint(KestaColor.ink)
+        .padding(.horizontal, Spacing.large)
+        .padding(.top, Spacing.small)
+    }
+
+    private var controls: some View {
+        HStack(spacing: Spacing.medium) {
+            ControlButton(title: "Easier", symbol: "arrow.down.right", enabled: model.phase == .running && model.engine.current?.role != .coolDown) {
+                choosingEasier = true
+            }
+            ControlButton(
+                title: model.engine.isPaused ? "Resume" : "Pause",
+                symbol: model.engine.isPaused ? "play.fill" : "pause.fill",
+                prominent: true,
+                enabled: model.phase == .running
+            ) {
+                model.togglePause()
+            }
+            ControlButton(title: "Skip", symbol: "forward.end.fill", enabled: model.phase == .running) {
+                model.skip()
+            }
+        }
+        .padding(.horizontal, Spacing.page)
+        .padding(.bottom, Spacing.large)
+    }
+}
+
+/// Before the start: what's coming, and one button.
+private struct ReadyView: View {
+    @Bindable var model: LiveSessionModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xLarge) {
+            Spacer()
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                Text(model.session.mode.name)
+                    .font(.numeral(.subheadline))
+                    .foregroundStyle(KestaColor.inkMuted)
+                Text(SessionCopy.name(for: model.session))
+                    .font(.largeTitle.weight(.semibold))
+                    .foregroundStyle(KestaColor.ink)
+                Text("\(model.session.structure.totalMinutes) min, up to \(Text(model.session.structure.peakEffort.name).foregroundStyle(KestaColor.ink))")
+                    .font(.body)
+                    .foregroundStyle(KestaColor.inkMuted)
+            }
+            StructureStrip(structure: model.session.structure)
+                .frame(height: 64)
+            Toggle("Voice cues", isOn: $model.cuesEnabled)
+                .font(.body)
+                .tint(KestaColor.signal)
+            Text("Heart rate is simulated in this build. It's marked demo wherever it shows.")
+                .font(.footnote)
+                .foregroundStyle(KestaColor.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button("Start") { model.begin() }
+                .buttonStyle(.primary)
+        }
+        .padding(.horizontal, Spacing.page)
+        .padding(.bottom, Spacing.large)
+    }
+}
+
+/// The step under way: what it is, how long is left, how hard, and heart rate.
+private struct RunningView: View {
+    let model: LiveSessionModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let engine = model.engine
+        let step = engine.current ?? engine.steps.last
+        VStack(alignment: .leading, spacing: 0) {
+            if let step {
+                let isWork = step.role == .work
+                VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                    Text(SessionCues.title(step: step, rep: engine.rep(at: engine.index)))
+                        .font(.numeral(.title3, weight: .medium))
+                        .foregroundStyle(isWork ? KestaColor.signal : KestaColor.inkMuted)
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+                        Text(step.effort.name)
+                            .font(.largeTitle.weight(.semibold))
+                            .foregroundStyle(KestaColor.ink)
+                        Text(step.effort.rpeLabel)
+                            .font(.numeral(.subheadline))
+                            .foregroundStyle(KestaColor.inkMuted)
+                    }
+                    Text(step.effort.talkTest)
+                        .font(.subheadline)
+                        .foregroundStyle(KestaColor.inkMuted)
+                }
+                .accessibilityElement(children: .combine)
+                .padding(.top, Spacing.xLarge)
+
+                Spacer(minLength: Spacing.large)
+
+                Text(Duration.seconds((engine.remaining ?? 0).rounded(.up)), format: .time(pattern: .minuteSecond))
+                    .font(.system(size: 112, weight: .light, design: .monospaced))
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                    .foregroundStyle(engine.isPaused ? KestaColor.inkMuted : KestaColor.ink)
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(reduceMotion ? nil : .kestaFade, value: Int((engine.remaining ?? 0).rounded(.up)))
+                    .accessibilityLabel(Text("\(Duration.seconds((engine.remaining ?? 0).rounded(.up)), format: .units(allowed: [.minutes, .seconds], width: .wide)) left"))
+                    .accessibilityAddTraits(.updatesFrequently)
+
+                ProgressLine(progress: engine.stepProgress, tint: isWork ? KestaColor.signal : KestaColor.ink)
+                    .padding(.top, Spacing.small)
+
+                HStack(alignment: .firstTextBaseline) {
+                    if engine.isPaused {
+                        Text("Paused")
+                            .foregroundStyle(KestaColor.ink)
+                    } else if let next = engine.next {
+                        Text("Next  \(Text(SessionCues.title(step: next, rep: engine.rep(at: engine.index + 1))).foregroundStyle(KestaColor.ink))  \(Text(Duration.seconds(next.seconds), format: .time(pattern: .minuteSecond)))")
+                            .foregroundStyle(KestaColor.inkMuted)
+                    } else {
+                        Text("Last step")
+                            .foregroundStyle(KestaColor.inkMuted)
+                    }
+                    Spacer()
+                }
+                .font(.numeral(.subheadline))
+                .padding(.top, Spacing.medium)
+
+                Spacer(minLength: Spacing.large)
+
+                if let announcement = model.announcement {
+                    AnnouncementView(announcement: announcement)
+                        .id(announcement.id)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        .padding(.bottom, Spacing.large)
+                }
+
+                HeartRateReadout(bpm: model.heartRate, zone: step.effort.heartRateRange(hrMax: model.hrMax), isWork: isWork)
+                    .padding(.bottom, Spacing.large)
+
+                StructureStrip(steps: engine.steps, current: engine.isFinished ? nil : engine.index, currentProgress: engine.stepProgress)
+                    .frame(height: 36)
+                    .padding(.bottom, Spacing.xLarge)
+            }
+        }
+        .padding(.horizontal, Spacing.page)
+        .animation(reduceMotion ? nil : .kesta, value: model.announcement)
+    }
+}
+
+private struct AnnouncementView: View {
+    let announcement: LiveSessionModel.Announcement
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.small) {
+            Text(announcement.line)
+                .font(.headline)
+                .foregroundStyle(KestaColor.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if let source = announcement.source {
+                SourceBadge(source: source)
+            }
+        }
+        .card()
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(KestaColor.signal.opacity(0.6)))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Heart rate, always labelled demo when simulated, with where it sits against the zone.
+private struct HeartRateReadout: View {
+    let bpm: Int?
+    let zone: ClosedRange<Int>
+    let isWork: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+            Image(systemName: "heart.fill")
+                .font(.subheadline)
+                .foregroundStyle(isWork ? KestaColor.signal : KestaColor.inkMuted)
+                .accessibilityHidden(true)
+            Text(bpm.map { "\($0)" } ?? "--")
+                .font(.figure(.title, weight: .regular))
+                .foregroundStyle(KestaColor.ink)
+                .contentTransition(.numericText())
+            Text("bpm")
+                .font(.unit)
+                .foregroundStyle(KestaColor.inkMuted)
+            Text("demo")
+                .font(.unit)
+                .foregroundStyle(KestaColor.ground)
+                .padding(.horizontal, Spacing.xSmall + 2)
+                .padding(.vertical, 1)
+                .background(KestaColor.inkMuted, in: .rect(cornerRadius: 4))
+            Spacer()
+            Text("target \(zone.lowerBound)–\(zone.upperBound)")
+                .font(.numeral(.footnote))
+                .foregroundStyle(KestaColor.inkMuted)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Heart rate \(bpm ?? 0) beats per minute, simulated. Target \(zone.lowerBound) to \(zone.upperBound), estimated."))
+    }
+}
+
+/// A hairline track with the step's progress drawn over it.
+struct ProgressLine: View {
+    let progress: Double
+    var tint: Color = KestaColor.ink
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(KestaColor.hairline)
+                Capsule().fill(tint).frame(width: proxy.size.width * min(max(progress, 0), 1))
+            }
+        }
+        .frame(height: 3)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A big in-session control.
+private struct ControlButton: View {
+    let title: LocalizedStringResource
+    let symbol: String
+    var prominent = false
+    var enabled = true
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: Spacing.xSmall) {
+                Image(systemName: symbol)
+                    .font(.title3.weight(.semibold))
+                Text(title)
+                    .font(.numeral(.caption, weight: .medium))
+            }
+            .frame(maxWidth: .infinity, minHeight: HitTarget.session + Spacing.medium)
+            .foregroundStyle(prominent ? KestaColor.ground : KestaColor.ink)
+            .background(prominent ? KestaColor.ink : KestaColor.surface, in: .rect(cornerRadius: Radius.card))
+            .contentShape(.rect(cornerRadius: Radius.card))
+        }
+        .buttonStyle(PressScale())
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
+    }
+}
+
+/// A light press: a 0.97 scale, nothing else.
+struct PressScale: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+extension AdaptationChange {
+    var choiceTitle: LocalizedStringResource {
+        switch self {
+        case .shortenReps: "Shorter reps"
+        case .extendRecovery: "More rest between reps"
+        }
+    }
+}
+
+extension EffortLevel {
+    /// The talk test (docs/TRAINING.md §1).
+    var talkTest: LocalizedStringResource {
+        switch self {
+        case .recovery: "Full conversation"
+        case .easy: "Comfortable sentences"
+        case .steady: "Short sentences"
+        case .hard: "A few words at a time"
+        case .veryHard: "No talking"
+        }
+    }
+}

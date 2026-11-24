@@ -4,6 +4,9 @@
     "" : {
 
     },
+    "%@" : {
+
+    },
     "%@ %@" : {
       "localizations" : {
         "en" : {
@@ -64,6 +67,9 @@
         }
       }
     },
+    "%@ left" : {
+
+    },
     "%@ not needed" : {
 
     },
@@ -87,20 +93,62 @@
         }
       }
     },
-    "%@, %@, %@" : {
+    "%@ · done" : {
+
+    },
+    "%@, %@%@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@, %2$@, %3$@"
+            "value" : "%1$@, %2$@%3$@"
           }
         }
       }
+    },
+    "%@, %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@."
+          }
+        }
+      }
+    },
+    "%@, lighter" : {
+
     },
     "%@, planned" : {
 
     },
     "%@, rest day" : {
+
+    },
+    "%@: %lld reps → %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$lld reps → %3$lld"
+          }
+        }
+      }
+    },
+    "%@: +%lld s rest between reps" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: +%2$lld s rest between reps"
+          }
+        }
+      }
+    },
+    "%@: repeats this session" : {
+
+    },
+    "%lld" : {
 
     },
     "%lld days a week suits your level. With fewer, progress is slower but still real." : {
@@ -112,8 +160,28 @@
     "%lld min" : {
 
     },
+    "%lld min, up to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld min, up to %2$@"
+          }
+        }
+      }
+    },
     "%lld minutes" : {
 
+    },
+    "%lld minutes %lld seconds" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld minutes %2$lld seconds"
+          }
+        }
+      }
     },
     "%lld minutes at %@ effort" : {
       "localizations" : {
@@ -164,12 +232,12 @@
     "%lld sprints" : {
 
     },
-    "%lld weeks, %lld sessions a week, on the days you chose." : {
+    "%lld weeks · %lld sessions a week" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$lld weeks, %2$lld sessions a week, on the days you chose."
+            "value" : "%1$lld weeks · %2$lld sessions a week"
           }
         }
       }
@@ -200,19 +268,37 @@
     "%lld × 30 s on, 30 s off" : {
 
     },
+    "%lld′" : {
+
+    },
+    ", done" : {
+
+    },
+    "--" : {
+
+    },
     "1.5-mile run" : {
+
+    },
+    "10×" : {
 
     },
     "12-minute run" : {
 
     },
-    "4 × 4′ hard" : {
+    "1×" : {
+
+    },
+    "30×" : {
 
     },
     "A current injury" : {
 
     },
     "A few basics" : {
+
+    },
+    "A few words at a time" : {
 
     },
     "A few words at a time, at least in parts." : {
@@ -230,16 +316,22 @@
     "A race, a ride, a big hike." : {
 
     },
-    "A typical session: warm up, four hard efforts, cool down." : {
+    "About" : {
 
     },
-    "About" : {
+    "About two minutes. No account needed." : {
 
     },
     "Access denied" : {
 
     },
     "Account" : {
+
+    },
+    "Adjusted  %@" : {
+
+    },
+    "Adjusting the rest of your session…" : {
 
     },
     "Aerobic base" : {
@@ -260,16 +352,7 @@
     "Anonymous sign-in is off" : {
 
     },
-    "Answered by Kesta's built-in rules, without AI" : {
-
-    },
     "Answered in %@." : {
-
-    },
-    "Answered in the cloud by %@" : {
-
-    },
-    "Answered on this iPhone" : {
 
     },
     "App Check" : {
@@ -314,9 +397,6 @@
     "Built-in rules" : {
 
     },
-    "Cardio fitness now" : {
-
-    },
     "Cardio fitness now %@ VO2 max. Target %@ by the end of the plan." : {
       "localizations" : {
         "en" : {
@@ -340,6 +420,9 @@
 
     },
     "Chest pain during exercise" : {
+
+    },
+    "Close" : {
 
     },
     "Cloud" : {
@@ -374,6 +457,9 @@
     "Come back from a break" : {
 
     },
+    "Comfortable sentences" : {
+
+    },
     "Comfortable sentences. RPE 3–4." : {
 
     },
@@ -382,6 +468,16 @@
     },
     "Continue" : {
 
+    },
+    "Cool down. %@, %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Cool down. %1$@, %2$@."
+          }
+        }
+      }
     },
     "Cool-down" : {
 
@@ -393,6 +489,12 @@
 
     },
     "Days you could train" : {
+
+    },
+    "Demo" : {
+
+    },
+    "Demo heart rate runs high" : {
 
     },
     "Dense short reps keep you close to your maximum for longer." : {
@@ -407,6 +509,9 @@
     "Dizziness or fainting" : {
 
     },
+    "Do it today" : {
+
+    },
     "Do you know your fitness?" : {
 
     },
@@ -419,6 +524,9 @@
     "Each request goes to the model that suits it, and falls back if that model can't answer." : {
 
     },
+    "Easier" : {
+
+    },
     "Easy" : {
 
     },
@@ -428,7 +536,22 @@
     "Easy." : {
 
     },
+    "Effort stays the same. Only the rest of the session changes." : {
+
+    },
+    "Elapsed %@" : {
+
+    },
     "Elliptical" : {
+
+    },
+    "End session" : {
+
+    },
+    "End this session?" : {
+
+    },
+    "Ended early" : {
 
     },
     "Estimated from your answers. A fitness test later makes it more accurate." : {
@@ -491,6 +614,9 @@
     "From your lab test. The target is what this plan aims for." : {
 
     },
+    "Full conversation" : {
+
+    },
     "Get fitter" : {
 
     },
@@ -516,11 +642,40 @@
         }
       }
     },
+    "Halfway." : {
+
+    },
     "Hard" : {
 
     },
     "Health" : {
 
+    },
+    "Heart rate %lld beats per minute, simulated. Target %lld to %lld, estimated." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Heart rate %1$lld beats per minute, simulated. Target %2$lld to %3$lld, estimated."
+          }
+        }
+      }
+    },
+    "Heart rate is simulated in this build. It's marked demo wherever it shows." : {
+
+    },
+    "Heart rate is simulated. With this on, it rises above the zone from the second rep, and Kesta eases the rest of the session." : {
+
+    },
+    "Heart rate, simulated, from %lld to %lld beats per minute" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Heart rate, simulated, from %1$lld to %2$lld beats per minute"
+          }
+        }
+      }
     },
     "Heart-rate targets and fitness norms depend on these." : {
 
@@ -534,7 +689,13 @@
     "How %@ feels" : {
 
     },
+    "How did it feel?" : {
+
+    },
     "How do you train now?" : {
+
+    },
+    "How it felt" : {
 
     },
     "I know my heart rates" : {
@@ -555,19 +716,22 @@
     "Just a few words at a time. RPE 7–8." : {
 
     },
+    "Keep going" : {
+
+    },
     "Kesta is for adults 18 and over." : {
 
     },
     "Kesta isn't a medical device and doesn't give medical advice. Stop and get help if you have chest pain, unusual breathlessness, dizziness or palpitations." : {
 
     },
-    "Kesta plans the interval sessions that raise your cardio fitness and fits them to your week." : {
+    "Kesta plans the interval sessions that raise your cardio fitness, fits them to your week, and coaches you through each one." : {
 
     },
     "Lab test" : {
 
     },
-    "Lighter week" : {
+    "Last step" : {
 
     },
     "Long efforts near your ceiling push your VO2 max up." : {
@@ -577,6 +741,9 @@
 
     },
     "Main set" : {
+
+    },
+    "Make it easier" : {
 
     },
     "Male" : {
@@ -597,18 +764,31 @@
     "Moderate" : {
 
     },
+    "More rest between reps" : {
+
+    },
     "My doctor has cleared me for hard exercise" : {
 
     },
     "Network" : {
 
     },
-    "Next: %@, %@" : {
+    "Next  %@  %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Next: %1$@, %2$@"
+            "value" : "Next  %1$@  %2$@"
+          }
+        }
+      }
+    },
+    "Next  %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Next  %1$@, %2$@"
           }
         }
       }
@@ -617,6 +797,9 @@
 
     },
     "No model answered in time." : {
+
+    },
+    "No talking" : {
 
     },
     "No talking. RPE 9–10." : {
@@ -655,13 +838,35 @@
     "On-device model" : {
 
     },
+    "One minute" : {
+
+    },
     "Online" : {
+
+    },
+    "Pause" : {
+
+    },
+    "Paused" : {
 
     },
     "Peak" : {
 
     },
     "Pick at least two days. We'll choose the best ones for your level." : {
+
+    },
+    "Pick up to %@ for %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Pick up to %1$@ for %2$@."
+          }
+        }
+      }
+    },
+    "Pickup" : {
 
     },
     "Plan" : {
@@ -698,6 +903,19 @@
     "Rebuild steadily after time off." : {
 
     },
+    "Recover" : {
+
+    },
+    "Recover. %@, %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Recover. %1$@, %2$@."
+          }
+        }
+      }
+    },
     "Recovery" : {
 
     },
@@ -707,13 +925,49 @@
     "Remote Config" : {
 
     },
-    "Rest day" : {
-
+    "Rep %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Rep %1$lld of %2$lld"
+          }
+        }
+      }
     },
-    "Rest is when your body adapts to the work. Easy walking is fine." : {
+    "Rep %lld of %lld. %@, %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Rep %1$lld of %2$lld. %3$@, %4$@."
+          }
+        }
+      }
+    },
+    "Rep %lld, %@%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Rep %1$lld, %2$@%3$@"
+          }
+        }
+      }
+    },
+    "Rest" : {
 
     },
     "Resting heart rate" : {
+
+    },
+    "Resume" : {
+
+    },
+    "Resumed" : {
+
+    },
+    "Right" : {
 
     },
     "Route" : {
@@ -731,19 +985,37 @@
     "Running outdoors" : {
 
     },
+    "Save without rating" : {
+
+    },
     "Saved here, syncing" : {
 
     },
     "Seconds" : {
 
     },
+    "See every step" : {
+
+    },
+    "See the session" : {
+
+    },
     "Sends one short request through the hybrid router, in this order:" : {
+
+    },
+    "Session done" : {
+
+    },
+    "Session speed" : {
 
     },
     "Settings" : {
 
     },
     "Sex" : {
+
+    },
+    "Short sentences" : {
 
     },
     "Short sentences only. RPE 5–6." : {
@@ -755,7 +1027,7 @@
     "Short, sharp reps rack up time close to your maximum." : {
 
     },
-    "Shows every step of the session" : {
+    "Shorter reps" : {
 
     },
     "Signed in" : {
@@ -767,7 +1039,16 @@
     "Ski erg" : {
 
     },
+    "Skip" : {
+
+    },
+    "Skip this step" : {
+
+    },
     "So your plan aims at the right target." : {
+
+    },
+    "Start" : {
 
     },
     "Start over" : {
@@ -777,6 +1058,9 @@
 
     },
     "Start training" : {
+
+    },
+    "Starting in %lld" : {
 
     },
     "Steady" : {
@@ -791,12 +1075,6 @@
     "System check" : {
 
     },
-    "Takes about 2 minutes. No account needed." : {
-
-    },
-    "Target" : {
-
-    },
     "Tempo %lld × %lld min" : {
       "localizations" : {
         "en" : {
@@ -807,10 +1085,10 @@
         }
       }
     },
-    "The distance you covered in 12 minutes." : {
+    "That's the session done." : {
 
     },
-    "The session" : {
+    "The distance you covered in 12 minutes." : {
 
     },
     "This build has no GoogleService-Info.plist. Add the file for app.kesta.ios to ios/Kesta/Kesta/Resources, then build again." : {
@@ -834,7 +1112,13 @@
     "Tomorrow" : {
 
     },
+    "Too hard" : {
+
+    },
     "Too many attempts, try later" : {
+
+    },
+    "Total" : {
 
     },
     "Train for an event" : {
@@ -873,8 +1157,21 @@
     "Very hard" : {
 
     },
+    "Voice cues" : {
+
+    },
     "Waiting for account" : {
 
+    },
+    "Warm up. %@, %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Warm up. %1$@, %2$@."
+          }
+        }
+      }
     },
     "Warm-up" : {
 
@@ -900,12 +1197,12 @@
     "Week %lld" : {
 
     },
-    "Week %lld of %lld" : {
+    "Week %lld of %lld · %lld of %lld sessions done" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Week %1$lld of %2$lld"
+            "value" : "Week %1$lld of %2$lld · %3$lld of %4$lld sessions done"
           }
         }
       }
@@ -916,10 +1213,25 @@
     "What do you want from training?" : {
 
     },
+    "What you've done so far is saved." : {
+
+    },
     "When can you train?" : {
 
     },
     "Which cardio can you do?" : {
+
+    },
+    "Writing your note" : {
+
+    },
+    "Written by Kesta's built-in rules, without AI" : {
+
+    },
+    "Written in the cloud by %@" : {
+
+    },
+    "Written on this iPhone" : {
 
     },
     "You could chat the whole time." : {
@@ -931,10 +1243,13 @@
     "Your best recent time." : {
 
     },
-    "Your current plan will be replaced." : {
+    "Your body adapts to training on rest days. An easy walk is fine." : {
 
     },
-    "Your plan is ready" : {
+    "Your plan" : {
+
+    },
+    "Your plan and finished sessions are removed from this iPhone and your account." : {
 
     },
     "Your plan starts gently and builds from there, which is safest for you." : {
@@ -955,10 +1270,16 @@
     "bpm" : {
 
     },
+    "built-in rules" : {
+
+    },
     "cancelled" : {
 
     },
     "cloud API error" : {
+
+    },
+    "cloud · %@" : {
 
     },
     "cm" : {
@@ -967,7 +1288,13 @@
     "context too large" : {
 
     },
+    "demo" : {
+
+    },
     "device not supported" : {
+
+    },
+    "felt" : {
 
     },
     "ft" : {
@@ -1012,10 +1339,25 @@
     "network error" : {
 
     },
+    "now" : {
+
+    },
     "offline" : {
 
     },
+    "on device" : {
+
+    },
+    "peak effort" : {
+
+    },
     "rate limited" : {
+
+    },
+    "rep" : {
+
+    },
+    "reps" : {
 
     },
     "request not supported by this model" : {
@@ -1031,10 +1373,29 @@
         }
       }
     },
+    "rpe" : {
+
+    },
     "s" : {
 
     },
     "service unavailable" : {
+
+    },
+    "target" : {
+
+    },
+    "target %lld–%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "target %1$lld–%2$lld"
+          }
+        }
+      }
+    },
+    "time" : {
 
     },
     "timed out" : {
@@ -1044,6 +1405,12 @@
 
     },
     "unreadable response" : {
+
+    },
+    "vo2 max now" : {
+
+    },
+    "work bpm · demo" : {
 
     }
   },

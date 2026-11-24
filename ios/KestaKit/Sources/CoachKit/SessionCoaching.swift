@@ -66,12 +66,14 @@ extension PromptLibrary {
     static func adaptInSession(_ context: AdaptationContext) -> CoachPrompt {
         CoachPrompt(
             task: .adaptInSession,
-            version: 1,
+            version: 2,
             instructions: coachRole + "\n\n" + """
                 The athlete is mid-workout and will hear your line through headphones. Kesta's \
-                rules already changed the rest of the session. Say what changed and why, in one \
-                sentence of at most fifteen words, to the athlete, using "you". DO NOT use digits. \
-                DO NOT tell them to push harder.
+                rules already changed the rest of the session. Write exactly one sentence of at \
+                most fifteen words, to the athlete, using "you", that gives the reason and then \
+                the change, joined by "so". For example: Your heart rate is running high, so the \
+                next reps are a little shorter. DO NOT use digits. DO NOT tell them to push \
+                harder. DO NOT add anything else.
                 """,
             text: """
                 Machine: \(context.mode.promptName)
@@ -103,11 +105,11 @@ extension PromptLibrary {
         facts.append("Next similar session: \(context.adjustment?.promptDescription ?? "goes ahead as planned")")
         return CoachPrompt(
             task: .debrief,
-            version: 2,
+            version: 3,
             instructions: coachRole + "\n\n" + """
                 Write the coach's note after a session, to the athlete, using "you". \
                 Today: one sentence on what this session did for their fitness, using the words \
-                given for what it trains. Hard reps are hard, never steady or easy. Next: one sentence on what comes next. Each at most eighteen \
+                given for what it trains. Hard reps are hard, never steady or easy. Next: one full sentence, using "you", on what your next similar session will be. Each at most eighteen \
                 words. DO NOT use digits. DO NOT praise effort with hype. If the session was cut \
                 short, say that is fine and why.
                 """,
@@ -120,6 +122,27 @@ extension PromptLibrary {
 }
 
 enum SessionTemplates {
+    /// A spoken line that passes the copy rules, or `nil`.
+    static func validated(_ output: SpokenLineOutput) -> String? {
+        CopyRules.validatedText(CopyRules.asSentence(output.line), maxSentences: 1, maxWords: 16, allowsDigits: false)
+            .flatMap { CopyRules.mentionsStrength($0) || CopyRules.mentionsEvent($0) ? nil : $0 }
+    }
+
+    /// A debrief note that passes the copy rules, or `nil`. A note that calls hard work easy or
+    /// steady contradicts the session, so it's rejected too.
+    static func validated(_ output: DebriefNoteOutput, context: DebriefContext) -> String? {
+        guard let today = CopyRules.validatedText(CopyRules.asSentence(output.today), maxSentences: 1, maxWords: 22, allowsDigits: false),
+              let next = CopyRules.validatedText(CopyRules.asSentence(output.next), maxSentences: 1, maxWords: 22, allowsDigits: false)
+        else { return nil }
+        let text = today + " " + next
+        guard !CopyRules.mentionsStrength(text), !CopyRules.mentionsEvent(text) else { return nil }
+        if context.archetype.isHard {
+            let words = Set(today.lowercased().split { !$0.isLetter }.map(String.init))
+            guard words.isDisjoint(with: ["steady", "easy", "gentle", "relaxed"]) else { return nil }
+        }
+        return text
+    }
+
     static func adaptation(_ change: AdaptationChange) -> String {
         switch change {
         case .shortenReps:
@@ -187,8 +210,8 @@ extension Archetype {
         switch self {
         case .easyAerobic: "the aerobic base, at an easy conversational effort"
         case .tempo: "the effort you can hold for a long time"
-        case .norwegian4x4, .longIntervals: "VO2 max, with long efforts near your ceiling"
-        case .shortIntervals, .ronnestad30_15: "VO2 max, with short reps close to your maximum"
+        case .norwegian4x4, .longIntervals: "the top of your aerobic fitness, with long hard efforts near your ceiling"
+        case .shortIntervals, .ronnestad30_15: "the top of your aerobic fitness, with short hard reps close to your maximum"
         case .hills: "power on climbs"
         case .sprintIntervals: "top-end power"
         case .benchmark: "a measure of current fitness"
@@ -201,7 +224,7 @@ extension AdaptationTrigger {
         switch self {
         case .heartRateHigh: "heart rate stayed above the target zone during a rep"
         case .slowRecovery: "heart rate did not come down enough during the rest"
-        case .tooHard: "the athlete said it felt too hard"
+        case .tooHard: "the athlete tapped Easier because it feels too hard"
         }
     }
 }

@@ -84,7 +84,7 @@ public final class FirebaseCoach: Coach {
         await run(
             PromptLibrary.adaptInSession(context),
             generating: SpokenLineOutput.self,
-            validate: { CopyRules.validatedLine(CopyRules.asSentence($0.line), maxWords: 16, allowsDigits: false) },
+            validate: { SessionTemplates.validated($0) },
             fallback: SessionTemplates.adaptation(context.change)
         )
     }
@@ -93,12 +93,7 @@ public final class FirebaseCoach: Coach {
         await run(
             PromptLibrary.debrief(context),
             generating: DebriefNoteOutput.self,
-            validate: { output in
-                let today = CopyRules.validatedLine(CopyRules.asSentence(output.today), maxWords: 22, allowsDigits: false)
-                let next = CopyRules.validatedLine(CopyRules.asSentence(output.next), maxWords: 22, allowsDigits: false)
-                guard let today, let next, !CopyRules.mentionsStrength(today + next) else { return nil }
-                return today + " " + next
-            },
+            validate: { SessionTemplates.validated($0, context: context) },
             fallback: SessionTemplates.debrief(context)
         )
     }

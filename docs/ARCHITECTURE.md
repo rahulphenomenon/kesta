@@ -100,7 +100,7 @@ struct CompletedSession { id, plannedSessionID?, mode, startedAt, endedAt, steps
 | `detailWeek` | Reserved. Session parameters come from the rules' progression ladders today | Parameter choices within ranges | On-device | Cloud; then rule defaults |
 | `prepareSessionPlaybook` | Session structure, profile summary, rule-computed adaptation options per likely trigger | Spoken cues per step, plus a pre-phrased line and preferred option for each trigger | On-device (at session start, in the foreground) | Cloud; then templates |
 | `adaptInSession` | Trigger, remaining steps, rule-computed allowed options | Chosen option plus a one-sentence cue (≤ 20 words) | On-device, foreground only (latency budget 4 s; the rules' change applies at once, only the spoken line waits) | The playbook entry for this trigger (works while locked and offline); then the rule default plus a template |
-| `debrief` | Session summary (measured fields only) plus the next planned session | Coach note (2–3 sentences) plus a next-step enum | On-device | Cloud; then template |
+| `debrief` | Session summary (measured fields only), the rating, and what the rules changed next | One sentence on what the session did; code adds the sentence on what comes next, from the rules' change | On-device | Cloud; then template |
 | `interpretEdit` | User text plus a compact snapshot of the next 3 weeks | A `PlanChange` op list with reasons, or a clarifying question | On-device | Cloud (long or complex requests, or an on-device failure) |
 | `explainProgress` | VO2 max series with sources, consistency stats | A short explanation | Cloud | On-device; then template |
 

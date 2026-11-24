@@ -1,0 +1,126 @@
+import Foundation
+import Testing
+import TrainingKit
+@testable import SessionKit
+
+@Suite("Session engine")
+struct SessionEngineTests {
+    static let fourByFour = SessionBuilder.norwegian4x4(reps: 4)
+
+    @Test("Runs every step in order and finishes on time")
+    func runsToTheEnd() {
+        var engine = SessionEngine(structure: Self.fourByFour)
+        var started = 0
+        var finished = false
+        for _ in 0..<(engine.totalSeconds * 4) {
+            for event in engine.advance(by: 0.25) {
+                if case .stepStarted = event { started += 1 }
+                if event == .finished { finished = true }
+            }
+        }
+        #expect(finished)
+        #expect(started == engine.steps.count - 1)
+        #expect(Int(engine.elapsed.rounded()) == engine.totalSeconds)
+        #expect(engine.progress == 1)
+    }
+
+    @Test("Counts down the last three seconds and marks halfway in long work reps")
+    func cues() {
+        var engine = SessionEngine(structure: SessionStructure([.step(.minutes(.work, 4, .hard)), .step(.minutes(.coolDown, 5, .recovery))]))
+        let events = engine.advance(by: 240)
+        #expect(events == [.halfway, .countdown(3), .countdown(2), .countdown(1), .stepStarted(index: 1)])
+    }
+
+    @Test("Pausing stops the clock; skipping marks a cut rep")
+    func pauseAndSkip() {
+        var engine = SessionEngine(structure: Self.fourByFour)
+        engine.pause()
+        #expect(engine.advance(by: 30).isEmpty)
+        #expect(engine.elapsed == 0)
+        engine.resume()
+        _ = engine.advance(by: 10)
+        _ = engine.skip()
+        #expect(engine.skipped[0])
+        #expect(engine.index == 1)
+    }
+
+    @Test("Numbers work reps")
+    func reps() throws {
+        let engine = SessionEngine(structure: Self.fourByFour)
+        let firstWork = try #require(engine.steps.firstIndex { $0.role == .work })
+        #expect(engine.rep(at: firstWork)?.number == 1)
+        #expect(engine.rep(at: firstWork)?.total == 4)
+        #expect(engine.rep(at: 0) == nil)
+    }
+
+    @Test("Ending early is recorded")
+    func endsEarly() {
+        var engine = SessionEngine(structure: Self.fourByFour)
+        _ = engine.advance(by: 60)
+        #expect(engine.finish() == [.finished])
+        #expect(engine.endedEarly)
+    }
+}
+
+@Suite("Mid-session adaptation rules")
+struct AdaptationTests {
+    @Test("Shortening touches only the remaining work reps, never below the floor")
+    func shorten() {
+        let steps = SessionBuilder.norwegian4x4(reps: 4).steps
+        let firstWork = steps.firstIndex { $0.role == .work }!
+        let adapted = TrainingRules.apply(.shortenReps(percent: 25), to: steps, after: firstWork)
+        #expect(adapted[firstWork].seconds == 240)
+        let laterWork = adapted.indices.filter { $0 > firstWork && adapted[$0].role == .work }
+        #expect(laterWork.count == 3)
+        #expect(laterWork.allSatisfy { adapted[$0].seconds == 180 })
+        #expect(adapted.filter { $0.role != .work } == steps.filter { $0.role != .work })
+        // Effort never changes.
+        #expect(zip(adapted, steps).allSatisfy { $0.effort == $1.effort })
+    }
+
+    @Test("Extra recovery only goes between reps, not into the cool-down")
+    func extendRecovery() {
+        let steps = SessionBuilder.norwegian4x4(reps: 3).steps
+        let adapted = TrainingRules.apply(.extendRecovery(seconds: 30), to: steps, after: 0)
+        let recoveries = adapted.filter { $0.role == .recovery }
+        #expect(recoveries.allSatisfy { $0.seconds == 210 })
+        #expect(adapted.last == steps.last)
+    }
+
+    @Test("High heart rate for a minute in a work rep triggers once")
+    func monitor() {
+        var monitor = AdaptationMonitor(hrMax: 190)
+        let work = SessionStep.minutes(.work, 4, .hard)
+        // Ceiling for Hard at HRmax 190 is 171; the trigger needs above 176.
+        var triggers: [AdaptationTrigger] = []
+        for _ in 0..<120 {
+            if let trigger = monitor.observe(bpm: 180, seconds: 1, step: work, index: 5) { triggers.append(trigger) }
+        }
+        #expect(triggers == [.heartRateHigh])
+        var calm = AdaptationMonitor(hrMax: 190)
+        for _ in 0..<120 {
+            #expect(calm.observe(bpm: 170, seconds: 1, step: work, index: 5) == nil)
+        }
+    }
+
+    @Test("Slow recovery is flagged at the end of a rest")
+    func slowRecovery() {
+        var monitor = AdaptationMonitor(hrMax: 200)
+        let rest = SessionStep.minutes(.recovery, 3, .easy)
+        _ = monitor.observe(bpm: 160, seconds: 1, step: rest, index: 6)
+        #expect(monitor.recoveryEnded(rest) == .slowRecovery)
+        _ = monitor.observe(bpm: 140, seconds: 1, step: rest, index: 6)
+        #expect(monitor.recoveryEnded(rest) == nil)
+    }
+
+    @Test("Demo heart rate climbs into the work zone and comes back down")
+    func demoHeartRate() {
+        var heart = DemoHeartRate(hrMax: 190)
+        let work = SessionStep.minutes(.work, 4, .hard)
+        for second in 0..<180 { heart.advance(by: 1, step: work, secondsIntoStep: TimeInterval(second), rep: 1) }
+        #expect(EffortLevel.hard.heartRateRange(hrMax: 190).contains(heart.bpm))
+        let rest = SessionStep.minutes(.recovery, 3, .easy)
+        for second in 0..<180 { heart.advance(by: 1, step: rest, secondsIntoStep: TimeInterval(second), rep: nil) }
+        #expect(heart.bpm < 140)
+    }
+}

@@ -80,6 +80,29 @@ public final class FirebaseCoach: Coach {
         )
     }
 
+    public func phraseAdaptation(_ context: AdaptationContext) async -> CoachResult<String> {
+        await run(
+            PromptLibrary.adaptInSession(context),
+            generating: SpokenLineOutput.self,
+            validate: { CopyRules.validatedLine(CopyRules.asSentence($0.line), maxWords: 16, allowsDigits: false) },
+            fallback: SessionTemplates.adaptation(context.change)
+        )
+    }
+
+    public func debriefNote(_ context: DebriefContext) async -> CoachResult<String> {
+        await run(
+            PromptLibrary.debrief(context),
+            generating: DebriefNoteOutput.self,
+            validate: { output in
+                let today = CopyRules.validatedLine(CopyRules.asSentence(output.today), maxWords: 22, allowsDigits: false)
+                let next = CopyRules.validatedLine(CopyRules.asSentence(output.next), maxWords: 22, allowsDigits: false)
+                guard let today, let next, !CopyRules.mentionsStrength(today + next) else { return nil }
+                return today + " " + next
+            },
+            fallback: SessionTemplates.debrief(context)
+        )
+    }
+
     // MARK: - Routing and execution
 
     private func run<Output: Generable & Sendable, Value: Sendable>(
@@ -102,7 +125,7 @@ public final class FirebaseCoach: Coach {
         // Measure the prompt only when on-device is the first model tried, so a request that
         // can't fit goes straight to the next route. When on-device is only the fallback, the
         // measurement would delay the first model; its own context error covers that case.
-        if plan.first(where: { if case .attempt = $0 { true } else { false } }) == .attempt(.onDevice) {
+        if !prompt.fitsOnDevice, plan.first(where: { if case .attempt = $0 { true } else { false } }) == .attempt(.onDevice) {
             conditions.onDeviceTokenEstimate = await onDeviceTokenEstimate(for: prompt, outputType: outputType, budget: measurementBudget(for: prompt.task, configuration: configuration))
             plan = router.plan(mode: mode, cloudModel: cloudModel, conditions: conditions)
         }

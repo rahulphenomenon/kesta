@@ -64,7 +64,7 @@ public struct CoachConfiguration: Hashable, Sendable {
         fastCloudModel: String,
         routing: [CoachTask: InferenceMode] = [:],
         routingOverride: RoutingOverride = .automatic,
-        adaptBudget: Duration = .milliseconds(1500)
+        adaptBudget: Duration = .milliseconds(4000)
     ) {
         self.cloudModel = cloudModel
         self.fastCloudModel = fastCloudModel

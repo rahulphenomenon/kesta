@@ -15,6 +15,13 @@ public protocol Coach: Sendable {
     /// the rules' own plan, with `guidance == nil`.
     func outlineBlock(for frame: PlanFrame) async -> CoachResult<BlockOutline>
 
+    /// One spoken line on a mid-session change the rules already made. On-device first, so it
+    /// works offline; falls back to a template.
+    func phraseAdaptation(_ context: AdaptationContext) async -> CoachResult<String>
+
+    /// The coach's note after a session: what it did and what comes next. Falls back to a template.
+    func debriefNote(_ context: DebriefContext) async -> CoachResult<String>
+
     /// Loads the on-device model ahead of the first request, so the first answer isn't slowed by
     /// model loading. Free, local, and a no-op when the model is unavailable. Runs off the
     /// caller's actor: loading takes seconds and must never hold up the UI.

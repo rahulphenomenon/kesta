@@ -47,6 +47,16 @@ public struct FakeCoach: Coach {
         return CoachResult(value: outline, source: source, task: .outlineBlock, promptVersion: 1, attempts: attempts)
     }
 
+    public func phraseAdaptation(_ context: AdaptationContext) async -> CoachResult<String> {
+        if latency > .zero { try? await Task.sleep(for: latency) }
+        return CoachResult(value: SessionTemplates.adaptation(context.change), source: source, task: .adaptInSession, promptVersion: 1, attempts: attempts)
+    }
+
+    public func debriefNote(_ context: DebriefContext) async -> CoachResult<String> {
+        if latency > .zero { try? await Task.sleep(for: latency) }
+        return CoachResult(value: SessionTemplates.debrief(context), source: source, task: .debrief, promptVersion: 1, attempts: attempts)
+    }
+
     private var attempts: [CoachAttempt] {
         switch source {
         case .onDevice:

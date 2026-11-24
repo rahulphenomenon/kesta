@@ -53,6 +53,11 @@ let package = Package(
             swiftSettings: swiftSettings
         ),
         .testTarget(
+            name: "SessionKitTests",
+            dependencies: ["SessionKit", "TrainingKit"],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
             name: "CoachKitTests",
             dependencies: [
                 "CoachKit",

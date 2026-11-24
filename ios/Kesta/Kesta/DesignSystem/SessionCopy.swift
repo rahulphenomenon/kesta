@@ -37,7 +37,7 @@ enum SessionCopy {
         case .tempo: "Raises the effort you can hold for a long time."
         case .norwegian4x4: "Four-minute efforts near your ceiling, a well-studied way to raise VO2 max."
         case .longIntervals: "Long efforts near your ceiling push your VO2 max up."
-        case .shortIntervals: "Short, sharp reps rack up time close to your maximum."
+        case .shortIntervals: "Short reps keep you close to your maximum."
         case .ronnestad30_15: "Dense short reps keep you close to your maximum for longer."
         case .hills: "Uphill efforts build power with less pounding."
         case .sprintIntervals: "All-out bursts for top-end power."

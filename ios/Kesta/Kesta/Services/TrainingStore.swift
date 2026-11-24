@@ -78,7 +78,8 @@ final class TrainingStore {
         let (block, adjustment) = TrainingRules.adjust(snapshot.block, after: record)
         snapshot.block = block
         snapshot.history = [CompletedSession(record: record, adjustment: adjustment)] + snapshot.sessions.filter { $0.id != record.id }
-        if let adjustment { snapshot.lastAdjustment = adjustment }
+        // "As planned" changes nothing, so it doesn't hide a change still to come.
+        if let adjustment, adjustment.kind != .asPlanned { snapshot.lastAdjustment = adjustment }
         save(snapshot)
         return adjustment
     }
@@ -109,7 +110,13 @@ final class TrainingStore {
 
     private static func load(from url: URL) -> Snapshot? {
         guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(Snapshot.self, from: data)
+        if let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) { return snapshot }
+        // History that can't be read must never cost the athlete their plan.
+        guard var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        object["history"] = nil
+        object["lastAdjustment"] = nil
+        guard let trimmed = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        return try? JSONDecoder().decode(Snapshot.self, from: trimmed)
     }
 
     static var defaultURL: URL {

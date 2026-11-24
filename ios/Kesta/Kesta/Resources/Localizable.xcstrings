@@ -160,6 +160,16 @@
     "%lld min" : {
 
     },
+    "%lld min at %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld min at %2$@"
+          }
+        }
+      }
+    },
     "%lld min, up to %@" : {
       "localizations" : {
         "en" : {
@@ -328,7 +338,7 @@
     "Account" : {
 
     },
-    "Adjusted  %@" : {
+    "Adjusted %@" : {
 
     },
     "Adjusting the rest of your session…" : {
@@ -503,13 +513,13 @@
     "Developer" : {
 
     },
+    "Discard" : {
+
+    },
     "Distance" : {
 
     },
     "Dizziness or fainting" : {
-
-    },
-    "Do it today" : {
 
     },
     "Do you know your fitness?" : {
@@ -651,15 +661,8 @@
     "Health" : {
 
     },
-    "Heart rate %lld beats per minute, simulated. Target %lld to %lld, estimated." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Heart rate %1$lld beats per minute, simulated. Target %2$lld to %3$lld, estimated."
-          }
-        }
-      }
+    "Heart rate %lld beats per minute, simulated." : {
+
     },
     "Heart rate is simulated in this build. It's marked demo wherever it shows." : {
 
@@ -783,17 +786,20 @@
         }
       }
     },
-    "Next  %@, %@" : {
+    "Next: %@, %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Next  %1$@, %2$@"
+            "value" : "Next: %1$@, %2$@"
           }
         }
       }
     },
     "No check run yet" : {
+
+    },
+    "No heart rate reading yet." : {
 
     },
     "No model answered in time." : {
@@ -985,6 +991,9 @@
     "Running outdoors" : {
 
     },
+    "Save" : {
+
+    },
     "Save without rating" : {
 
     },
@@ -1015,6 +1024,9 @@
     "Sex" : {
 
     },
+    "Short reps keep you close to your maximum." : {
+
+    },
     "Short sentences" : {
 
     },
@@ -1022,9 +1034,6 @@
 
     },
     "Short sentences, steady breathing." : {
-
-    },
-    "Short, sharp reps rack up time close to your maximum." : {
 
     },
     "Shorter reps" : {
@@ -1074,6 +1083,26 @@
     },
     "System check" : {
 
+    },
+    "Target %lld to %lld, estimated from your age." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Target %1$lld to %2$lld, estimated from your age."
+          }
+        }
+      }
+    },
+    "Target %lld to %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Target %1$lld to %2$lld."
+          }
+        }
+      }
     },
     "Tempo %lld × %lld min" : {
       "localizations" : {
@@ -1264,6 +1293,9 @@
     "app in background" : {
 
     },
+    "avg bpm · demo" : {
+
+    },
     "blocked by safety guardrails" : {
 
     },
@@ -1357,6 +1389,9 @@
     "rep" : {
 
     },
+    "rep bpm · demo" : {
+
+    },
     "reps" : {
 
     },
@@ -1395,6 +1430,16 @@
         }
       }
     },
+    "target %lld–%lld est." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "target %1$lld–%2$lld est."
+          }
+        }
+      }
+    },
     "time" : {
 
     },
@@ -1408,9 +1453,6 @@
 
     },
     "vo2 max now" : {
-
-    },
-    "work bpm · demo" : {
 
     }
   },

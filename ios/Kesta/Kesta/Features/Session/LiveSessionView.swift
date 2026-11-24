@@ -98,7 +98,11 @@ struct LiveSessionView: View {
     private var topBar: some View {
         HStack {
             Button {
-                if model.phase == .ready { onClose() } else { confirmingEnd = true }
+                switch model.phase {
+                case .ready: onClose()
+                case .countdown: model.cancelCountdown()
+                case .running, .finished: confirmingEnd = true
+                }
             } label: {
                 Image(systemName: "xmark")
                     .font(.body.weight(.medium))
@@ -106,7 +110,7 @@ struct LiveSessionView: View {
             }
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)
-            .accessibilityLabel(model.phase == .ready ? Text("Close") : Text("End session"))
+            .accessibilityLabel(model.hasStarted ? Text("End session") : Text("Close"))
             Spacer()
             if model.phase == .running {
                 Text(Duration.seconds(model.engine.elapsed), format: .time(pattern: .minuteSecond))
@@ -122,7 +126,7 @@ struct LiveSessionView: View {
 
     private var controls: some View {
         HStack(spacing: Spacing.medium) {
-            ControlButton(title: "Easier", symbol: "arrow.down.right", enabled: model.phase == .running && model.engine.current?.role != .coolDown) {
+            ControlButton(title: "Easier", symbol: "arrow.down.right", enabled: model.phase == .running && !model.tooHardOptions.isEmpty) {
                 choosingEasier = true
             }
             ControlButton(
@@ -156,7 +160,9 @@ private struct ReadyView: View {
                 Text(SessionCopy.name(for: model.session))
                     .font(.largeTitle.weight(.semibold))
                     .foregroundStyle(KestaColor.ink)
-                Text("\(model.session.structure.totalMinutes) min, up to \(Text(model.session.structure.peakEffort.name).foregroundStyle(KestaColor.ink))")
+                Text(model.session.structure.peakEffort.isHard
+                    ? "\(model.session.structure.totalMinutes) min, up to \(Text(model.session.structure.peakEffort.name).foregroundStyle(KestaColor.ink))"
+                    : "\(model.session.structure.totalMinutes) min at \(Text(model.session.structure.peakEffort.name).foregroundStyle(KestaColor.ink))")
                     .font(.body)
                     .foregroundStyle(KestaColor.inkMuted)
             }
@@ -188,11 +194,18 @@ private struct RunningView: View {
         let step = engine.current ?? engine.steps.last
         VStack(alignment: .leading, spacing: 0) {
             if let step {
-                let isWork = step.role == .work
+                // The signal colour marks hard work only.
+                let isWork = step.role == .work && step.effort.isHard
                 VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                    Text(SessionCues.title(step: step, rep: engine.rep(at: engine.index)))
-                        .font(.numeral(.title3, weight: .medium))
-                        .foregroundStyle(isWork ? KestaColor.signal : KestaColor.inkMuted)
+                    Group {
+                        if step.role == .work, engine.rep(at: engine.index) == nil {
+                            Text(SessionCopy.name(for: model.session))
+                        } else {
+                            Text(SessionCues.title(step: step, rep: engine.rep(at: engine.index)))
+                        }
+                    }
+                    .font(.numeral(.title3, weight: .medium))
+                    .foregroundStyle(isWork ? KestaColor.signal : KestaColor.inkMuted)
                     HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
                         Text(step.effort.name)
                             .font(.largeTitle.weight(.semibold))
@@ -248,7 +261,7 @@ private struct RunningView: View {
                         .padding(.bottom, Spacing.large)
                 }
 
-                HeartRateReadout(bpm: model.heartRate, zone: step.effort.heartRateRange(hrMax: model.hrMax), isWork: isWork)
+                HeartRateReadout(bpm: model.heartRate, zone: step.effort.heartRateRange(hrMax: model.hrMax), zoneIsEstimated: !model.hrMaxIsMeasured, isWork: isWork)
                     .padding(.bottom, Spacing.large)
 
                 StructureStrip(steps: engine.steps, current: engine.isFinished ? nil : engine.index, currentProgress: engine.stepProgress)
@@ -284,6 +297,7 @@ private struct AnnouncementView: View {
 private struct HeartRateReadout: View {
     let bpm: Int?
     let zone: ClosedRange<Int>
+    let zoneIsEstimated: Bool
     let isWork: Bool
 
     var body: some View {
@@ -306,12 +320,20 @@ private struct HeartRateReadout: View {
                 .padding(.vertical, 1)
                 .background(KestaColor.inkMuted, in: .rect(cornerRadius: 4))
             Spacer()
-            Text("target \(zone.lowerBound)–\(zone.upperBound)")
+            Text(zoneIsEstimated ? "target \(zone.lowerBound)–\(zone.upperBound) est." : "target \(zone.lowerBound)–\(zone.upperBound)")
                 .font(.numeral(.footnote))
                 .foregroundStyle(KestaColor.inkMuted)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Heart rate \(bpm ?? 0) beats per minute, simulated. Target \(zone.lowerBound) to \(zone.upperBound), estimated."))
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var accessibilityText: Text {
+        let reading = bpm.map { Text("Heart rate \($0) beats per minute, simulated.") } ?? Text("No heart rate reading yet.")
+        let target = zoneIsEstimated
+            ? Text("Target \(zone.lowerBound) to \(zone.upperBound), estimated from your age.")
+            : Text("Target \(zone.lowerBound) to \(zone.upperBound).")
+        return Text("\(reading) \(target)")
     }
 }
 

@@ -122,9 +122,13 @@ public struct SessionRecord: Identifiable, Hashable, Codable, Sendable {
     /// Work reps done in full or in part.
     public var completedWorkReps: Int { steps.filter { $0.role == .work && !$0.skipped && $0.actualSeconds > 0 }.count }
     public var workSteps: [StepResult] { steps.filter { $0.role == .work } }
-    /// Whether any rep was cut: skipped, ended early, or shortened by an adaptation.
+    /// Whether any rep was cut: skipped, ended early, or shortened by an adaptation. A change
+    /// made because of a simulated heart rate doesn't count, so demo data never changes the plan.
     public var cutShort: Bool {
-        endedEarly || steps.contains { $0.role == .work && $0.skipped } || adaptations.contains { $0.trigger != .slowRecovery }
+        let measuredHeartRate = heartRateProvenance.map { $0 != .demo } ?? false
+        return endedEarly
+            || steps.contains { $0.role == .work && $0.skipped }
+            || adaptations.contains { $0.trigger == .tooHard || ($0.trigger == .heartRateHigh && measuredHeartRate) }
     }
 }
 
@@ -145,9 +149,10 @@ public struct PlanAdjustment: Hashable, Codable, Sendable {
     /// The session that changed, or would have.
     public var sessionID: UUID
     public var sessionDate: Date
-    public var rating: EffortRating
+    /// How the session felt. `nil` when it was saved without a rating.
+    public var rating: EffortRating?
 
-    public init(kind: Kind, sessionID: UUID, sessionDate: Date, rating: EffortRating) {
+    public init(kind: Kind, sessionID: UUID, sessionDate: Date, rating: EffortRating?) {
         self.kind = kind
         self.sessionID = sessionID
         self.sessionDate = sessionDate
@@ -221,7 +226,9 @@ extension TrainingRules {
         if let plannedID = record.plannedSessionID {
             block.mutateSession(plannedID) { $0.status = .completed }
         }
-        guard let rating = record.rating,
+        let rating = record.rating
+        // A cut session steps back whether or not it was rated (§4); otherwise a rating decides.
+        guard rating != nil || record.cutShort,
               let next = block.sessions.first(where: { $0.status == .planned && $0.archetype == record.archetype && $0.date > record.startedAt && $0.id != record.plannedSessionID })
         else { return (block, nil) }
 
@@ -285,13 +292,23 @@ extension SessionStructure {
         return copy
     }
 
-    /// The structure with longer recovery between main-set reps, or `nil` without one.
+    /// The structure with longer recovery between main-set reps, or `nil` if there is no
+    /// recovery between reps. For sets of reps, the rest between reps inside each set grows.
     func withMainSetRecovery(extraSeconds: Int) -> SessionStructure? {
-        guard let index = mainSetIndex, case .repeated(let count, let inner, let rest?) = blocks[index], case .time(let seconds) = rest.measure else { return nil }
-        var longer = rest
-        longer.measure = .time(seconds: seconds + extraSeconds)
+        guard let index = mainSetIndex, case .repeated(let count, let inner, let rest) = blocks[index] else { return nil }
+        func longer(_ step: SessionStep?) -> SessionStep? {
+            guard var step, case .time(let seconds) = step.measure else { return nil }
+            step.measure = .time(seconds: seconds + extraSeconds)
+            return step
+        }
         var copy = self
-        copy.blocks[index] = .repeated(count: count, blocks: inner, restBetween: longer)
-        return copy
+        if case .repeated(let innerCount, let innerBlocks, let innerRest)? = inner.first, inner.count == 1 {
+            guard let innerLonger = longer(innerRest) else { return nil }
+            copy.blocks[index] = .repeated(count: count, blocks: [.repeated(count: innerCount, blocks: innerBlocks, restBetween: innerLonger)], restBetween: rest)
+        } else {
+            guard let restLonger = longer(rest) else { return nil }
+            copy.blocks[index] = .repeated(count: count, blocks: inner, restBetween: restLonger)
+        }
+        return copy.steps == steps ? nil : copy
     }
 }

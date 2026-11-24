@@ -53,12 +53,33 @@ struct SessionEngineTests {
         #expect(engine.rep(at: 0) == nil)
     }
 
-    @Test("Ending early is recorded")
-    func endsEarly() {
-        var engine = SessionEngine(structure: Self.fourByFour)
-        _ = engine.advance(by: 60)
-        #expect(engine.finish() == [.finished])
-        #expect(engine.endedEarly)
+    @Test("Ending with work left is ending early; skipping the cool-down isn't")
+    func endsEarly() throws {
+        var early = SessionEngine(structure: Self.fourByFour)
+        _ = early.advance(by: 60)
+        #expect(early.finish() == [.finished])
+        #expect(early.endedEarly)
+
+        // Stopped 10 s into the last rep: early, and that rep counts as cut.
+        var lastRep = SessionEngine(structure: Self.fourByFour)
+        let lastWork = try #require(lastRep.steps.lastIndex { $0.role == .work })
+        let before = lastRep.steps.prefix(lastWork).map(\.seconds).reduce(0, +)
+        _ = lastRep.advance(by: TimeInterval(before + 10))
+        _ = lastRep.finish()
+        #expect(lastRep.endedEarly)
+        #expect(lastRep.skipped[lastWork])
+
+        // A single easy step stopped after five minutes.
+        var easy = SessionEngine(structure: SessionBuilder.easyAerobic(minutes: 40))
+        _ = easy.advance(by: 300)
+        _ = easy.finish()
+        #expect(easy.endedEarly)
+
+        // Stopped in the cool-down: done.
+        var coolDown = SessionEngine(structure: Self.fourByFour)
+        _ = coolDown.advance(by: TimeInterval(coolDown.totalSeconds - 60))
+        _ = coolDown.finish()
+        #expect(!coolDown.endedEarly)
     }
 }
 

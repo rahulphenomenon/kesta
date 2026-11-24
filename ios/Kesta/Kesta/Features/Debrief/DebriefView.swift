@@ -11,8 +11,10 @@ struct DebriefView: View {
     @State private var rating: EffortRating?
     @State private var adjustment: PlanAdjustment?
     @State private var note: CoachResult<String>?
-    @State private var writing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Sessions shorter than this can be discarded instead of saved.
+    static let discardableSeconds = 120
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -50,16 +52,27 @@ struct DebriefView: View {
         .background(KestaColor.ground)
         .safeAreaBar(edge: .bottom) {
             Group {
-                if rating == nil {
+                if rating == nil, record.activeSeconds < Self.discardableSeconds {
+                    // Barely started: most likely a false start, so it isn't saved by default.
+                    HStack(spacing: Spacing.small) {
+                        Button("Discard", action: onDone)
+                            .buttonStyle(.secondary)
+                        Button("Save") {
+                            store.complete(record)
+                            onDone()
+                        }
+                        .buttonStyle(.secondary)
+                    }
+                } else if rating == nil {
                     Button("Save without rating") {
                         store.complete(record)
                         onDone()
                     }
                     .buttonStyle(.secondary)
                 } else {
+                    // The note keeps writing and saves even if the athlete leaves first.
                     Button("Done", action: onDone)
                         .buttonStyle(.primary)
-                        .disabled(writing)
                 }
             }
             .padding(.horizontal, Spacing.page)
@@ -74,7 +87,6 @@ struct DebriefView: View {
         rated.rating = choice
         rating = choice
         adjustment = store.complete(rated)
-        writing = true
         Task {
             let context = DebriefContext(
                 archetype: record.archetype,
@@ -90,7 +102,6 @@ struct DebriefView: View {
             let result = await coach.debriefNote(context)
             note = result
             store.attachNote(result.value, source: result.source, to: record.id)
-            writing = false
         }
     }
 }
@@ -148,7 +159,7 @@ struct SessionReceipt: View {
                     Stat(value: "\(record.completedWorkReps)/\(record.plannedWorkReps)", unit: "reps", style: .title)
                 }
                 if let average = record.averageWorkHeartRate {
-                    Stat(value: "\(average)", unit: "work bpm · demo", style: .title)
+                    Stat(value: "\(average)", unit: record.plannedWorkReps > 1 ? "rep bpm · demo" : "avg bpm · demo", style: .title)
                 }
                 Spacer(minLength: 0)
             }
@@ -258,13 +269,16 @@ private struct HeartRateTrace: View {
     var body: some View {
         let low = samples.min() ?? 0
         let high = samples.max() ?? 1
+        // At least a 40 bpm range, so a steady session draws as steady, not as noise.
+        let floor = min(low, (low + high) / 2 - 20)
+        let ceiling = max(high, floor + 40)
         HStack(alignment: .top, spacing: Spacing.small) {
             Canvas { context, size in
-                let span = CGFloat(max(high - low, 1))
+                let span = CGFloat(ceiling - floor)
                 var path = Path()
                 for (index, sample) in samples.enumerated() {
                     let x = size.width * CGFloat(index) / CGFloat(max(samples.count - 1, 1))
-                    let y = size.height - size.height * CGFloat(sample - low) / span
+                    let y = size.height - size.height * CGFloat(sample - floor) / span
                     if index == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
                 }
                 context.stroke(path, with: .color(KestaColor.ink), style: StrokeStyle(lineWidth: 1.25, lineJoin: .round))
@@ -377,7 +391,7 @@ extension SessionRecord {
     /// Average heart rate across work reps, when there was one.
     var averageWorkHeartRate: Int? {
         let readings = workSteps.compactMap(\.averageHeartRate)
-        guard !readings.isEmpty else { return steps.compactMap(\.averageHeartRate).first }
+        guard !readings.isEmpty else { return nil }
         return readings.reduce(0, +) / readings.count
     }
 }

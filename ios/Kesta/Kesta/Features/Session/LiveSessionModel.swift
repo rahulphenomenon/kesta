@@ -39,16 +39,21 @@ final class LiveSessionModel {
     }
 
     let hrMax: Int
+    /// Whether HRmax was measured. Otherwise it's the Tanaka estimate, and zones say so.
+    let hrMaxIsMeasured: Bool
     private var heart: DemoHeartRate
     private var monitor: AdaptationMonitor
     private var samples: [[Int]]
     private var series: [Int] = []
     private var sinceLastSample: TimeInterval = 0
+    /// While true, events update state but nothing is spoken.
+    private var quiet = false
     private var startedAt: Date?
     private let speed: Double
     private let coach: any Coach
     private let speaker = CueSpeaker()
     @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var phrasing: Task<Void, Never>?
 
     init(session: PlannedSession, profile: AthleteProfile, coach: any Coach, speed: Double = 1, heartRunsHigh: Bool = true) {
         self.session = session
@@ -58,6 +63,7 @@ final class LiveSessionModel {
         self.engine = engine
         let hrMax = profile.hrMax?.value ?? Formulas.tanakaHRMax(age: profile.age(on: .now))
         self.hrMax = hrMax
+        hrMaxIsMeasured = profile.hrMax.map { if case .measured = $0.provenance { true } else { false } } ?? false
         heart = DemoHeartRate(hrMax: hrMax, runsHigh: heartRunsHigh)
         monitor = AdaptationMonitor(hrMax: hrMax)
         samples = Array(repeating: [], count: engine.steps.count)
@@ -82,6 +88,16 @@ final class LiveSessionModel {
             await self?.run()
         }
     }
+
+    /// Stops the count-in and goes back to the start screen.
+    func cancelCountdown() {
+        guard case .countdown = phase else { return }
+        loop?.cancel()
+        phase = .ready
+    }
+
+    /// Whether the session has really started, so ending it should save what was done.
+    var hasStarted: Bool { phase == .running || phase == .finished }
 
     func togglePause() {
         guard phase == .running else { return }
@@ -166,7 +182,15 @@ final class LiveSessionModel {
             let now = clock.now
             let elapsed = (now - last) / .seconds(1)
             last = now
+            // After a gap (the app was in the background), catch up quietly and announce only
+            // where the athlete is now, instead of replaying every cue at once.
+            let catchingUp = elapsed > 2
+            if catchingUp { quiet = true }
             tick(by: elapsed * speed)
+            if catchingUp {
+                quiet = false
+                if phase == .running { announce(step: engine.index) }
+            }
         }
     }
 
@@ -201,14 +225,15 @@ final class LiveSessionModel {
                 if let step, let trigger = monitor.recoveryEnded(step) {
                     adapt(trigger, change: AdaptationMonitor.change(for: trigger))
                 }
-                announce(step: index)
+                if !quiet { announce(step: index) }
             case .countdown(let seconds):
+                guard !quiet else { continue }
                 countdownTick += 1
                 if engine.next?.role == .work || engine.current?.role == .work {
                     speaker.say(String(seconds), urgent: true)
                 }
             case .halfway:
-                speaker.say(String(localized: "Halfway."))
+                if !quiet { speaker.say(String(localized: "Halfway.")) }
             case .finished:
                 finish()
             }
@@ -218,6 +243,7 @@ final class LiveSessionModel {
     private func finish() {
         guard phase != .finished else { return }
         loop?.cancel()
+        phrasing?.cancel()
         phase = .finished
         stepTick += 1
         speaker.say(String(localized: "That's the session done."), urgent: true)
@@ -235,16 +261,22 @@ final class LiveSessionModel {
         let at = Int(engine.elapsed)
         let repsLeft = engine.steps.indices.filter { $0 > engine.index && engine.steps[$0].role == .work }.count
         let context = AdaptationContext(trigger: trigger, change: change, mode: session.mode, repsLeft: repsLeft)
+        // The change is recorded now with the standard line; the coach's words replace it when
+        // they arrive, so ending right away still keeps the change.
+        let recordIndex = adaptations.count
+        adaptations.append(AdaptationRecord(trigger: trigger, change: change, atSecond: at, line: SessionLines.adaptation(context)))
         announcement = Announcement(line: String(localized: "Adjusting the rest of your session…"), source: nil)
-        Task {
+        phrasing?.cancel()
+        phrasing = Task { [weak self, coach] in
             let result = await coach.phraseAdaptation(context)
-            adaptations.append(AdaptationRecord(trigger: trigger, change: change, atSecond: at, line: result.value))
+            guard let self, !Task.isCancelled, self.phase == .running else { return }
+            self.adaptations[recordIndex].line = result.value
             let shown = Announcement(line: result.value, source: result.source)
-            announcement = shown
-            speaker.say(result.value)
+            self.announcement = shown
+            self.speaker.say(result.value)
             // The line stays long enough to read at a glance, then gives the screen back.
             try? await Task.sleep(for: .seconds(20))
-            if announcement == shown { announcement = nil }
+            if self.announcement == shown { self.announcement = nil }
         }
     }
 

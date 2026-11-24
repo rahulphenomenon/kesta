@@ -27,19 +27,22 @@ service cloud.firestore {
         && (!('currentBlockId' in request.resource.data) || request.resource.data.currentBlockId is string);
       allow delete: if false;
 
-      // users/{uid}/blocks/{blockId}: a training block with its notes and authorship. The app
-      // validates every session with TrainingRules before it writes one.
+      // users/{uid}/blocks/{blockId}: a training block with its notes, authorship, finished
+      // sessions and the last change the rules made. The app validates every session with
+      // TrainingRules before it writes one.
       match /blocks/{blockId} {
         allow read, delete: if isOwner(uid);
         allow create, update: if isOwner(uid)
           && request.resource.data.keys().hasAll(['schemaVersion', 'updatedAt', 'block', 'notes'])
-          && request.resource.data.keys().hasOnly(['schemaVersion', 'updatedAt', 'block', 'notes', 'authorship'])
+          && request.resource.data.keys().hasOnly(['schemaVersion', 'updatedAt', 'block', 'notes', 'authorship', 'history', 'lastAdjustment'])
           && request.resource.data.schemaVersion == 1
           && request.resource.data.updatedAt == request.time
           && request.resource.data.block is map
           && request.resource.data.block.id == blockId
           && request.resource.data.notes is list
-          && (!('authorship' in request.resource.data) || request.resource.data.authorship is map);
+          && (!('authorship' in request.resource.data) || request.resource.data.authorship is map)
+          && (!('history' in request.resource.data) || request.resource.data.history is list)
+          && (!('lastAdjustment' in request.resource.data) || request.resource.data.lastAdjustment is map);
       }
     }
 

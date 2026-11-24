@@ -85,7 +85,7 @@ public final class FirebaseCoach: Coach {
             PromptLibrary.adaptInSession(context),
             generating: SpokenLineOutput.self,
             validate: { SessionTemplates.validated($0) },
-            fallback: SessionTemplates.adaptation(context.change)
+            fallback: SessionTemplates.adaptation(context)
         )
     }
 

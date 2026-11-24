@@ -37,7 +37,7 @@ struct SessionCoachingEvalTests {
     func debrief(_ name: String, _ context: DebriefContext) async throws {
         let (output, elapsed) = try await Self.respond(PromptLibrary.debrief(context), DebriefNoteOutput.self)
         let note = SessionTemplates.validated(output, context: context)
-        print("── debrief \(name) [\(elapsed.formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1))))]\n  today: \(output.today)\n  next: \(output.next)\n  \(note == nil ? "REJECTED" : "ok")")
+        print("── debrief \(name) [\(elapsed.formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1))))]\n  today: \(output.today)\n  note: \(note ?? "REJECTED")")
         #expect(note != nil)
     }
 

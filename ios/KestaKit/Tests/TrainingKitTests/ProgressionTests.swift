@@ -56,12 +56,45 @@ struct ProgressionTests {
         #expect(adjusted.sessions[2].structure.totalSeconds == block.sessions[2].structure.totalSeconds + 30)
     }
 
-    @Test("A mid-session adaptation steps back too")
+    @Test("A change for measured high heart rate steps back; one for demo heart rate doesn't")
     func adaptedSession() {
         let block = Self.block()
         let adaptation = AdaptationRecord(trigger: .heartRateHigh, change: .shortenReps(percent: 25), atSecond: 900, line: "")
-        let (_, adjustment) = TrainingRules.adjust(block, after: Self.record(for: block, rating: .right, adaptations: [adaptation]))
-        #expect(adjustment?.kind == .fewerReps(from: 4, to: 3))
+        var measured = Self.record(for: block, rating: .right, adaptations: [adaptation])
+        measured.heartRateProvenance = .measured(source: "Apple Watch")
+        #expect(TrainingRules.adjust(block, after: measured).adjustment?.kind == .fewerReps(from: 4, to: 3))
+        var demo = measured
+        demo.heartRateProvenance = .demo
+        #expect(TrainingRules.adjust(block, after: demo).adjustment?.kind == .asPlanned)
+    }
+
+    @Test("A cut session steps back even without a rating; an uncut unrated one changes nothing")
+    func unrated() {
+        let block = Self.block()
+        var cut = Self.record(for: block, rating: .right)
+        cut.rating = nil
+        cut.endedEarly = true
+        #expect(TrainingRules.adjust(block, after: cut).adjustment?.kind == .fewerReps(from: 4, to: 3))
+        var whole = cut
+        whole.endedEarly = false
+        let (adjusted, adjustment) = TrainingRules.adjust(block, after: whole)
+        #expect(adjustment == nil)
+        #expect(adjusted.sessions[0].status == .completed)
+    }
+
+    @Test("Sets of reps at the floor get more rest between reps inside each set")
+    func setsAtFloor() throws {
+        let start = Self.start
+        let short = SessionBuilder.shortIntervals(reps: 8, sets: 1)
+        let today = PlannedSession(date: start, archetype: .shortIntervals, mode: .rower, structure: short)
+        let next = PlannedSession(date: start.addingTimeInterval(3 * Self.day), archetype: .shortIntervals, mode: .rower, structure: short)
+        let block = TrainingBlock(goal: .getFitter, startDate: start, level: .intermediate, startingFitness: FitnessEstimate(vo2Max: 40, source: .nonExercise, measuredAt: start), targetVO2Max: 43, weeks: [PlanWeek(index: 0, phase: .base, isLighter: false, sessions: [today, next])])
+        let record = SessionRecord(plannedSessionID: today.id, archetype: .shortIntervals, mode: .rower, startedAt: start, endedAt: start, planned: short, steps: [], rating: .tooHard)
+        let (adjusted, adjustment) = TrainingRules.adjust(block, after: record)
+        #expect(adjustment?.kind == .moreRecovery(seconds: 30))
+        let recoveries = adjusted.sessions[1].structure.steps.filter { $0.role == .recovery }
+        #expect(recoveries.allSatisfy { $0.seconds == 60 })
+        #expect(recoveries.count == 7)
     }
 
     @Test("Hard: the next session repeats today's instead of progressing")

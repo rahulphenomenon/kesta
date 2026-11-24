@@ -62,10 +62,11 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - **New design**: monochrome tokens, SF Mono numerals, one signal colour (`DESIGN.md`). Every screen restyled.
   - The on-device adaptation budget is now 4 s (Remote Config `ai_adapt_budget_ms`, deployed). The rules apply the change at once; only the spoken line waits. The model is prewarmed at session start.
   - Debug builds: Settings → Developer → Session speed (1×, 10×, 30×), and any session can be started from its detail screen.
+  - Review fixes: a change made for a simulated heart rate never changes the plan; ending with work left counts as ending early, and a cut session steps the next one back even unrated; a false start can be discarded; missed sessions can't be started later; the count-in can be cancelled; finished sessions and the last plan change sync with the block (rules deployed).
 - **Open:**
   - Crash-safe session state, a Live Activity and the locked-phone playbook (`prepareSessionPlaybook`).
   - Outdoor GPS pace and route.
-  - Finished sessions are kept on this iPhone only; the block (with done sessions marked) syncs.
+  - Background running: a locked phone suspends the session (it catches up quietly on return). The fix is a workout session (HealthKit on iPhone), which needs the HealthKit capability.
   - Edit by talking, benchmarks and the progress chart.
 
 ## Lens → Learn AR with SPECS (due Mon Dec 7, 5 PM ET)

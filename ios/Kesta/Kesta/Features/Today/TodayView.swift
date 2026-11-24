@@ -19,8 +19,8 @@ struct TodayView: View {
 
                         Group {
                             if let session = block.sessions.first(where: { Calendar.current.isDate($0.date, inSameDayAs: selectedDay) }) {
-                                if session.status == .completed, let completed = store.completed(for: session.id) {
-                                    DoneCard(session: session, completed: completed)
+                                if session.status == .completed {
+                                    DoneCard(session: session, completed: store.completed(for: session.id))
                                 } else {
                                     SessionCard(session: session, store: store)
                                 }
@@ -36,7 +36,7 @@ struct TodayView: View {
                             AdjustmentNote(line: line)
                         }
 
-                        let upcoming = block.sessions.filter { $0.date > max(selectedDay, Calendar.current.startOfDay(for: .now)) }.prefix(4)
+                        let upcoming = block.sessions.filter { $0.status == .planned && $0.date > max(selectedDay, Calendar.current.startOfDay(for: .now)) }.prefix(4)
                         if !upcoming.isEmpty {
                             VStack(alignment: .leading, spacing: Spacing.small) {
                                 Text("Coming up")
@@ -166,7 +166,6 @@ private struct SessionCard: View {
 
     var body: some View {
         let isToday = DayLabel.isToday(session.date)
-        let isPast = session.date < Calendar.current.startOfDay(for: .now)
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
             VStack(alignment: .leading, spacing: Spacing.small) {
                 Text("\(DayLabel.text(for: session.date)) · \(Text(session.mode.name))")
@@ -193,8 +192,9 @@ private struct SessionCard: View {
             }
 
             VStack(spacing: Spacing.small) {
-                if isToday || isPast {
-                    StartSessionButton(session: session, store: store, title: isPast ? "Do it today" : "Start")
+                // A missed session is never made up later (docs/TRAINING.md §4), so only today's starts.
+                if isToday {
+                    StartSessionButton(session: session, store: store)
                 }
                 NavigationLink(value: session) {
                     Text("See every step")
@@ -205,13 +205,13 @@ private struct SessionCard: View {
     }
 }
 
-/// A session already done.
+/// A session already done. Its record may be missing if it was finished on another iPhone
+/// before history synced.
 private struct DoneCard: View {
     let session: PlannedSession
-    let completed: CompletedSession
+    let completed: CompletedSession?
 
     var body: some View {
-        let record = completed.record
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
             VStack(alignment: .leading, spacing: Spacing.small) {
                 Text("\(DayLabel.text(for: session.date)) · done")
@@ -221,28 +221,33 @@ private struct DoneCard: View {
                     .font(.largeTitle.weight(.semibold))
                     .foregroundStyle(KestaColor.ink)
             }
-            StructureStrip(steps: record.steps.map { SessionStep($0.role, .time(seconds: max($0.actualSeconds, 1)), $0.effort) }, current: nil, currentProgress: 0)
-                .frame(height: 64)
-            HStack(alignment: .top, spacing: Spacing.xLarge) {
-                Stat(value: Duration.seconds(record.activeSeconds).formatted(.time(pattern: .minuteSecond)), unit: "time")
-                if record.plannedWorkReps > 1 {
-                    Stat(value: "\(record.completedWorkReps)/\(record.plannedWorkReps)", unit: "reps")
+            if let record = completed?.record {
+                StructureStrip(steps: record.steps.map { SessionStep($0.role, .time(seconds: max($0.actualSeconds, 1)), $0.effort) }, current: nil, currentProgress: 0)
+                    .frame(height: 64)
+                HStack(alignment: .top, spacing: Spacing.xLarge) {
+                    Stat(value: Duration.seconds(record.activeSeconds).formatted(.time(pattern: .minuteSecond)), unit: "time")
+                    if record.plannedWorkReps > 1 {
+                        Stat(value: "\(record.completedWorkReps)/\(record.plannedWorkReps)", unit: "reps")
+                    }
+                    if let rating = record.rating {
+                        Stat(value: String(localized: rating.name).lowercased(), unit: "felt")
+                    }
+                    Spacer(minLength: 0)
                 }
-                if let rating = record.rating {
-                    Stat(value: String(localized: rating.name).lowercased(), unit: "felt")
+                if let note = completed?.note {
+                    Text(note)
+                        .font(.body)
+                        .foregroundStyle(KestaColor.ink)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 0)
+                NavigationLink(value: session) {
+                    Text("See the session")
+                }
+                .buttonStyle(.secondary)
+            } else {
+                StructureStrip(structure: session.structure)
+                    .frame(height: 64)
             }
-            if let note = completed.note {
-                Text(note)
-                    .font(.body)
-                    .foregroundStyle(KestaColor.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            NavigationLink(value: session) {
-                Text("See the session")
-            }
-            .buttonStyle(.secondary)
         }
     }
 }
@@ -260,7 +265,7 @@ private struct RestCard: View {
                 .foregroundStyle(KestaColor.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
             if let next {
-                Text("Next  \(DayLabel.text(for: next.date)), \(Text(SessionCopy.name(for: next)))")
+                Text("Next: \(DayLabel.text(for: next.date)), \(Text(SessionCopy.name(for: next)))")
                     .font(.numeral(.subheadline))
                     .foregroundStyle(KestaColor.ink)
                     .padding(.top, Spacing.small)
@@ -281,7 +286,7 @@ private struct AdjustmentNote: View {
                 .font(.subheadline)
                 .foregroundStyle(KestaColor.signal)
                 .accessibilityHidden(true)
-            Text("Adjusted  \(Text(line).foregroundStyle(KestaColor.ink))")
+            Text("Adjusted \(Text(line).foregroundStyle(KestaColor.ink))")
                 .font(.numeral(.subheadline))
                 .foregroundStyle(KestaColor.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)

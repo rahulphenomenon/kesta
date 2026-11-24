@@ -49,7 +49,7 @@ public struct FakeCoach: Coach {
 
     public func phraseAdaptation(_ context: AdaptationContext) async -> CoachResult<String> {
         if latency > .zero { try? await Task.sleep(for: latency) }
-        return CoachResult(value: SessionTemplates.adaptation(context.change), source: source, task: .adaptInSession, promptVersion: 1, attempts: attempts)
+        return CoachResult(value: SessionTemplates.adaptation(context), source: source, task: .adaptInSession, promptVersion: 1, attempts: attempts)
     }
 
     public func debriefNote(_ context: DebriefContext) async -> CoachResult<String> {

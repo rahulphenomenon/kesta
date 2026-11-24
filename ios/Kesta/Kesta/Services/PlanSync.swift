@@ -51,11 +51,9 @@ final class PlanSync {
             let snapshot = try await fetch(user)
             remoteBlockID = snapshot.data()?["currentBlockId"] as? String
             if let local = training.snapshot {
-                if remoteBlockID != local.block.id.uuidString {
-                    push(local)
-                } else {
-                    state = .synced(pendingWrites: snapshot.metadata.hasPendingWrites)
-                }
+                // Write the local plan through on every start. It's one small write, and it
+                // catches changes made before sign-in finished or a write that failed.
+                push(local)
             } else if let remoteBlockID, let profileData = snapshot.data()?["profile"] {
                 try await restore(blockID: remoteBlockID, profileData: profileData, user: user)
             } else {
@@ -83,6 +81,12 @@ final class PlanSync {
                 ]
                 if let authorship = snapshot.authorship {
                     blockData["authorship"] = try Firestore.Encoder().encode(authorship)
+                }
+                if !snapshot.sessions.isEmpty {
+                    blockData["history"] = try snapshot.sessions.map { try Firestore.Encoder().encode($0) }
+                }
+                if let adjustment = snapshot.lastAdjustment {
+                    blockData["lastAdjustment"] = try Firestore.Encoder().encode(adjustment)
                 }
                 batch.setData(blockData, forDocument: blocks.document(blockID))
                 batch.updateData([
@@ -132,9 +136,12 @@ final class PlanSync {
         let block = try decoder.decode(TrainingBlock.self, from: blockData)
         let notes = try (data["notes"] as? [Any] ?? []).map { try decoder.decode(NoteBox.self, from: ["note": $0]).note }
         let authorship = try data["authorship"].map { try decoder.decode(PlanAuthorship.self, from: $0) }
+        // Finished sessions are a bonus: if they can't be read, the plan still restores.
+        let history = (data["history"] as? [Any])?.compactMap { try? decoder.decode(CompletedSession.self, from: $0) }
+        let lastAdjustment = data["lastAdjustment"].flatMap { try? decoder.decode(PlanAdjustment.self, from: $0) }
         isRestoring = true
         defer { isRestoring = false }
-        training.save(TrainingStore.Snapshot(profile: profile, block: block, notes: notes, authorship: authorship))
+        training.save(TrainingStore.Snapshot(profile: profile, block: block, notes: notes, authorship: authorship, history: history, lastAdjustment: lastAdjustment))
         state = .synced(pendingWrites: false)
         logger.info("Restored the plan from the account")
     }

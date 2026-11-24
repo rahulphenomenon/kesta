@@ -28,6 +28,8 @@ public struct SessionEngine: Sendable {
     /// Active seconds spent in each step, and whether it was skipped.
     public private(set) var spent: [TimeInterval]
     public private(set) var skipped: [Bool]
+    /// Whether the athlete ended before the session's work was done.
+    public private(set) var endedEarly = false
 
     public init(structure: SessionStructure) {
         steps = structure.steps.filter { $0.seconds > 0 || $0.measure == .open }
@@ -113,9 +115,16 @@ public struct SessionEngine: Sendable {
         steps[index].measure = .time(seconds: length + seconds)
     }
 
-    /// Ends the session where it is.
+    /// Ends the session where it is. Ending with work still to do counts as ending early, and a
+    /// work rep stopped short of 90% counts as cut. Skipping the cool-down doesn't.
     public mutating func finish() -> [SessionEvent] {
         guard !isFinished else { return [] }
+        if let current {
+            let stepDone = current.seconds > 0 && stepElapsed >= Double(current.seconds) * 0.9
+            let workLeft = steps[(index + 1)...].contains { $0.role == .work } || (current.role == .work && !stepDone)
+            endedEarly = workLeft
+            if current.role == .work, !stepDone { skipped[index] = true }
+        }
         isFinished = true
         isPaused = false
         return [.finished]
@@ -127,11 +136,6 @@ public struct SessionEngine: Sendable {
         for position in (index + 1)..<steps.count {
             steps[position] = adapted[position]
         }
-    }
-
-    /// Whether the athlete ended before the cool-down started.
-    public var endedEarly: Bool {
-        isFinished && steps.indices.contains { $0 > index && steps[$0].role != .coolDown } && index < steps.count - 1
     }
 
     private mutating func moveToNextStep() -> [SessionEvent] {

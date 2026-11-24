@@ -58,8 +58,6 @@ struct SpokenLineOutput: Sendable {
 struct DebriefNoteOutput: Sendable {
     @Guide(description: "What today's session did for the athlete's fitness, in one sentence")
     var today: String
-    @Guide(description: "What comes next in the plan, in one sentence")
-    var next: String
 }
 
 extension PromptLibrary {
@@ -102,22 +100,29 @@ extension PromptLibrary {
             facts.append("Mid-session, Kesta eased the session: \(context.adaptations.map(\.promptReason).joined(separator: "; "))")
         }
         if context.endedEarly { facts.append("The athlete ended the session early") }
-        facts.append("Next similar session: \(context.adjustment?.promptDescription ?? "goes ahead as planned")")
         return CoachPrompt(
             task: .debrief,
-            version: 3,
+            version: 4,
             instructions: coachRole + "\n\n" + """
                 Write the coach's note after a session, to the athlete, using "you". \
-                Today: one sentence on what this session did for their fitness, using the words \
-                given for what it trains. Hard reps are hard, never steady or easy. Next: one full sentence, using "you", on what your next similar session will be. Each at most eighteen \
-                words. DO NOT use digits. DO NOT praise effort with hype. If the session was cut \
-                short, say that is fine and why.
+                Write one sentence of at most twenty words that links how the session felt to \
+                what it trains, using the words given for what it trains. If it felt hard or too \
+                hard, or was eased or cut short, say plainly that is fine. Hard reps are hard, \
+                never steady or easy. DO NOT use digits. DO NOT mention what comes next. DO NOT \
+                praise with hype.
                 """,
             text: facts.joined(separator: "\n") + "\nTask: write the note.",
             maximumResponseTokens: 140,
             greedy: true,
             fitsOnDevice: true
         )
+    }
+}
+
+/// The coach's words when no model answers, for callers that show something before the model does.
+public enum SessionLines {
+    public static func adaptation(_ context: AdaptationContext) -> String {
+        SessionTemplates.adaptation(context)
     }
 }
 
@@ -132,23 +137,27 @@ enum SessionTemplates {
     /// steady contradicts the session, so it's rejected too.
     static func validated(_ output: DebriefNoteOutput, context: DebriefContext) -> String? {
         guard let today = CopyRules.validatedText(CopyRules.asSentence(output.today), maxSentences: 1, maxWords: 22, allowsDigits: false),
-              let next = CopyRules.validatedText(CopyRules.asSentence(output.next), maxSentences: 1, maxWords: 22, allowsDigits: false)
+              !CopyRules.mentionsStrength(today), !CopyRules.mentionsEvent(today)
         else { return nil }
-        let text = today + " " + next
-        guard !CopyRules.mentionsStrength(text), !CopyRules.mentionsEvent(text) else { return nil }
+        let words = Set(today.lowercased().split { !$0.isLetter }.map(String.init))
         if context.archetype.isHard {
-            let words = Set(today.lowercased().split { !$0.isLetter }.map(String.init))
             guard words.isDisjoint(with: ["steady", "easy", "gentle", "relaxed"]) else { return nil }
         }
-        return text
+        // What comes next is a plan fact, so code says it (as with the plan's own explanation).
+        guard words.isDisjoint(with: ["next", "tomorrow", "repeat", "progress", "plan"]) else { return nil }
+        return today + " " + next(context)
     }
 
-    static func adaptation(_ change: AdaptationChange) -> String {
-        switch change {
-        case .shortenReps:
-            String(localized: "Your heart rate is running high, so the rest of your reps are shorter.", bundle: .module, comment: "Spoken when Kesta shortens the remaining reps.")
-        case .extendRecovery:
-            String(localized: "You get a little more rest between the remaining reps.", bundle: .module, comment: "Spoken when Kesta lengthens the remaining recoveries.")
+    static func adaptation(_ context: AdaptationContext) -> String {
+        switch (context.trigger, context.change) {
+        case (.heartRateHigh, _):
+            String(localized: "Your heart rate is running high, so the next reps are a little shorter.", bundle: .module, comment: "Spoken when Kesta shortens the remaining reps because heart rate is high.")
+        case (.slowRecovery, _):
+            String(localized: "Your heart rate is slow to come down, so the rest is longer.", bundle: .module, comment: "Spoken when Kesta lengthens recoveries because heart rate stays high.")
+        case (.tooHard, .shortenReps):
+            String(localized: "You asked for easier, so the next reps are a little shorter.", bundle: .module, comment: "Spoken when the athlete taps Easier and picks shorter reps.")
+        case (.tooHard, .extendRecovery):
+            String(localized: "You asked for easier, so the rest between reps is longer.", bundle: .module, comment: "Spoken when the athlete taps Easier and picks more rest.")
         }
     }
 
@@ -161,15 +170,22 @@ enum SessionTemplates {
         case .tooHard:
             String(localized: "Easing off today was the right call, and the work you did still counts.", bundle: .module, comment: "Debrief note when the session felt too hard.")
         }
-        let next: String = switch context.adjustment {
-        case .fewerReps?, .moreRecovery?:
-            String(localized: "Your next similar session is a little gentler.", bundle: .module, comment: "Debrief note when the next session was eased.")
+        return today + " " + next(context)
+    }
+
+    /// What the rules did to the next similar session, said plainly. Always true, because the
+    /// rules wrote it.
+    static func next(_ context: DebriefContext) -> String {
+        switch context.adjustment {
+        case .fewerReps?:
+            String(localized: "Your next similar session has one rep fewer.", bundle: .module, comment: "Debrief note when the next session loses a rep.")
+        case .moreRecovery?:
+            String(localized: "Your next similar session has more rest between reps.", bundle: .module, comment: "Debrief note when the next session gets more rest.")
         case .repeatSession?:
-            String(localized: "Next time you repeat this session before moving on.", bundle: .module, comment: "Debrief note when the next session repeats this one.")
+            String(localized: "Your next similar session repeats this one before moving on.", bundle: .module, comment: "Debrief note when the next session repeats this one.")
         case .asPlanned?, nil:
             String(localized: "Your plan carries on as planned.", bundle: .module, comment: "Debrief note when the plan is unchanged.")
         }
-        return today + " " + next
     }
 }
 

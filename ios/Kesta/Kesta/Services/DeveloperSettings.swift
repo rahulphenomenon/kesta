@@ -21,7 +21,8 @@ final class DeveloperSettings {
     }
 
     /// Makes the demo heart rate run above the zone from the second rep, so the rules adapt the
-    /// session. On by default, so every demo session shows adaptation.
+    /// session. On by default in debug builds, for demos; changes made for a simulated heart rate
+    /// never change the plan (`SessionRecord.cutShort`).
     var demoHeartRunsHigh: Bool {
         didSet { defaults.set(demoHeartRunsHigh, forKey: Self.heartRunsHighKey) }
     }
@@ -39,7 +40,11 @@ final class DeveloperSettings {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         sessionSpeed = max(1, defaults.double(forKey: Self.sessionSpeedKey))
+        #if DEBUG
         demoHeartRunsHigh = defaults.object(forKey: Self.heartRunsHighKey) as? Bool ?? true
+        #else
+        demoHeartRunsHigh = defaults.object(forKey: Self.heartRunsHighKey) as? Bool ?? false
+        #endif
         routingOverride = defaults.string(forKey: Self.routingOverrideKey).flatMap(RoutingOverride.init(rawValue:)) ?? Self.defaultRoutingOverride
     }
 }

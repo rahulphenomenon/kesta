@@ -13,6 +13,7 @@ import {findInteractableByName} from "Leaf.lspkg/Interactors/InteractableUtils"
 import {Scenario} from "Leaf.lspkg/Scenarios/scenario/Scenario"
 import {nextFrame, sleep} from "Leaf.lspkg/Utils/common/Utils"
 
+import {CONTROL_SWAP_GUARD_SEC} from "../Scripts/KestaPanelUI"
 import {Checks, log, main, pinch, resetInput, snap, so, startViaPinch, stepUntil, txt, visible, waitFor} from "./KestaTestKit"
 
 function clock(totalSeconds: number): string {
@@ -92,7 +93,8 @@ export class KestaC5PauseEndScenario extends Scenario {
       c.note("FALLBACK logic only, input not simulated: main().pause()")
       m.pause()
     }
-    await nextFrame()
+    // A person reads the paused controls before pinching End; pinches right after the swap are ignored.
+    await sleep((CONTROL_SWAP_GUARD_SEC + 0.2) * 1000)
     const beforeEnd = snap()
     // Animation sampler: armed before the pinch so it records from the first summary frame.
     const stroke1 = so("KestaSummaryCheckStroke1").getComponent(RoundedRectangle.getTypeName()) as RoundedRectangle

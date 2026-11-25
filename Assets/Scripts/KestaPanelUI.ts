@@ -66,6 +66,15 @@ const TOP_GAP = 0.8
 const SECTION_GAP = 0.6
 const HR_H = GLANCE_H - TOP_H - SECTION_GAP
 const PAUSED_BUTTON_GAP = 0.4
+// Resume takes the top of the column, over the middle of where Pause was, so a second pinch
+// in the same spot resumes; End workout is the smaller target below it.
+const RESUME_H = 4.4
+const END_H = TOP_H - PAUSED_BUTTON_GAP - RESUME_H
+/**
+ * Pause and Resume + End workout swap in one spot. For this long after a swap, pinches on them
+ * are ignored, so the pinch that paused can't also land on End workout (or Resume).
+ */
+export const CONTROL_SWAP_GUARD_SEC = 0.6
 // Overview: header, list, hint, Start. The list has one row per interval of the station's workout.
 const START_H = 4.4
 const LINK_BUTTON_H = 3.2
@@ -257,6 +266,8 @@ export class KestaPanelUI extends BaseScriptComponent {
 
   // ── Pending/presented state (applied once built) ──
   private paused = false
+  /** When Pause and Resume + End last swapped (getTime()). */
+  private controlsSwappedAt = -1e9
   /** "Next: …" while the 5-second warning is active, else "". */
   private nextText = ""
   private pulsing = false
@@ -394,6 +405,7 @@ export class KestaPanelUI extends BaseScriptComponent {
 
   /** Paused: Pause hides, Resume and End workout show, the countdown dims and "Paused" shows. */
   setPaused(paused: boolean): void {
+    if (paused !== this.paused) this.controlsSwappedAt = getTime()
     this.paused = paused
     if (!this.built) return
     this.applyPausedSlots()
@@ -573,18 +585,17 @@ export class KestaPanelUI extends BaseScriptComponent {
     // Pause, or Resume + End workout. Two self-contained slots in the same spot.
     const controls = item(top, "KestaControls", CONTROL_W, TOP_H)
     this.pauseSlot = this.slot(controls, "KestaPauseSlot", CONTROL_W, TOP_H, 0)
-    this.button(this.pauseSlot, "KestaPauseButton", "Pause", ICON_PAUSE, CONTROL_W, TOP_H, "Primary", true, () =>
-      this._onPause.invoke()
-    )
+    this.button(this.pauseSlot, "KestaPauseButton", "Pause", ICON_PAUSE, CONTROL_W, TOP_H, "Primary", true, () => {
+      if (this.controlsSettled()) this._onPause.invoke()
+    })
     this.pausedSlot = this.slot(controls, "KestaPausedSlot", CONTROL_W, TOP_H, PAUSED_BUTTON_GAP)
-    const pausedH = (TOP_H - PAUSED_BUTTON_GAP) / 2
-    // Text-only: "End workout" plus an icon does not fit the 7 cm column; style tells the two apart.
-    this.button(this.pausedSlot, "KestaResumeButton", "Resume", null, CONTROL_W, pausedH, "Primary", false, () =>
-      this._onResume.invoke()
-    )
-    this.button(this.pausedSlot, "KestaEndButton", "End workout", null, CONTROL_W, pausedH, "Secondary", false, () =>
-      this._onEndWorkout.invoke()
-    )
+    // Resume keeps the play icon (it has the room); "End workout" is text-only and styled apart.
+    this.button(this.pausedSlot, "KestaResumeButton", "Resume", ICON_PLAY, CONTROL_W, RESUME_H, "Primary", true, () => {
+      if (this.controlsSettled()) this._onResume.invoke()
+    })
+    this.button(this.pausedSlot, "KestaEndButton", "End workout", null, CONTROL_W, END_H, "Secondary", false, () => {
+      if (this.controlsSettled()) this._onEndWorkout.invoke()
+    })
 
     // Heart rate card: [heart] [value] [bpm / DEMO] ······ [status / target]
     const hr = item(root, "KestaHeartRateSection", W, HR_H)
@@ -712,6 +723,11 @@ export class KestaPanelUI extends BaseScriptComponent {
       this.nextLine.text = this.nextText
       if (!this.pulsing) this.countdownText.textFill.color = WHITE
     }
+  }
+
+  /** False just after Pause and Resume + End swapped, so one pinch can't hit both. */
+  private controlsSettled(): boolean {
+    return getTime() - this.controlsSwappedAt >= CONTROL_SWAP_GUARD_SEC
   }
 
   private applyPausedSlots(): void {

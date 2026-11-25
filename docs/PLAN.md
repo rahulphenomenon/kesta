@@ -52,6 +52,33 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - Restoring from the account shows onboarding for a moment before the plan appears.
   - Benchmarks are mentioned in onboarding copy ("a fitness test later") and land on Nov 27.
 
+### Nov 26 notes
+
+- **Done: dark-only redesign around the session shape** (`DESIGN.md`), every screen.
+  - Onboarding: the welcome draws a 4 × 4 shape. One question per screen, with a segmented progress bar. A new Apple Health step says what Kesta reads and saves, and fills in the basics when Health is already connected.
+  - Building and the reveal: the plan draws in as rows of session shapes. Starting VO2 max counts up, then the target slides in.
+  - Today: the week strip has a small shape per day, and the selection slides. The hero shape morphs between days. Each state is designed: planned, fitness test, done (a short receipt, with VO2 max for a test), rest, interrupted, plan changed.
+  - Plan: VO2 max now and the target, the whole block as a score, pinned weeks. Rows zoom into the session detail.
+  - Session detail and the start screen: the shape, each part and how it should feel, a custom audio control, and calm status rows (voice, GPS, heart rate).
+  - Live session: one big countdown, the transcript line, heart-rate alert and coach cards, distance and pace, the live shape.
+  - Debrief: a receipt that prints in, with the planned shape and what was done, the route map, the test result as its own receipt, then the rating and the coach's note.
+  - Settings as plain rows: audio, heart-rate alerts, Apple Health, Demo, Developer. A custom ink switch, also used in onboarding.
+  - Live Activity restyled to match.
+- **Verified in the Simulator:**
+  - Onboarding end to end, the plan reveal, Today in every state.
+  - Plan, session detail, the start screen, a full outdoor fitness test with GPS and guided audio, the debrief with result entry and rating.
+  - Crash recovery (pick up and discard), the Dynamic Island (compact and expanded) and the Lock Screen.
+- **Found and fixed in review:**
+  - The debrief bar covered the result field while typing.
+  - The start screen claimed the coach voice when the iPhone voice would play.
+  - Basics weren't filled from Health.
+  - Mismatched switches.
+  - Heart-rate alert copy.
+  - Two agents' receipt shapes clashed.
+  - Watch heart-rate claims removed everywhere: live heart rate comes from heart-rate AirPods or a Bluetooth strap.
+- **Simulator note:** after reinstalling, the Simulator can keep a stale copy of the widget extension and show no Live Activity until the next rebuild. Not a code issue.
+- **Open:** large accessibility sizes not re-checked after the redesign (deprioritised); haptics need a phone; plan editing; the VO2 max progress chart.
+
 ### Nov 25 notes (evening)
 
 - **Done:** guided audio from the plan (Off / Minimal / Guided, opening by context, heart-rate nudges with Mute, transcript), one voice per session, queued lines. Verified by recording every spoken line of full sessions in the Simulator.

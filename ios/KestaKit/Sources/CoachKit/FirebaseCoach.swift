@@ -98,6 +98,45 @@ public final class FirebaseCoach: Coach {
         )
     }
 
+    public func interpretPlanEdit(_ request: PlanEditRequest) async -> CoachResult<PlanEdit?> {
+        // Two small steps read better on device than one wide form: the kind, then its details.
+        let kind = await run(
+            PromptLibrary.interpretEditKind(request),
+            generating: PlanEditKindChoice.self,
+            validate: { $0.kind },
+            fallback: PlanEditKindOutput.unclear
+        )
+        func answer(_ edit: PlanEdit?) -> CoachResult<PlanEdit?> {
+            CoachResult(value: edit, source: kind.source, task: .interpretEdit, promptVersion: kind.promptVersion, attempts: kind.attempts)
+        }
+        let prompt = PromptLibrary.interpretEditDetails(request, kind: kind.value)
+        switch kind.value {
+        case .unclear:
+            return answer(nil)
+        case .addMachines, .removeMachines:
+            return await details(prompt, MachinesOutput.self, kind: kind.value, request: request)
+        case .swapMachine:
+            return await details(prompt, SwapOutput.self, kind: kind.value, request: request)
+        case .moveSession:
+            return await details(prompt, MoveOutput.self, kind: kind.value, request: request)
+        case .away:
+            return await details(prompt, AwayOutput.self, kind: kind.value, request: request)
+        case .trainingDays, .longDay:
+            return await details(prompt, DaysOutput.self, kind: kind.value, request: request)
+        case .daysPerWeek, .longestSession:
+            return await details(prompt, NumberOutput.self, kind: kind.value, request: request)
+        }
+    }
+
+    private func details<Output: Generable & Sendable>(_ prompt: CoachPrompt, _ type: Output.Type, kind: PlanEditKindOutput, request: PlanEditRequest) async -> CoachResult<PlanEdit?> {
+        await run(
+            prompt,
+            generating: type,
+            validate: { output -> PlanEdit?? in PlanEditInterpreter.edit(kind: kind, details: output, request: request).map { .some($0) } },
+            fallback: nil
+        )
+    }
+
     public func speech(for line: String) async -> SpokenAudio? {
         let configuration = await environment.configuration()
         // The cloud voice follows the same cost rule as every other cloud call: never when the

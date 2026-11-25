@@ -75,6 +75,56 @@ final class TrainingStore {
         save(profile: profile, result: result, authorship: snapshot.authorship)
     }
 
+    // MARK: - Editing the plan
+
+    /// The plan before the last edit, so it can be undone. Kept in memory until the next edit.
+    struct LastEdit: Equatable {
+        var before: Snapshot
+        var title: String
+    }
+    private(set) var lastEdit: LastEdit?
+
+    /// What an edit would do, without changing anything. The rules decide (`RuleBasedPlanner`).
+    func preview(_ edit: PlanEdit, today: Date = .now, calendar: Calendar = .current) -> Result<PlanEditResult, PlanEditRefusal> {
+        guard let snapshot else { return .failure(.nothingToChange) }
+        return RuleBasedPlanner(calendar: calendar).apply(edit, to: snapshot.block, profile: snapshot.profile, today: today, guidance: snapshot.authorship?.guidance)
+    }
+
+    /// What a new setup (machines, days, long day, longest session) would do from today on.
+    func preview(profile: AthleteProfile, today: Date = .now, calendar: Calendar = .current) -> Result<PlanEditResult, PlanEditRefusal> {
+        guard let snapshot else { return .failure(.nothingToChange) }
+        guard !profile.modes.isEmpty else { return .failure(.noMachines) }
+        guard !profile.availability.weekdays.isEmpty else { return .failure(.noDays) }
+        let revision = RuleBasedPlanner(calendar: calendar).replan(snapshot.block, for: profile, from: today, guidance: snapshot.authorship?.guidance)
+        return revision.isEmpty && profile == snapshot.profile ? .failure(.nothingToChange) : .success(PlanEditResult(revision: revision, profile: profile))
+    }
+
+    /// Applies a previewed edit; the plan before it can be restored with `undoLastEdit()`.
+    func apply(_ result: PlanEditResult, title: String) {
+        guard var snapshot else { return }
+        lastEdit = LastEdit(before: snapshot, title: title)
+        snapshot.block = result.revision.block
+        snapshot.profile = result.profile
+        snapshot.notes = result.revision.notes.isEmpty ? snapshot.notes : result.revision.notes
+        save(snapshot)
+    }
+
+    func undoLastEdit() {
+        guard let lastEdit, var restored = snapshot else { return }
+        // Sessions finished since the edit stay finished.
+        restored.block = lastEdit.before.block
+        restored.profile = lastEdit.before.profile
+        restored.notes = lastEdit.before.notes
+        for done in restored.sessions.compactMap(\.record.plannedSessionID) {
+            restored.block.mutateSession(done) { $0.status = .completed }
+        }
+        restored.block.revision = (snapshot?.block.revision ?? 0) + 1
+        self.lastEdit = nil
+        save(restored)
+    }
+
+    func dismissLastEdit() { lastEdit = nil }
+
     /// Records a rated session: marks it done, lets the rules adjust the next similar session,
     /// and keeps it in history. Returns what the rules changed.
     @discardableResult

@@ -7,6 +7,8 @@ struct PlanView: View {
     let store: TrainingStore
     @Namespace private var zoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pending: PendingPlanEdit?
+    @State private var editingSetup = false
 
     var body: some View {
         NavigationStack {
@@ -17,6 +19,22 @@ struct PlanView: View {
                         let current = TodayView.week(containing: .now, in: block)?.index ?? 0
                         VStack(alignment: .leading, spacing: Spacing.xxLarge) {
                             FitnessHeadline(fitness: snapshot.currentFitness, target: block.targetVO2Max)
+
+                            VStack(alignment: .leading, spacing: Spacing.small) {
+                                if let edit = store.lastEdit {
+                                    PlanUndoBar(title: edit.title) {
+                                        withAnimation(reduceMotion ? nil : .kesta) { store.undoLastEdit() }
+                                    } onDismiss: {
+                                        withAnimation(reduceMotion ? nil : .kestaFade) { store.dismissLastEdit() }
+                                    }
+                                    .transition(.opacity.combined(with: .move(edge: .top)))
+                                }
+                                AskThePlan(store: store, pending: $pending)
+                                Button("Edit machines, days and session length") { editingSetup = true }
+                                    .font(.footnote.weight(.medium))
+                                    .foregroundStyle(KestaColor.inkMuted)
+                                    .frame(minHeight: HitTarget.standard)
+                            }
 
                             BlockScore(block: block, currentWeek: current) { week in
                                 withAnimation(reduceMotion ? nil : .kesta) { proxy.scrollTo(week, anchor: .top) }
@@ -52,6 +70,22 @@ struct PlanView: View {
                     }
                 }
                 .background(KestaColor.ground)
+                .scrollDismissesKeyboard(.interactively)
+                .animation(reduceMotion ? nil : .kesta, value: store.snapshot?.block.revision)
+                .sheet(item: $pending) { pending in
+                    PlanChangeSheet(pending: pending) {
+                        withAnimation(reduceMotion ? nil : .kesta) { store.apply(pending.result, title: pending.title) }
+                    }
+                }
+                .sheet(isPresented: $editingSetup) {
+                    EditSetupView(store: store) { review in
+                        // The setup sheet closes first; the change opens once it has gone.
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(450))
+                            pending = review
+                        }
+                    }
+                }
                 .navigationTitle("Plan")
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationDestination(for: PlannedSession.self) { session in

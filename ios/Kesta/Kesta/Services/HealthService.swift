@@ -8,7 +8,7 @@ import TrainingKit
 /// Apple Health: what Kesta reads to fit the plan, the live heart rate during a session, and
 /// the workouts it saves (docs/ARCHITECTURE.md §5).
 ///
-/// Heart rate on iPhone comes from a paired Apple Watch or heart-rate-sensing AirPods, through
+/// iPhone has no heart-rate sensor: live heart rate comes from heart-rate AirPods or a Bluetooth strap, through
 /// an `HKWorkoutSession`. The session also keeps Kesta running while the phone is locked.
 @MainActor
 @Observable

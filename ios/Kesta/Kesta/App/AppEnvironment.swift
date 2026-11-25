@@ -68,6 +68,7 @@ final class AppEnvironment {
         guard !started else { return }
         started = true
         connectivity.start()
+        await health.refreshAccess()
         // A workout left running belongs to the interrupted session, if there is one.
         if interruptedSession == nil { await health.endAbandonedWorkout() }
         await SessionActivityController.endLeftovers()

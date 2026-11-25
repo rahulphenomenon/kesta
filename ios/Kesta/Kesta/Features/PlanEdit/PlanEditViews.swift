@@ -201,10 +201,13 @@ private struct ChangeRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: Spacing.medium) {
-            Text(change.date, format: .dateTime.weekday(.abbreviated).day())
-                .font(.numeral(.subheadline))
-                .foregroundStyle(KestaColor.inkMuted)
-                .frame(width: 64, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(change.date, format: .dateTime.weekday(.abbreviated))
+                Text(change.date, format: .dateTime.day().month(.abbreviated))
+            }
+            .font(.numeral(.subheadline))
+            .foregroundStyle(KestaColor.inkMuted)
+            .frame(width: 64, alignment: .leading)
             VStack(alignment: .leading, spacing: Spacing.xSmall) {
                 if let before = change.before {
                     side(before, faded: true, struck: change.after == nil || change.kind == .changed)

@@ -59,6 +59,7 @@ final class AppEnvironment {
         started = true
         connectivity.start()
         await health.endAbandonedWorkout()
+        await SessionActivityController.endLeftovers()
 
         async let appCheckVerified: Void = appCheck.verify()
         async let configFetched: Void = remoteConfig.fetchAndActivate()

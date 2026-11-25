@@ -71,6 +71,12 @@ enum SessionCopy {
         let components = Duration.seconds(seconds)
         return components.formatted(.units(allowed: [.minutes, .seconds], width: .abbreviated))
     }
+
+    /// A distance in the athlete's road units: "1.5 mi", "2.4 km".
+    static func distance(_ meters: Int) -> String {
+        Measurement(value: Double(meters), unit: UnitLength.meters)
+            .formatted(.measurement(width: .abbreviated, usage: .road, numberFormatStyle: .number.precision(.fractionLength(0...1))))
+    }
 }
 
 extension BenchmarkTest {

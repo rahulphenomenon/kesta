@@ -1,4 +1,5 @@
 import CoachKit
+import CoreLocation
 import SwiftUI
 import TrainingKit
 
@@ -7,6 +8,8 @@ struct DebriefView: View {
     let record: SessionRecord
     let store: TrainingStore
     let coach: any Coach
+    /// The GPS route of an outdoor session.
+    var route: [CLLocationCoordinate2D] = []
     /// The Apple Health workout for this session.
     var healthWorkout: LiveSessionModel.HealthWorkout = .none
     /// The session is kept: save the workout to Apple Health.
@@ -26,7 +29,7 @@ struct DebriefView: View {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.xxLarge) {
-                SessionReceipt(record: record)
+                SessionReceipt(record: record, route: route)
 
                 if let test = store.snapshot?.block.sessions.first(where: { $0.id == record.plannedSessionID })?.benchmark {
                     TestResultCard(test: test, record: record, store: store)
@@ -150,7 +153,7 @@ struct CompletedSessionView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.xxLarge) {
-                SessionReceipt(record: completed.record)
+                SessionReceipt(record: completed.record, route: RouteStore.load(for: completed.record.id))
                 if let rating = completed.record.rating {
                     VStack(alignment: .leading, spacing: Spacing.small) {
                         Text("How it felt")
@@ -178,6 +181,7 @@ struct CompletedSessionView: View {
 /// The session as done: headline figures, the profile as it ran, each rep, and any changes.
 struct SessionReceipt: View {
     let record: SessionRecord
+    var route: [CLLocationCoordinate2D] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
@@ -192,12 +196,26 @@ struct SessionReceipt: View {
 
             StatRow {
                 Stat(value: Duration.seconds(record.activeSeconds).formatted(.time(pattern: .minuteSecond)), unit: "time", style: .title)
+                if let meters = record.distanceMeters {
+                    let distance = RouteFormat.distance(meters)
+                    Stat(value: distance.value, unit: distance.unit, style: .title)
+                    if record.mode == .outdoorRide {
+                        let speed = RouteFormat.speed(meters / Double(max(record.activeSeconds, 1)))
+                        Stat(value: speed.value, unit: speed.unit, style: .title)
+                    } else if let pace = RouteFormat.pace(meters / Double(max(record.activeSeconds, 1))) {
+                        Stat(value: pace.value, unit: pace.unit, style: .title)
+                    }
+                }
                 if record.plannedWorkReps > 1 {
                     Stat(value: "\(record.completedWorkReps)/\(record.plannedWorkReps)", unit: "reps", style: .title)
                 }
                 if let average = record.averageWorkHeartRate {
                     Stat(value: "\(average)", unit: record.heartRateUnit, style: .title)
                 }
+            }
+
+            if route.count > 1 {
+                RouteMap(route: route, distanceMeters: record.distanceMeters)
             }
 
             if record.heartRate.count > 3 {

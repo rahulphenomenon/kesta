@@ -39,8 +39,12 @@ struct SessionFlowView: View {
                     record: record,
                     store: store,
                     coach: coach,
+                    route: model.route?.route.map(\.coordinate) ?? [],
                     healthWorkout: model.healthWorkout,
-                    onKeep: { model.saveWorkout() },
+                    onKeep: {
+                        model.keepRoute(for: record)
+                        model.saveWorkout()
+                    },
                     onDiscard: { model.discardWorkout() },
                     onDone: { dismiss() }
                 )
@@ -59,7 +63,10 @@ struct SessionFlowView: View {
         .interactiveDismissDisabled()
         .persistentSystemOverlays(.hidden)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+            model.route?.stop()
+        }
     }
 }
 
@@ -201,6 +208,9 @@ private struct ReadyView: View {
                     VoiceStatus(state: voice.state)
                 }
             }
+            if let route = model.route {
+                GPSStatus(status: route.status)
+            }
             HeartSourceNote(model: model)
             Spacer()
             Button("Start") { model.begin() }
@@ -209,6 +219,29 @@ private struct ReadyView: View {
         .padding(.horizontal, Spacing.page)
         .padding(.bottom, Spacing.large)
         .task { await model.prepareVoice() }
+        .task { await model.prepareLocation() }
+    }
+}
+
+/// Whether GPS is ready to measure an outdoor session.
+private struct GPSStatus: View {
+    let status: RouteTracker.Status
+
+    var body: some View {
+        Group {
+            switch status {
+            case .idle, .searching:
+                Label("Finding GPS", systemImage: "location")
+            case .ready:
+                Label("GPS ready", systemImage: "location.fill")
+            case .denied:
+                Label("Location is off for Kesta, so distance isn't measured. Turn it on in Settings.", systemImage: "location.slash")
+            }
+        }
+        .font(.numeral(.caption))
+        .foregroundStyle(status == .ready ? KestaColor.ink : KestaColor.inkMuted)
+        .fixedSize(horizontal: false, vertical: true)
+        .contentTransition(.opacity)
     }
 }
 
@@ -360,6 +393,11 @@ private struct RunningView: View {
                         .padding(.bottom, Spacing.large)
                 }
 
+                if let route = model.route, route.status != .denied {
+                    RouteReadout(model: model, route: route, step: step)
+                        .padding(.bottom, Spacing.medium)
+                }
+
                 if model.heartSource == .demo || (model.heartSource == .health && (model.heartRate != nil || model.secondsWithoutReading < 60)) {
                     HeartRateReadout(bpm: model.heartRate, isDemo: model.heartSource == .demo, zone: step.effort.heartRateRange(hrMax: model.hrMax), zoneIsEstimated: !model.hrMaxIsMeasured, isWork: isWork)
                         .padding(.bottom, Spacing.large)
@@ -372,6 +410,52 @@ private struct RunningView: View {
         }
         .padding(.horizontal, Spacing.page)
         .animation(reduceMotion ? nil : .kesta, value: model.announcement)
+    }
+}
+
+/// Distance and pace on an outdoor session. A distance step shows what's left to go.
+private struct RouteReadout: View {
+    let model: LiveSessionModel
+    let route: RouteTracker
+    let step: SessionStep
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.large) {
+            if route.status != .ready, route.route.isEmpty {
+                Label("Finding GPS", systemImage: "location")
+                    .font(.numeral(.subheadline))
+                    .foregroundStyle(KestaColor.inkMuted)
+            } else {
+                if case .distance(let meters) = step.measure, let covered = model.stepDistance {
+                    let left = RouteFormat.distance(max(Double(meters) - covered, 0))
+                    figure(left.value, unit: Text("\(Text(left.unit)) to go"))
+                } else {
+                    let total = RouteFormat.distance(route.distance)
+                    figure(total.value, unit: Text(total.unit))
+                }
+                if model.session.mode == .outdoorRide {
+                    let speed = route.speed.map(RouteFormat.speed)
+                    figure(speed?.value ?? "--", unit: Text(speed?.unit ?? (RouteFormat.usesMetric ? "km/h" : "mph")))
+                } else {
+                    let pace = route.speed.flatMap(RouteFormat.pace)
+                    figure(pace?.value ?? "--:--", unit: Text(pace?.unit ?? (RouteFormat.usesMetric ? "/km" : "/mi")))
+                }
+            }
+            Spacer()
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func figure(_ value: String, unit: Text) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.xSmall) {
+            Text(value)
+                .font(.figure(.title, weight: .regular))
+                .foregroundStyle(KestaColor.ink)
+                .contentTransition(.numericText())
+            unit
+                .font(.unit)
+                .foregroundStyle(KestaColor.inkMuted)
+        }
     }
 }
 

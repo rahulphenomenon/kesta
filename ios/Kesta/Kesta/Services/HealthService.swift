@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import HealthKit
 import Observation
@@ -56,19 +57,35 @@ final class HealthService {
         HKObjectType.workoutType(),
         HKQuantityType(.heartRate),
         HKQuantityType(.activeEnergyBurned),
+        HKQuantityType(.distanceWalkingRunning),
+        HKQuantityType(.distanceCycling),
+        HKSeriesType.workoutRoute(),
     ]
+
+    /// Whether Kesta may save workouts. The one permission Kesta can check directly.
+    private(set) var canSaveWorkouts = false
+    /// Whether Kesta asked before it saved routes, so asking again would add them.
+    private(set) var needsRouteAccess = false
 
     init() {
         access = HKHealthStore.isHealthDataAvailable() ? .notAsked : .unavailable
-        if access == .notAsked, store.authorizationStatus(for: HKObjectType.workoutType()) != .notDetermined {
-            access = .asked
-        }
     }
 
     var isAvailable: Bool { access != .unavailable }
 
-    /// Whether Kesta may save workouts. The one permission Kesta can check directly.
-    var canSaveWorkouts: Bool { store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized }
+    /// Reads what Kesta has asked for and may save. HealthKit answers these over a synchronous
+    /// call that can take seconds at launch, so they're read off the main thread.
+    func refreshAccess() async {
+        guard isAvailable else { return }
+        let store = store
+        // Detached so the synchronous HealthKit calls never block the main actor.
+        let (workouts, routes) = await Task.detached {
+            (store.authorizationStatus(for: HKObjectType.workoutType()), store.authorizationStatus(for: HKSeriesType.workoutRoute()))
+        }.value
+        if workouts != .notDetermined { access = .asked }
+        canSaveWorkouts = workouts == .sharingAuthorized
+        needsRouteAccess = access == .asked && routes == .notDetermined
+    }
 
     /// Shows the system permission sheet the first time; later calls return at once.
     func requestAccess() async {
@@ -76,6 +93,7 @@ final class HealthService {
         do {
             try await store.requestAuthorization(toShare: Self.shareTypes, read: Self.readTypes)
             access = .asked
+            await refreshAccess()
         } catch {
             logger.error("Health authorization failed: \(String(describing: type(of: error)), privacy: .public)")
         }
@@ -97,8 +115,13 @@ final class HealthService {
         }
         result.heightCm = await height?.0
         result.weightKg = await weight?.0
-        result.birthYear = (try? store.dateOfBirthComponents())?.year
-        switch (try? store.biologicalSex())?.biologicalSex {
+        let store = store
+        // Detached: these characteristics are synchronous HealthKit calls.
+        let (birth, sex) = await Task.detached {
+            ((try? store.dateOfBirthComponents())?.year, (try? store.biologicalSex())?.biologicalSex)
+        }.value
+        result.birthYear = birth
+        switch sex {
         case .female?: result.sex = .female
         case .male?: result.sex = .male
         default: break
@@ -109,6 +132,7 @@ final class HealthService {
     /// Ends a workout left running when Kesta was closed mid-session, without saving it: the
     /// session record that would explain it was lost with the app.
     func endAbandonedWorkout() async {
+        await refreshAccess()
         guard isAvailable, access == .asked,
               let session = try? await store.recoverActiveWorkoutSession()
         else { return }
@@ -138,6 +162,8 @@ nonisolated final class WorkoutRecorder: NSObject, HKWorkoutSessionDelegate, HKL
     private let builder: HKLiveWorkoutBuilder
     private let logger = Logger(subsystem: "app.kesta", category: "Workout")
     private let continuation: AsyncStream<Int>.Continuation
+    private let store: HKHealthStore
+    private let mode: CardioMode
     /// Heart rate in beats per minute, each time a new reading arrives.
     let heartRates: AsyncStream<Int>
 
@@ -149,6 +175,8 @@ nonisolated final class WorkoutRecorder: NSObject, HKWorkoutSessionDelegate, HKL
             configuration.swimmingLocationType = .pool
             configuration.lapLength = HKQuantity(unit: .meter(), doubleValue: 25)
         }
+        self.store = store
+        self.mode = mode
         session = try HKWorkoutSession(healthStore: store, configuration: configuration)
         builder = session.associatedWorkoutBuilder()
         builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: configuration)
@@ -168,16 +196,32 @@ nonisolated final class WorkoutRecorder: NSObject, HKWorkoutSessionDelegate, HKL
     func resume() { session.resume() }
 
     /// Stops collecting at the end of the session, so time spent on the debrief isn't recorded.
-    func stop(at date: Date) async {
+    /// GPS distance is added when Apple Health didn't measure any itself.
+    func stop(at date: Date, distanceMeters: Double?) async {
         continuation.finish()
         session.stopActivity(with: date)
+        if let distanceMeters, distanceMeters > 0, let type = mode.distanceType, let start = builder.startDate,
+           builder.statistics(for: type)?.sumQuantity() == nil {
+            let sample = HKQuantitySample(type: type, quantity: HKQuantity(unit: .meter(), doubleValue: distanceMeters), start: start, end: date)
+            try? await builder.addSamples([sample])
+        }
         try? await builder.endCollection(at: date)
     }
 
-    /// Saves the stopped workout to Apple Health and ends the session.
-    func save() async throws {
+    /// Saves the stopped workout to Apple Health, with its route for an outdoor session, and
+    /// ends the session.
+    func save(route: [CLLocation]) async throws {
         defer { session.end() }
-        _ = try await builder.finishWorkout()
+        guard let workout = try await builder.finishWorkout() else { return }
+        guard route.count > 1 else { return }
+        let routeBuilder = HKWorkoutRouteBuilder(healthStore: store, device: nil)
+        do {
+            try await routeBuilder.insertRouteData(route)
+            _ = try await routeBuilder.finishRoute(with: workout, metadata: nil)
+        } catch {
+            // The workout is saved; only its map is missing.
+            logger.error("Couldn't save the route: \(String(describing: type(of: error)), privacy: .public)")
+        }
     }
 
     /// Ends the workout without saving it, for a false start.
@@ -207,6 +251,15 @@ nonisolated final class WorkoutRecorder: NSObject, HKWorkoutSessionDelegate, HKL
 }
 
 extension CardioMode {
+    /// Where Apple Health keeps this mode's distance, for modes GPS measures.
+    nonisolated var distanceType: HKQuantityType? {
+        switch self {
+        case .outdoorRun, .walkHike: HKQuantityType(.distanceWalkingRunning)
+        case .outdoorRide: HKQuantityType(.distanceCycling)
+        default: nil
+        }
+    }
+
     /// The matching Apple Health workout type.
     nonisolated var workoutActivityType: HKWorkoutActivityType {
         switch self {

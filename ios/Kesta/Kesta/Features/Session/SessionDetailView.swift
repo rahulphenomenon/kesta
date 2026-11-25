@@ -151,7 +151,11 @@ private struct SectionRow: View {
         case .coolDown(let seconds):
             "Cool-down, \(SessionCopy.duration(seconds))"
         case .main(.step(let step)):
-            "\(SessionCopy.duration(step.seconds)) \(step.effort.name)"
+            switch step.measure {
+            case .time(let seconds): "\(SessionCopy.duration(seconds)) \(step.effort.name)"
+            case .distance(let meters): "\(SessionCopy.distance(meters)) \(step.effort.name)"
+            case .open: "\(step.effort.name), to the end"
+            }
         case .main(.repeated(let count, let blocks, _)):
             if case .step(let step)? = blocks.first, blocks.count == 1 {
                 "\(count) × \(SessionCopy.duration(step.seconds)) \(step.effort.name)"
@@ -169,6 +173,8 @@ private struct SectionRow: View {
             pickups > 0 ? "Easy, ending with \(pickups) short pickups to Steady." : "Easy."
         case .coolDown:
             "Recovery effort. Let your breathing settle."
+        case .main(.step(let step)) where step.endsByAthlete:
+            "Tap Done when you finish."
         case .main(.step):
             "Hold it steady from start to finish."
         case .main(.repeated(_, let blocks, let rest)):

@@ -13,7 +13,8 @@ struct PlanView: View {
                         let current = currentWeekIndex(in: block)
                         VStack(alignment: .leading, spacing: Spacing.xLarge) {
                             BlockSummary(block: block, fitness: store.snapshot?.currentFitness ?? block.startingFitness, currentWeek: current)
-                            LazyVStack(alignment: .leading, spacing: Spacing.xxLarge, pinnedViews: [.sectionHeaders]) {
+                            // Spacing goes after each week: a stack's spacing would also part a header from its rows.
+                            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                                 ForEach(block.weeks) { week in
                                     Section {
                                         VStack(spacing: 0) {
@@ -23,6 +24,7 @@ struct PlanView: View {
                                                     .buttonStyle(.plain)
                                             }
                                         }
+                                        .padding(.bottom, Spacing.xxLarge)
                                     } header: {
                                         WeekHeader(week: week, isCurrent: week.index == current)
                                     }

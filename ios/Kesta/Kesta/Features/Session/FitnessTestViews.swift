@@ -117,6 +117,9 @@ struct TestResultCard: View {
     /// Fills what the session measured: the test's time, and heart rate when it was measured.
     private func prefill() {
         guard let step = record.steps.first(where: { $0.role == .work }) else { return }
+        if test == .cooper12Minute, let meters = step.distanceMeters, meters > 0 {
+            distance = usesMetric ? String(Int(meters.rounded())) : (meters / 1609.344).formatted(.number.precision(.fractionLength(2)))
+        }
         if test == .oneAndHalfMile || test == .rockportWalk, step.actualSeconds > 0 {
             minutes = String(step.actualSeconds / 60)
             seconds = String(step.actualSeconds % 60)

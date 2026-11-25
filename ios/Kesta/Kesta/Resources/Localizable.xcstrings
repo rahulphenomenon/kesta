@@ -106,6 +106,9 @@
     "%@ so far" : {
 
     },
+    "%@ to go" : {
+
+    },
     "%@ · %@" : {
       "localizations" : {
         "en" : {
@@ -149,6 +152,9 @@
 
     },
     "%@, rest day" : {
+
+    },
+    "%@, to the end" : {
 
     },
     "%@: %lld reps → %lld" : {
@@ -311,6 +317,12 @@
 
     },
     "--" : {
+
+    },
+    "/km" : {
+
+    },
+    "/mi" : {
 
     },
     "1-mile walk test" : {
@@ -653,6 +665,9 @@
     "Filled in from Apple Health. Check each value." : {
 
     },
+    "Finding GPS" : {
+
+    },
     "Firebase" : {
 
     },
@@ -703,6 +718,9 @@
 
     },
     "Full conversation" : {
+
+    },
+    "GPS ready" : {
 
     },
     "Get fitter" : {
@@ -847,6 +865,9 @@
 
     },
     "Live heart rate from your Apple Watch or AirPods, and your sessions saved as workouts. To change what Kesta can read or save, open the Health app." : {
+
+    },
+    "Location is off for Kesta, so distance isn't measured. Turn it on in Settings." : {
 
     },
     "Long aerobic" : {
@@ -1124,6 +1145,19 @@
     "Route" : {
 
     },
+    "Route map" : {
+
+    },
+    "Route map, %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Route map, %1$@ %2$@"
+          }
+        }
+      }
+    },
     "Rowing machine" : {
 
     },
@@ -1248,6 +1282,9 @@
 
     },
     "System check" : {
+
+    },
+    "Tap Done when you finish." : {
 
     },
     "Tap a day to rule it out. We'll keep hard days apart." : {
@@ -1543,6 +1580,12 @@
     "kg" : {
 
     },
+    "km" : {
+
+    },
+    "km/h" : {
+
+    },
     "language not supported on device" : {
 
     },
@@ -1571,6 +1614,9 @@
 
     },
     "model unavailable" : {
+
+    },
+    "mph" : {
 
     },
     "network error" : {

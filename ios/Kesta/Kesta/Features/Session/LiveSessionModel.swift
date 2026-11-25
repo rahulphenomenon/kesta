@@ -1,4 +1,5 @@
 import CoachKit
+import CoreLocation
 import Foundation
 import Observation
 import SessionKit
@@ -76,6 +77,7 @@ final class LiveSessionModel {
     private let speed: Double
     private let coach: any Coach
     private let speaker = CueSpeaker()
+    private let liveActivity: SessionActivityController
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var phrasing: Task<Void, Never>?
     @ObservationIgnored private var recorder: WorkoutRecorder?
@@ -84,6 +86,11 @@ final class LiveSessionModel {
     private let health: HealthService?
     /// The coach's prepared voice for this session's cues, when there is one.
     let voice: CueVoice?
+    /// GPS for an outdoor session: distance, pace and the route.
+    let route: RouteTracker?
+    /// Metres covered in each step, by GPS.
+    private var stepDistances: [Double]
+    private var stepStartDistance: Double = 0
     /// The last measured reading and when it arrived. Older than `measuredFreshness`, it's stale.
     private var measured: (bpm: Int, at: ContinuousClock.Instant)?
     private static let measuredFreshness: Duration = .seconds(15)
@@ -103,6 +110,9 @@ final class LiveSessionModel {
         heart = DemoHeartRate(hrMax: hrMax, runsHigh: heartRunsHigh)
         monitor = AdaptationMonitor(hrMax: hrMax)
         samples = Array(repeating: [], count: engine.steps.count)
+        stepDistances = Array(repeating: 0, count: engine.steps.count)
+        route = session.mode.usesGPS ? RouteTracker() : nil
+        liveActivity = SessionActivityController(speed: speed)
     }
 
     // MARK: - Controls
@@ -113,6 +123,16 @@ final class LiveSessionModel {
         guard let voice else { return }
         await voice.prepare(SessionCues.allLines(for: engine.steps))
         speaker.prepared = voice.files
+    }
+
+    /// Starts finding a GPS fix on the start screen of an outdoor session, and asks Apple Health
+    /// for permission to save the route if it hasn't yet.
+    func prepareLocation() async {
+        guard let route else { return }
+        route.prepare()
+        if heartSource == .health, let health, health.needsRouteAccess {
+            await health.requestAccess()
+        }
     }
 
     func begin() {
@@ -186,10 +206,11 @@ final class LiveSessionModel {
         self.recorder = nil
         listening?.cancel()
         healthWorkout = .saving
+        let points = route?.route ?? []
         Task { [weak self, stopping] in
             await stopping?.value
             do {
-                try await recorder.save()
+                try await recorder.save(route: points)
                 self?.healthWorkout = .saved
             } catch {
                 self?.healthWorkout = .failed
@@ -199,6 +220,7 @@ final class LiveSessionModel {
 
     /// Ends the workout without saving it, for a false start.
     func discardWorkout() {
+        liveActivity.cancel()
         recorder?.discard()
         recorder = nil
         listening?.cancel()
@@ -213,10 +235,14 @@ final class LiveSessionModel {
         if engine.isPaused {
             engine.resume()
             recorder?.resume()
+            route?.isPaused = false
+            liveActivity.update(engine)
             speaker.say(String(localized: "Resumed"), urgent: true)
         } else {
             engine.pause()
             recorder?.pause()
+            route?.isPaused = true
+            liveActivity.update(engine)
             speaker.say(String(localized: "Paused"), urgent: true)
         }
     }
@@ -261,7 +287,8 @@ final class LiveSessionModel {
                 actualSeconds: spent,
                 skipped: engine.skipped[index],
                 averageHeartRate: readings.isEmpty ? nil : readings.reduce(0, +) / readings.count,
-                peakHeartRate: readings.max()
+                peakHeartRate: readings.max(),
+                distanceMeters: measuredDistance ? stepDistances[index] : nil
             )
         }
         return SessionRecord(
@@ -275,8 +302,18 @@ final class LiveSessionModel {
             heartRate: series,
             heartRateProvenance: series.isEmpty ? nil : (heartSource == .demo ? .demo : .measured(source: HealthService.provenanceSource)),
             adaptations: adaptations,
-            endedEarly: engine.endedEarly
+            endedEarly: engine.endedEarly,
+            distanceMeters: measuredDistance ? route?.distance : nil
         )
+    }
+
+    /// Whether GPS measured this session. Without a fix, there's no distance at all, not zero.
+    private var measuredDistance: Bool { (route?.route.count ?? 0) > 1 }
+
+    /// Keeps the route on this phone for the session's map.
+    func keepRoute(for record: SessionRecord) {
+        guard let route, measuredDistance else { return }
+        RouteStore.save(route.route.map(\.coordinate), for: record.id)
     }
 
     // MARK: - The loop
@@ -284,6 +321,8 @@ final class LiveSessionModel {
     private func run() async {
         phase = .running
         startedAt = .now
+        route?.startRecording()
+        liveActivity.start(session: session, engine: engine)
         stepTick += 1
         announce(step: 0)
         let clock = ContinuousClock()
@@ -328,7 +367,29 @@ final class LiveSessionModel {
                 secondsWithoutReading += chunk
             }
             handle(engine.advance(by: chunk), finishing: step)
+            completeDistanceStep()
         }
+    }
+
+    /// Metres covered in the current step so far.
+    var stepDistance: Double? {
+        guard let route, route.status == .ready || measuredDistance else { return nil }
+        return route.distance - stepStartDistance
+    }
+
+    /// Ends a distance step once GPS has measured the distance.
+    private func completeDistanceStep() {
+        guard phase == .running, let step = engine.current, case .distance(let meters) = step.measure,
+              let covered = stepDistance, covered >= Double(meters)
+        else { return }
+        handle(engine.skip(), finishing: step)
+    }
+
+    /// Closes the GPS distance of the step that just ended.
+    private func closeStepDistance(_ index: Int) {
+        guard let route, stepDistances.indices.contains(index) else { return }
+        stepDistances[index] += route.distance - stepStartDistance
+        stepStartDistance = route.distance
     }
 
     /// This second's heart rate: simulated in demo mode, the latest measured reading from Apple
@@ -351,6 +412,8 @@ final class LiveSessionModel {
         for event in events {
             switch event {
             case .stepStarted(let index):
+                closeStepDistance(index - 1)
+                liveActivity.update(engine)
                 stepTick += 1
                 if let step, let trigger = monitor.recoveryEnded(step) {
                     adapt(trigger, change: AdaptationMonitor.change(for: trigger))
@@ -378,7 +441,11 @@ final class LiveSessionModel {
         phase = .finished
         stepTick += 1
         endedAt = .now
-        if let recorder, let endedAt { stopping = Task { await recorder.stop(at: endedAt) } }
+        closeStepDistance(min(engine.index, stepDistances.count - 1))
+        route?.stop()
+        liveActivity.end(engine)
+        let distance = measuredDistance ? route?.distance : nil
+        if let recorder, let endedAt { stopping = Task { await recorder.stop(at: endedAt, distanceMeters: distance) } }
         speaker.say(String(localized: "That's the session done."), urgent: true)
         Task { [speaker] in
             try? await Task.sleep(for: .seconds(3))
@@ -389,6 +456,7 @@ final class LiveSessionModel {
     private func adapt(_ trigger: AdaptationTrigger, change: AdaptationChange) {
         guard monitor.canAdapt, TrainingRules.changes(change, steps: engine.steps, after: engine.index) else { return }
         engine.replaceRemaining(with: TrainingRules.apply(change, to: engine.steps, after: engine.index))
+        liveActivity.update(engine)
         monitor.didAdapt()
         adaptationTick += 1
         let at = Int(engine.elapsed)

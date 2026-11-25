@@ -55,8 +55,11 @@ public struct StepResult: Hashable, Codable, Sendable {
     public var skipped: Bool
     public var averageHeartRate: Int?
     public var peakHeartRate: Int?
+    /// Metres covered, measured by GPS on an outdoor session.
+    public var distanceMeters: Double?
 
-    public init(role: StepRole, effort: EffortLevel, plannedSeconds: Int, actualSeconds: Int, skipped: Bool, averageHeartRate: Int? = nil, peakHeartRate: Int? = nil) {
+    public init(role: StepRole, effort: EffortLevel, plannedSeconds: Int, actualSeconds: Int, skipped: Bool, averageHeartRate: Int? = nil, peakHeartRate: Int? = nil, distanceMeters: Double? = nil) {
+        self.distanceMeters = distanceMeters
         self.role = role
         self.effort = effort
         self.plannedSeconds = plannedSeconds
@@ -86,6 +89,8 @@ public struct SessionRecord: Identifiable, Hashable, Codable, Sendable {
     /// Whether the athlete ended before the cool-down.
     public var endedEarly: Bool
     public var rating: EffortRating?
+    /// Metres covered, measured by GPS on an outdoor session. `nil` without a GPS measurement.
+    public var distanceMeters: Double?
 
     public init(
         id: UUID = UUID(),
@@ -100,8 +105,10 @@ public struct SessionRecord: Identifiable, Hashable, Codable, Sendable {
         heartRateProvenance: Provenance? = nil,
         adaptations: [AdaptationRecord] = [],
         endedEarly: Bool = false,
-        rating: EffortRating? = nil
+        rating: EffortRating? = nil,
+        distanceMeters: Double? = nil
     ) {
+        self.distanceMeters = distanceMeters
         self.id = id
         self.plannedSessionID = plannedSessionID
         self.archetype = archetype

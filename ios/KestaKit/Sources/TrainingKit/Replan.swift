@@ -50,6 +50,7 @@ extension RuleBasedPlanner {
 
         // A session the rules already adjusted after a rating (one rep fewer, more rest) keeps
         // that adjustment when the same kind of session stays on the same day.
+        let added = profile.modes.subtracting(Set(block.sessions.filter { $0.status == .planned && $0.date >= cutoff }.map(\.mode)))
         let oldByDay = Dictionary(block.sessions.filter { $0.date >= cutoff && $0.status == .planned }.map { (calendar.startOfDay(for: $0.date), $0) }, uniquingKeysWith: { first, _ in first })
         for week in weeks.indices {
             for index in weeks[week].sessions.indices {
@@ -59,7 +60,8 @@ extension RuleBasedPlanner {
                     weeks[week].sessions[index].structure = old.structure
                     // The machine stays too while it's still one of the athlete's, so a new
                     // machine only moves the sessions it has to.
-                    if profile.modes.contains(old.mode) { weeks[week].sessions[index].mode = old.mode }
+                    // A newly added machine keeps the sessions the rules gave it.
+                    if profile.modes.contains(old.mode), !added.contains(session.mode) { weeks[week].sessions[index].mode = old.mode }
                     if session.archetype == .benchmark { weeks[week].sessions[index].benchmark = old.benchmark }
                 }
             }

@@ -63,6 +63,17 @@ struct ReplanTests {
         #expect(revision.changes.allSatisfy { $0.before?.mode == .rower })
     }
 
+    @Test("A new machine gets sessions; machines still allowed keep theirs")
+    func addedMachineIsUsed() {
+        let profile = Fixtures.profile(modes: [.outdoorRun, .indoorBike])
+        let (block, today) = Self.midBlock(profile)
+        var changed = profile
+        changed.modes = [.outdoorRun, .indoorBike, .swim]
+        let revision = RuleBasedPlanner(calendar: Self.calendar).replan(block, for: changed, from: today)
+        #expect(revision.block.sessions.contains { $0.date >= today && $0.mode == .swim })
+        #expect(revision.changes.allSatisfy { $0.after?.mode == .swim })
+    }
+
     @Test("Days ruled out are respected from today on")
     func newDays() {
         let profile = Fixtures.profile(modes: [.outdoorRun], days: [2, 3, 4, 5, 6, 7, 1], perWeek: 4, longDay: 7)

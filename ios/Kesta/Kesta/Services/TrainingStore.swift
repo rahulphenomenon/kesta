@@ -153,6 +153,12 @@ final class TrainingStore {
         guard var snapshot else { return }
         let firstTest = snapshot.block.sessions.first { $0.benchmark != nil }?.id == id
         if firstTest {
+            // The estimate the plan started from stays in the history, so progress shows
+            // every point, not just the tests.
+            let start = snapshot.block.startingFitness
+            if !(snapshot.fitnessHistory ?? []).contains(start) {
+                snapshot.fitnessHistory = [start] + (snapshot.fitnessHistory ?? [])
+            }
             snapshot.block.startingFitness = estimate
             snapshot.block.targetVO2Max = TrainingRules.targetVO2Max(starting: estimate.vo2Max, level: snapshot.block.level, weeks: snapshot.block.weeks.count)
         }

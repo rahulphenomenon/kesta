@@ -55,36 +55,34 @@ struct TestResultCard: View {
     private var usesMetric: Bool { Locale.current.measurementSystem == .metric }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
-            Text("Your result")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(KestaColor.ink)
-                .accessibilityAddTraits(.isHeader)
+        Group {
             if let saved {
-                StatRow {
-                    Stat(value: saved.vo2Max.formatted(.number.precision(.fractionLength(1))), unit: "vo2 max", style: .largeTitle)
-                    if let start = store.snapshot?.block.startingFitness, start != saved {
-                        let change = saved.vo2Max - start.vo2Max
-                        Stat(value: change.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always())), unit: "since the start", style: .largeTitle)
-                    }
-                }
-                Text("From your \(Text(test.title).foregroundStyle(KestaColor.ink)), \(Text(saved.measuredAt, format: .dateTime.day().month(.abbreviated))). An estimate from a published formula.")
-                    .font(.footnote)
-                    .foregroundStyle(KestaColor.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
+                ResultStub(test: test, estimate: saved, start: store.snapshot?.block.startingFitness)
+                    .transition(.opacity)
             } else {
-                fields
-                if invalid {
-                    Text("That's outside what this test can score. Check the numbers.")
-                        .font(.footnote)
-                        .foregroundStyle(KestaColor.signal)
+                VStack(alignment: .leading, spacing: Spacing.medium) {
+                    VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                        Text("Your result")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(KestaColor.ink)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(test.title)
+                            .font(.unit)
+                            .foregroundStyle(KestaColor.inkMuted)
+                    }
+                    fields
+                    if invalid {
+                        Text("That's outside what this test can score. Check the numbers.")
+                            .font(.footnote)
+                            .foregroundStyle(KestaColor.signal)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button("Save result", action: save)
+                        .buttonStyle(.secondary)
+                        .disabled(!canSave)
                 }
-                Button("Save result", action: save)
-                    .buttonStyle(.secondary)
-                    .disabled(!canSave)
             }
         }
-        .card()
         .onAppear(perform: prefill)
     }
 
@@ -147,5 +145,54 @@ struct TestResultCard: View {
         let estimate = FitnessEstimate(vo2Max: vo2, source: .benchmark(test), measuredAt: .now)
         if let planned = record.plannedSessionID { store.recordFitness(estimate, fromSession: planned) }
         withAnimation(.kesta) { saved = estimate }
+    }
+}
+
+/// A saved test result, torn off like the receipt above it: VO2 max as the one big number,
+/// the change since the block began, and where the estimate came from.
+private struct ResultStub: View {
+    let test: BenchmarkTest
+    let estimate: FitnessEstimate
+    let start: FitnessEstimate?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.large) {
+            Text("fitness test · \(Text(test.title))")
+                .font(.unit)
+                .foregroundStyle(KestaColor.inkMuted)
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+                Text(estimate.vo2Max, format: .number.precision(.fractionLength(1)))
+                    .font(.display(size: 64))
+                    .foregroundStyle(KestaColor.ink)
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                Text("vo2 max")
+                    .font(.unit)
+                    .foregroundStyle(KestaColor.inkMuted)
+            }
+            .accessibilityElement(children: .combine)
+            if let start, start != estimate {
+                let change = estimate.vo2Max - start.vo2Max
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+                    Text(change, format: .number.precision(.fractionLength(1)).sign(strategy: .always()))
+                        .font(.numeral(.headline))
+                        .foregroundStyle(KestaColor.ink)
+                    Text("since the block began, from \(Text(start.vo2Max, format: .number.precision(.fractionLength(1))))")
+                        .font(.unit)
+                        .foregroundStyle(KestaColor.inkMuted)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            DottedRule()
+            Text("An estimate from a published formula, \(Text(estimate.measuredAt, format: .dateTime.day().month(.abbreviated))).")
+                .font(.footnote)
+                .foregroundStyle(KestaColor.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, Spacing.large)
+        .padding(.top, Spacing.xLarge)
+        .padding(.bottom, Spacing.xLarge + ReceiptPaper.toothDepth)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(KestaColor.surface, in: ReceiptPaper())
     }
 }

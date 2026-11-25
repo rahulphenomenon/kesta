@@ -120,9 +120,6 @@ struct LiveSessionView: View {
         .background(KestaColor.ground.ignoresSafeArea())
         // Mid-rep, everything must fit one glance; the countdown is already huge.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .sensoryFeedback(.impact(weight: .heavy), trigger: model.stepTick)
-        .sensoryFeedback(.impact(weight: .light), trigger: model.countdownTick)
-        .sensoryFeedback(.warning, trigger: model.adaptationTick)
         .confirmationDialog("End this session?", isPresented: $confirmingEnd, titleVisibility: .visible) {
             Button("End session", role: .destructive) { model.end() }
             Button("Keep going", role: .cancel) {}

@@ -78,6 +78,7 @@ final class LiveSessionModel {
     private let speed: Double
     private let coach: any Coach
     private let speaker = CueSpeaker()
+    private let haptics = SessionHaptics()
     private let liveActivity: SessionActivityController
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var phrasing: Task<Void, Never>?
@@ -150,6 +151,7 @@ final class LiveSessionModel {
             for count in stride(from: 3, through: 1, by: -1) {
                 self?.phase = .countdown(count)
                 self?.countdownTick += 1
+                self?.haptics.play(.countdown)
                 self?.speaker.say(SessionCues.number(count), urgent: true)
                 try? await Task.sleep(for: .seconds(1))
                 if Task.isCancelled { return }
@@ -331,6 +333,7 @@ final class LiveSessionModel {
         route?.startRecording()
         liveActivity.start(session: session, engine: engine)
         stepTick += 1
+        playStepHaptic()
         announce(step: 0)
         saveJournal()
         await tickLoop()
@@ -433,15 +436,22 @@ final class LiveSessionModel {
                 if let step, let trigger = monitor.recoveryEnded(step) {
                     adapt(trigger, change: AdaptationMonitor.change(for: trigger))
                 }
-                if !quiet { announce(step: index) }
+                if !quiet {
+                    playStepHaptic()
+                    announce(step: index)
+                }
             case .countdown(let seconds):
                 guard !quiet else { continue }
                 countdownTick += 1
                 if engine.next?.role == .work || engine.current?.role == .work {
+                    haptics.play(.countdown)
                     speaker.say(SessionCues.number(seconds), urgent: true)
                 }
             case .halfway:
-                if !quiet { speaker.say(String(localized: "Halfway.")) }
+                if !quiet {
+                    haptics.play(.halfway)
+                    speaker.say(String(localized: "Halfway."))
+                }
             case .finished:
                 finish()
             }
@@ -462,7 +472,10 @@ final class LiveSessionModel {
         saveJournal(finished: true)
         let distance = measuredDistance ? route?.distance : nil
         if let recorder, let endedAt { stopping = Task { await recorder.stop(at: endedAt, distanceMeters: distance) } }
-        if !quiet { speaker.say(String(localized: "That's the session done."), urgent: true) }
+        if !quiet {
+            haptics.play(.finished)
+            speaker.say(String(localized: "That's the session done."), urgent: true)
+        }
         Task { [speaker] in
             try? await Task.sleep(for: .seconds(3))
             speaker.deactivate()
@@ -476,6 +489,7 @@ final class LiveSessionModel {
         monitor.didAdapt()
         saveJournal()
         adaptationTick += 1
+        haptics.play(.alert)
         let at = Int(engine.elapsed)
         let repsLeft = engine.steps.indices.filter { $0 > engine.index && engine.steps[$0].role == .work }.count
         let context = AdaptationContext(trigger: trigger, change: change, mode: session.mode, repsLeft: repsLeft)
@@ -496,6 +510,12 @@ final class LiveSessionModel {
             try? await Task.sleep(for: .seconds(20))
             if self.announcement == shown { self.announcement = nil }
         }
+    }
+
+    /// Work feels different from rest: two strong taps for hard work, a soft pulse otherwise.
+    private func playStepHaptic() {
+        guard let step = engine.current else { return }
+        haptics.play(step.role == .work && step.effort.isHard ? .workStarts : .easeStarts)
     }
 
     // MARK: - Picking up after Kesta was closed

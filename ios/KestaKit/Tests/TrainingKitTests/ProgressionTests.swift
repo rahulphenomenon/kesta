@@ -47,6 +47,22 @@ struct ProgressionTests {
         #expect(adjusted.revision == block.revision + 1)
     }
 
+    @Test("A fitness test is marked done but never changes the next test")
+    func benchmarkNeverProgresses() {
+        let first = PlannedSession(date: Self.start, archetype: .benchmark, mode: .outdoorRun, structure: BenchmarkTest.oneAndHalfMile.structure, benchmark: .oneAndHalfMile)
+        let last = PlannedSession(date: Self.start.addingTimeInterval(40 * Self.day), archetype: .benchmark, mode: .outdoorRun, structure: BenchmarkTest.cooper12Minute.structure, benchmark: .cooper12Minute)
+        var block = Self.block()
+        block.weeks[0].sessions = [first, last]
+        for rating in [EffortRating.hard, .tooHard] {
+            let record = SessionRecord(plannedSessionID: first.id, archetype: .benchmark, mode: .outdoorRun, startedAt: Self.start, endedAt: Self.start.addingTimeInterval(1800), planned: first.structure, steps: [], rating: rating)
+            let (adjusted, adjustment) = TrainingRules.adjust(block, after: record)
+            #expect(adjustment == nil)
+            #expect(adjusted.sessions[0].status == .completed)
+            #expect(adjusted.sessions[1].structure == last.structure)
+            #expect(adjusted.revision == block.revision)
+        }
+    }
+
     @Test("Too hard at the fewest reps: more recovery instead")
     func tooHardAtFloor() {
         let block = Self.block(nextReps: 2, todayReps: 2)

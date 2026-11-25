@@ -433,6 +433,9 @@ enum SessionCues {
         let length = spokenLength(step.seconds)
         let effort = String(localized: step.effort.name).lowercased()
         let work = steps.indices.filter { steps[$0].role == .work }
+        if step.endsByAthlete {
+            return String(localized: "The test starts now. Even pace. Tap Done when you finish.")
+        }
         switch step.role {
         case .work where step.seconds < shortStep:
             let previous = steps[safe: index - 1]
@@ -500,11 +503,12 @@ enum SessionCues {
 
     /// The step's name on screen: "Rep 2 of 4", "Recover", "Warm-up".
     static func title(step: SessionStep, rep: (number: Int, total: Int)?) -> LocalizedStringResource {
+        if step.endsByAthlete { return "Test" }
         switch step.role {
-        case .work: rep.map { "Rep \($0.number) of \($0.total)" } ?? "Main set"
-        case .recovery: "Recover"
-        case .warmUp: step.effort > .easy ? "Pickup" : "Warm-up"
-        case .coolDown: "Cool-down"
+        case .work: return rep.map { "Rep \($0.number) of \($0.total)" } ?? "Main set"
+        case .recovery: return "Recover"
+        case .warmUp: return step.effort > .easy ? "Pickup" : "Warm-up"
+        case .coolDown: return "Cool-down"
         }
     }
 }

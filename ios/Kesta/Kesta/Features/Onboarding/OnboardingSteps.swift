@@ -34,7 +34,7 @@ struct OnboardingStepView: View {
     private var title: LocalizedStringResource {
         switch step {
         case .goal: "What do you want from training?"
-        case .cardio: "Which cardio can you do?"
+        case .cardio: "What do you want to train on?"
         case .routine: "How do you train now?"
         case .fitness: "Do you know your fitness?"
         case .body: "A few basics"
@@ -46,7 +46,7 @@ struct OnboardingStepView: View {
     private var why: LocalizedStringResource {
         switch step {
         case .goal: "So your plan aims at the right target."
-        case .cardio: "We only plan sessions you can do. Pick all that apply."
+        case .cardio: "Pick everything you'll use. Your plan spreads sessions across them."
         case .routine: "Your plan starts where you are."
         case .fitness: "This sets your starting point. A fitness test later makes it more accurate."
         case .body: "Heart-rate targets and fitness norms depend on these."
@@ -330,22 +330,57 @@ private struct BodyStep: View {
 private struct ScheduleStep: View {
     @Bindable var model: OnboardingModel
     private let lengths = [20, 30, 45, 60, 90]
+    private let calendar = Calendar.current
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
             VStack(alignment: .leading, spacing: Spacing.small) {
-                SectionTitle("Days you could train")
+                SectionTitle("Days a week")
+                HStack {
+                    Text(model.daysPerWeek.formatted())
+                        .font(.figure(.largeTitle))
+                        .foregroundStyle(KestaColor.ink)
+                        .contentTransition(.numericText(value: Double(model.daysPerWeek)))
+                        .animation(.snappy, value: model.daysPerWeek)
+                    Spacer()
+                    Stepper("Days a week", value: $model.daysPerWeek, in: 2...6)
+                        .labelsHidden()
+                }
+                .padding(.horizontal, Spacing.large)
+                .padding(.vertical, Spacing.small)
+                .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
+            }
+
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                SectionTitle("Days you can train")
                 WeekdayPicker(selection: $model.weekdays)
-                Text(model.weekdays.count < 2 ? "Pick at least two days. We'll choose the best ones for your level." : "We'll pick the best of these for your level, with rest between hard days.")
+                Text(model.weekdays.count < model.daysPerWeek
+                    ? "Leave at least \(model.daysPerWeek) days open, or train fewer days."
+                    : "Tap a day to rule it out. We'll keep hard days apart.")
                     .font(.footnote)
                     .foregroundStyle(KestaColor.inkMuted)
             }
+
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                SectionTitle("Long workout day")
+                let order = (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 }.filter(model.weekdays.contains)
+                FlowRow([0] + order) { weekday in
+                    ChoiceChip(
+                        title: weekday == 0 ? "No preference" : "\(calendar.shortWeekdaySymbols[weekday - 1])",
+                        isSelected: (model.longDay ?? 0) == weekday
+                    ) { model.longDay = weekday == 0 ? nil : weekday }
+                }
+            }
+
             VStack(alignment: .leading, spacing: Spacing.small) {
                 SectionTitle("Longest session that fits")
                 FlowRow(lengths) { minutes in
                     ChoiceChip(title: "\(minutes) min", isSelected: model.maxSessionMinutes == minutes) { model.maxSessionMinutes = minutes }
                 }
             }
+        }
+        .onChange(of: model.weekdays) { _, days in
+            if let long = model.longDay, !days.contains(long) { model.longDay = nil }
         }
     }
 }
@@ -518,6 +553,7 @@ extension CardioMode {
         case .elliptical: "Elliptical"
         case .airBike: "Air bike"
         case .walkHike: "Brisk walking or hiking"
+        case .swim: "Swimming"
         }
     }
 
@@ -532,6 +568,7 @@ extension CardioMode {
         case .elliptical: "figure.elliptical"
         case .airBike: "fan"
         case .walkHike: "figure.hiking"
+        case .swim: "figure.pool.swim"
         }
     }
 }

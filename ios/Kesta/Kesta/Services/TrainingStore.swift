@@ -20,8 +20,13 @@ final class TrainingStore {
         /// The last change the rules made after a session, shown on Today until the session it
         /// changed has passed.
         var lastAdjustment: PlanAdjustment?
+        /// Fitness measured since the plan started, oldest first.
+        var fitnessHistory: [FitnessEstimate]?
 
         var sessions: [CompletedSession] { history ?? [] }
+
+        /// The latest fitness: the newest test, or where the plan started.
+        var currentFitness: FitnessEstimate { fitnessHistory?.last ?? block.startingFitness }
     }
 
     private(set) var snapshot: Snapshot?
@@ -82,6 +87,27 @@ final class TrainingStore {
         if let adjustment, adjustment.kind != .asPlanned { snapshot.lastAdjustment = adjustment }
         save(snapshot)
         return adjustment
+    }
+
+    /// Changes a planned session, for example the test a fitness-test session uses.
+    func updateSession(_ id: UUID, _ change: (inout PlannedSession) -> Void) {
+        guard var snapshot else { return }
+        snapshot.block.mutateSession(id, change)
+        snapshot.block.revision += 1
+        save(snapshot)
+    }
+
+    /// Records a fitness-test result. The block's first test resets where the plan starts, and
+    /// the target with it; later tests show progress.
+    func recordFitness(_ estimate: FitnessEstimate, fromSession id: UUID) {
+        guard var snapshot else { return }
+        let firstTest = snapshot.block.sessions.first { $0.benchmark != nil }?.id == id
+        if firstTest {
+            snapshot.block.startingFitness = estimate
+            snapshot.block.targetVO2Max = TrainingRules.targetVO2Max(starting: estimate.vo2Max, level: snapshot.block.level, weeks: snapshot.block.weeks.count)
+        }
+        snapshot.fitnessHistory = (snapshot.fitnessHistory ?? []) + [estimate]
+        save(snapshot)
     }
 
     /// Adds the coach's note to a finished session.

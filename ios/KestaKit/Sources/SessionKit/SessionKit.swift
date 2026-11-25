@@ -32,7 +32,8 @@ public struct SessionEngine: Sendable {
     public private(set) var endedEarly = false
 
     public init(structure: SessionStructure) {
-        steps = structure.steps.filter { $0.seconds > 0 || $0.measure == .open }
+        // Distance and open steps have no set time but are real steps: the athlete ends them.
+        steps = structure.steps.filter { $0.seconds > 0 || $0.measure != .time(seconds: 0) }
         spent = Array(repeating: 0, count: steps.count)
         skipped = Array(repeating: false, count: steps.count)
         if steps.isEmpty { isFinished = true }

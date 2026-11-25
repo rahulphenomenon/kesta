@@ -34,7 +34,7 @@ service cloud.firestore {
         allow read, delete: if isOwner(uid);
         allow create, update: if isOwner(uid)
           && request.resource.data.keys().hasAll(['schemaVersion', 'updatedAt', 'block', 'notes'])
-          && request.resource.data.keys().hasOnly(['schemaVersion', 'updatedAt', 'block', 'notes', 'authorship', 'history', 'lastAdjustment'])
+          && request.resource.data.keys().hasOnly(['schemaVersion', 'updatedAt', 'block', 'notes', 'authorship', 'history', 'lastAdjustment', 'fitnessHistory'])
           && request.resource.data.schemaVersion == 1
           && request.resource.data.updatedAt == request.time
           && request.resource.data.block is map
@@ -42,7 +42,8 @@ service cloud.firestore {
           && request.resource.data.notes is list
           && (!('authorship' in request.resource.data) || request.resource.data.authorship is map)
           && (!('history' in request.resource.data) || request.resource.data.history is list)
-          && (!('lastAdjustment' in request.resource.data) || request.resource.data.lastAdjustment is map);
+          && (!('lastAdjustment' in request.resource.data) || request.resource.data.lastAdjustment is map)
+          && (!('fitnessHistory' in request.resource.data) || request.resource.data.fitnessHistory is list);
       }
     }
 

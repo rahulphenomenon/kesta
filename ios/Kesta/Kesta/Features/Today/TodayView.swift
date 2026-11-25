@@ -184,8 +184,12 @@ private struct SessionCard: View {
             StructureStrip(structure: session.structure)
                 .frame(height: 64)
 
+            if session.benchmark != nil {
+                TestChooser(session: session, store: store)
+            }
+
             StatRow {
-                Stat(value: "\(session.structure.totalMinutes)", unit: "min")
+                Stat(value: "\(session.displayMinutes)", unit: "min")
                 Stat(value: String(localized: session.structure.peakEffort.name).lowercased(), unit: "peak effort")
                 Stat(value: "\(session.structure.peakEffort.rpe.lowerBound)–\(session.structure.peakEffort.rpe.upperBound)", unit: "rpe")
             }

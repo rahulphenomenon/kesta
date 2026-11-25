@@ -16,6 +16,11 @@ struct SessionRow: View {
                 .foregroundStyle(DayLabel.isToday(session.date) ? KestaColor.signal : KestaColor.inkMuted)
                 .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? nil : 76, alignment: .leading)
             HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+                Image(systemName: session.mode.symbol)
+                    .font(.subheadline)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .frame(width: 22)
+                    .accessibilityLabel(Text(session.mode.name))
                 Text(SessionCopy.name(for: session))
                     .font(.body)
                     .foregroundStyle(session.status == .planned ? KestaColor.ink : KestaColor.inkMuted)
@@ -30,11 +35,11 @@ struct SessionRow: View {
             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: Spacing.small) }
             HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
                 EffortMeter(level: session.structure.peakEffort)
-                Text("\(session.structure.totalMinutes)′")
+                Text("\(session.displayMinutes)′")
                     .font(.numeral(.subheadline))
                     .foregroundStyle(KestaColor.inkMuted)
                     .frame(minWidth: 32, alignment: .trailing)
-                    .accessibilityLabel(Text("\(session.structure.totalMinutes) minutes"))
+                    .accessibilityLabel(Text("\(session.displayMinutes) minutes"))
             }
         }
         .padding(.vertical, Spacing.medium)

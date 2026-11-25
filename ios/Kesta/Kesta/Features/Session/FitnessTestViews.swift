@@ -1,0 +1,148 @@
+import SwiftUI
+import TrainingKit
+
+/// Picks the test for a fitness-test session, from the tests the athlete's equipment allows.
+struct TestChooser: View {
+    let session: PlannedSession
+    let store: TrainingStore
+
+    var body: some View {
+        if let current = session.benchmark, let profile = store.snapshot?.profile {
+            let capped = TrainingRules.intensityCap(for: profile) < .hard
+            let tests = BenchmarkTest.available(for: profile.modes, capped: capped)
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                if tests.count > 1 {
+                    Text("Choose your test")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(KestaColor.inkMuted)
+                    FlowRow(tests) { test in
+                        ChoiceChip(title: test.title, isSelected: test == current) {
+                            choose(test, profile: profile, capped: capped)
+                        }
+                    }
+                }
+                Text(current.instructions)
+                    .font(.body)
+                    .foregroundStyle(KestaColor.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func choose(_ test: BenchmarkTest, profile: AthleteProfile, capped: Bool) {
+        store.updateSession(session.id) { planned in
+            planned.benchmark = test
+            planned.mode = test.mode(from: profile.modes)
+            planned.structure = TrainingRules.clamp(test.structure, to: TrainingRules.intensityCap(for: profile))
+        }
+    }
+}
+
+/// After a fitness test: the result, which becomes a VO2 max estimate labelled with the test.
+struct TestResultCard: View {
+    let test: BenchmarkTest
+    let record: SessionRecord
+    let store: TrainingStore
+    @State private var distance = ""
+    @State private var minutes = ""
+    @State private var seconds = ""
+    @State private var heartRate = ""
+    @State private var watts = ""
+    @State private var saved: FitnessEstimate?
+    @State private var invalid = false
+    @FocusState private var focus: InputField?
+
+    private var usesMetric: Bool { Locale.current.measurementSystem == .metric }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.medium) {
+            Text("Your result")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(KestaColor.ink)
+                .accessibilityAddTraits(.isHeader)
+            if let saved {
+                StatRow {
+                    Stat(value: saved.vo2Max.formatted(.number.precision(.fractionLength(1))), unit: "vo2 max", style: .largeTitle)
+                    if let start = store.snapshot?.block.startingFitness, start != saved {
+                        let change = saved.vo2Max - start.vo2Max
+                        Stat(value: change.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always())), unit: "since the start", style: .largeTitle)
+                    }
+                }
+                Text("From your \(Text(test.title).foregroundStyle(KestaColor.ink)), \(Text(saved.measuredAt, format: .dateTime.day().month(.abbreviated))). An estimate from a published formula.")
+                    .font(.footnote)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                fields
+                if invalid {
+                    Text("That's outside what this test can score. Check the numbers.")
+                        .font(.footnote)
+                        .foregroundStyle(KestaColor.signal)
+                }
+                Button("Save result", action: save)
+                    .buttonStyle(.secondary)
+                    .disabled(!canSave)
+            }
+        }
+        .card()
+        .onAppear(perform: prefill)
+    }
+
+    @ViewBuilder private var fields: some View {
+        switch test {
+        case .cooper12Minute:
+            NumberField(label: "Distance", text: $distance, unit: usesMetric ? "m" : "mi", allowsDecimal: !usesMetric, field: .cooperDistance, focus: $focus)
+        case .oneAndHalfMile, .rockportWalk:
+            HStack(spacing: Spacing.small) {
+                NumberField(label: "Minutes", text: $minutes, unit: "min", field: .mileMinutes, focus: $focus)
+                NumberField(label: "Seconds", text: $seconds, unit: "s", field: .mileSeconds, focus: $focus)
+            }
+            if test == .rockportWalk {
+                NumberField(label: "Heart rate at the end", text: $heartRate, unit: "bpm", field: .hrMax, focus: $focus)
+            }
+        case .cyclingRamp:
+            NumberField(label: "Last full minute", text: $watts, unit: "W", field: .weight, focus: $focus)
+        }
+    }
+
+    private var canSave: Bool {
+        switch test {
+        case .cooper12Minute: !distance.isEmpty
+        case .oneAndHalfMile: !minutes.isEmpty
+        case .rockportWalk: !minutes.isEmpty && !heartRate.isEmpty
+        case .cyclingRamp: !watts.isEmpty
+        }
+    }
+
+    /// Fills what the session measured: the test's time, and heart rate when it was measured.
+    private func prefill() {
+        guard let step = record.steps.first(where: { $0.role == .work }) else { return }
+        if test == .oneAndHalfMile || test == .rockportWalk, step.actualSeconds > 0 {
+            minutes = String(step.actualSeconds / 60)
+            seconds = String(step.actualSeconds % 60)
+        }
+        if test == .rockportWalk, record.heartRateProvenance != .demo, let end = step.peakHeartRate {
+            heartRate = String(end)
+        }
+    }
+
+    private func number(_ text: String) -> Double? { Double(text.replacingOccurrences(of: ",", with: ".")) }
+
+    private func save() {
+        let result: BenchmarkResult? = switch test {
+        case .cooper12Minute: number(distance).map { .cooper(distanceMeters: usesMetric ? $0 : $0 * 1609.344) }
+        case .oneAndHalfMile: number(minutes).map { .oneAndHalfMile(minutes: $0 + (number(seconds) ?? 0) / 60) }
+        case .rockportWalk: number(minutes).flatMap { m in Int(heartRate).map { .rockport(minutes: m + (number(seconds) ?? 0) / 60, endHeartRate: $0) } }
+        case .cyclingRamp: number(watts).map { .ramp(peakWatts: $0) }
+        }
+        guard let profile = store.snapshot?.profile, let result,
+              let vo2 = result.vo2Max(for: profile, on: .now)
+        else {
+            invalid = true
+            return
+        }
+        let estimate = FitnessEstimate(vo2Max: vo2, source: .benchmark(test), measuredAt: .now)
+        if let planned = record.plannedSessionID { store.recordFitness(estimate, fromSession: planned) }
+        withAnimation(.kesta) { saved = estimate }
+    }
+}

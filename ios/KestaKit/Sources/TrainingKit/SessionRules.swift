@@ -228,7 +228,9 @@ extension TrainingRules {
         }
         let rating = record.rating
         // A cut session steps back whether or not it was rated (§4); otherwise a rating decides.
-        guard rating != nil || record.cutShort,
+        // A fitness test measures; it never moves the training load.
+        guard record.archetype != .benchmark,
+              rating != nil || record.cutShort,
               let next = block.sessions.first(where: { $0.status == .planned && $0.archetype == record.archetype && $0.date > record.startedAt && $0.id != record.plannedSessionID })
         else { return (block, nil) }
 
@@ -255,7 +257,7 @@ extension TrainingRules {
 }
 
 extension TrainingBlock {
-    mutating func mutateSession(_ id: UUID, _ change: (inout PlannedSession) -> Void) {
+    public mutating func mutateSession(_ id: UUID, _ change: (inout PlannedSession) -> Void) {
         for week in weeks.indices {
             if let index = weeks[week].sessions.firstIndex(where: { $0.id == id }) {
                 change(&weeks[week].sessions[index])

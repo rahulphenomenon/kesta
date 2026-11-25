@@ -88,6 +88,9 @@ final class PlanSync {
                 if let adjustment = snapshot.lastAdjustment {
                     blockData["lastAdjustment"] = try Firestore.Encoder().encode(adjustment)
                 }
+                if let fitness = snapshot.fitnessHistory, !fitness.isEmpty {
+                    blockData["fitnessHistory"] = try fitness.map { try Firestore.Encoder().encode($0) }
+                }
                 batch.setData(blockData, forDocument: blocks.document(blockID))
                 batch.updateData([
                     "profile": try Firestore.Encoder().encode(snapshot.profile),
@@ -139,9 +142,10 @@ final class PlanSync {
         // Finished sessions are a bonus: if they can't be read, the plan still restores.
         let history = (data["history"] as? [Any])?.compactMap { try? decoder.decode(CompletedSession.self, from: $0) }
         let lastAdjustment = data["lastAdjustment"].flatMap { try? decoder.decode(PlanAdjustment.self, from: $0) }
+        let fitnessHistory = (data["fitnessHistory"] as? [Any])?.compactMap { try? decoder.decode(FitnessEstimate.self, from: $0) }
         isRestoring = true
         defer { isRestoring = false }
-        training.save(TrainingStore.Snapshot(profile: profile, block: block, notes: notes, authorship: authorship, history: history, lastAdjustment: lastAdjustment))
+        training.save(TrainingStore.Snapshot(profile: profile, block: block, notes: notes, authorship: authorship, history: history, lastAdjustment: lastAdjustment, fitnessHistory: fitnessHistory))
         state = .synced(pendingWrites: false)
         logger.info("Restored the plan from the account")
     }

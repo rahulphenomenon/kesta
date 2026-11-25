@@ -100,3 +100,15 @@ public enum BenchmarkResult: Hashable, Codable, Sendable {
         }
     }
 }
+
+extension PlannedSession {
+    /// Minutes to show: a test's typical length, since its test step has no set time.
+    public var displayMinutes: Int { benchmark?.typicalMinutes ?? structure.totalMinutes }
+}
+
+extension SessionStep {
+    /// Whether the athlete ends this step (a distance or open step) rather than the clock.
+    public var endsByAthlete: Bool {
+        if case .time = measure { false } else { true }
+    }
+}

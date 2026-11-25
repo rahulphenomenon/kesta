@@ -156,8 +156,14 @@ struct LiveSessionView: View {
             ) {
                 model.togglePause()
             }
-            ControlButton(title: "Skip", symbol: "forward.end.fill", enabled: model.phase == .running) {
-                model.skip()
+            if model.engine.current?.endsByAthlete == true {
+                ControlButton(title: "Done", symbol: "checkmark", prominent: false, enabled: model.phase == .running) {
+                    model.skip()
+                }
+            } else {
+                ControlButton(title: "Skip", symbol: "forward.end.fill", enabled: model.phase == .running) {
+                    model.skip()
+                }
             }
         }
         .padding(.horizontal, Spacing.page)
@@ -180,8 +186,8 @@ private struct ReadyView: View {
                     .font(.largeTitle.weight(.semibold))
                     .foregroundStyle(KestaColor.ink)
                 Text(model.session.structure.peakEffort.isHard
-                    ? "\(model.session.structure.totalMinutes) min, up to \(Text(model.session.structure.peakEffort.name).foregroundStyle(KestaColor.ink))"
-                    : "\(model.session.structure.totalMinutes) min at \(Text(model.session.structure.peakEffort.name).foregroundStyle(KestaColor.ink))")
+                    ? "\(model.session.displayMinutes) min, up to \(Text(model.session.structure.peakEffort.name).foregroundStyle(KestaColor.ink))"
+                    : "\(model.session.displayMinutes) min at \(Text(model.session.structure.peakEffort.name).foregroundStyle(KestaColor.ink))")
                     .font(.body)
                     .foregroundStyle(KestaColor.inkMuted)
             }
@@ -303,25 +309,38 @@ private struct RunningView: View {
 
                 Spacer(minLength: Spacing.large)
 
-                Text(Duration.seconds((engine.remaining ?? 0).rounded(.up)), format: .time(pattern: .minuteSecond))
+                // Steps the athlete ends count up; timed steps count down.
+                Text(Duration.seconds((engine.remaining ?? engine.stepElapsed).rounded(engine.remaining == nil ? .down : .up)), format: .time(pattern: .minuteSecond))
                     .font(.system(size: 112, weight: .light, design: .monospaced))
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
                     .foregroundStyle(engine.isPaused ? KestaColor.inkMuted : KestaColor.ink)
                     .contentTransition(.numericText(countsDown: true))
-                    .animation(reduceMotion ? nil : .kestaFade, value: Int((engine.remaining ?? 0).rounded(.up)))
-                    .accessibilityLabel(Text("\(Duration.seconds((engine.remaining ?? 0).rounded(.up)), format: .units(allowed: [.minutes, .seconds], width: .wide)) left"))
+                    .animation(reduceMotion ? nil : .kestaFade, value: Int(engine.remaining ?? engine.stepElapsed))
+                    .accessibilityLabel(engine.remaining == nil
+                        ? Text("\(Duration.seconds(engine.stepElapsed.rounded(.down)), format: .units(allowed: [.minutes, .seconds], width: .wide)) so far")
+                        : Text("\(Duration.seconds((engine.remaining ?? 0).rounded(.up)), format: .units(allowed: [.minutes, .seconds], width: .wide)) left"))
                     .accessibilityAddTraits(.updatesFrequently)
 
-                ProgressLine(progress: engine.stepProgress, tint: isWork ? KestaColor.signal : KestaColor.ink)
-                    .padding(.top, Spacing.small)
+                if step.endsByAthlete, let test = model.session.benchmark {
+                    Text(test.instructions)
+                        .font(.subheadline)
+                        .foregroundStyle(KestaColor.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, Spacing.small)
+                } else {
+                    ProgressLine(progress: engine.stepProgress, tint: isWork ? KestaColor.signal : KestaColor.ink)
+                        .padding(.top, Spacing.small)
+                }
 
                 HStack(alignment: .firstTextBaseline) {
                     if engine.isPaused {
                         Text("Paused")
                             .foregroundStyle(KestaColor.ink)
                     } else if let next = engine.next {
-                        Text("Next  \(Text(SessionCues.title(step: next, rep: engine.rep(at: engine.index + 1))).foregroundStyle(KestaColor.ink))  \(Text(Duration.seconds(next.seconds), format: .time(pattern: .minuteSecond)))")
+                        Text(next.endsByAthlete
+                            ? "Next  \(Text(SessionCues.title(step: next, rep: engine.rep(at: engine.index + 1))).foregroundStyle(KestaColor.ink))"
+                            : "Next  \(Text(SessionCues.title(step: next, rep: engine.rep(at: engine.index + 1))).foregroundStyle(KestaColor.ink))  \(Text(Duration.seconds(next.seconds), format: .time(pattern: .minuteSecond)))")
                             .foregroundStyle(KestaColor.inkMuted)
                     } else {
                         Text("Last step")

@@ -288,25 +288,15 @@ public struct RuleBasedPlanner: Sendable {
         let test = BenchmarkTest.preferred(for: profile.modes, capped: capped)
         guard test.typicalMinutes <= maxMinutes else { return }
         let positions = weeks.indices.flatMap { week in weeks[week].sessions.indices.map { (week, $0) } }
-        guard positions.count >= 4, let firstWeek = weeks.first, let lastWeek = weeks.last else { return }
-        // Prefer an easy day with no hard session either side, so the week keeps its training.
-        func clear(_ week: Int, _ index: Int) -> Bool {
-            let session = weeks[week].sessions[index]
-            guard !session.isHard else { return false }
-            return !weeks.flatMap(\.sessions).contains { other in
-                other.isHard && abs(other.date.timeIntervalSince(session.date)) < 1.5 * 86_400
-            }
-        }
+        guard positions.count >= 4 else { return }
+        // The very first and last sessions, as the athlete asked. A test replacing a hard
+        // session is that week's hard work; neighbours are eased below.
         var targets: [(Int, Int)] = []
         switch fitness.source {
         case .lab, .benchmark: break
-        default:
-            let first = firstWeek.sessions.indices.first { clear(0, $0) }.map { (0, $0) } ?? positions[0]
-            targets.append(first)
+        default: targets.append(positions[0])
         }
-        let lastIndex = weeks.count - 1
-        let last = lastWeek.sessions.indices.reversed().first { clear(lastIndex, $0) }.map { (lastIndex, $0) } ?? positions[positions.count - 1]
-        targets.append(last)
+        targets.append(positions[positions.count - 1])
         for (week, index) in targets {
             let old = weeks[week].sessions[index]
             weeks[week].sessions[index] = PlannedSession(

@@ -28,6 +28,10 @@ struct DebriefView: View {
             VStack(alignment: .leading, spacing: Spacing.xxLarge) {
                 SessionReceipt(record: record)
 
+                if let test = store.snapshot?.block.sessions.first(where: { $0.id == record.plannedSessionID })?.benchmark {
+                    TestResultCard(test: test, record: record, store: store)
+                }
+
                 VStack(alignment: .leading, spacing: Spacing.medium) {
                     Text("How did it feel?")
                         .font(.title3.weight(.semibold))

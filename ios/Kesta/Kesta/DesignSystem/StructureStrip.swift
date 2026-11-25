@@ -12,7 +12,7 @@ struct StructureStrip: View {
     var currentProgress: Double = 0
 
     init(structure: SessionStructure, current: Int? = nil, currentProgress: Double = 0) {
-        steps = structure.steps.filter { $0.seconds > 0 }
+        steps = structure.steps.filter { $0.seconds > 0 || $0.endsByAthlete }
         self.current = current
         self.currentProgress = currentProgress
     }
@@ -25,13 +25,15 @@ struct StructureStrip: View {
 
     var body: some View {
         Canvas { context, size in
-            let total = CGFloat(steps.map(\.seconds).reduce(0, +))
+            // A step the athlete ends has no set time; draw it as ten minutes.
+            let widths = steps.map { CGFloat($0.endsByAthlete ? 600 : $0.seconds) }
+            let total = widths.reduce(0, +)
             guard total > 0 else { return }
             let gap: CGFloat = steps.count > 40 ? 1 : 2
             let usable = size.width - gap * CGFloat(max(steps.count - 1, 0))
             var x: CGFloat = 0
             for (index, step) in steps.enumerated() {
-                let width = max(usable * CGFloat(step.seconds) / total, 1)
+                let width = max(usable * widths[index] / total, 1)
                 let height = size.height * step.effort.profileHeight
                 let rect = CGRect(x: x, y: size.height - height, width: width, height: height)
                 var color = step.effort.color

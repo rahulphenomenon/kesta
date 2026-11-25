@@ -3,8 +3,18 @@ import TrainingKit
 
 /// Every step of a session, the way a coach writes it.
 struct SessionDetailView: View {
-    let session: PlannedSession
+    private let initial: PlannedSession
     let store: TrainingStore
+
+    init(session: PlannedSession, store: TrainingStore) {
+        initial = session
+        self.store = store
+    }
+
+    /// The session as stored now, so a change (such as the test) shows at once.
+    private var session: PlannedSession {
+        store.snapshot?.block.sessions.first { $0.id == initial.id } ?? initial
+    }
 
     var body: some View {
         ScrollView {
@@ -25,6 +35,10 @@ struct SessionDetailView: View {
                 StructureStrip(structure: session.structure)
                     .frame(height: 88)
 
+                if session.benchmark != nil {
+                    TestChooser(session: session, store: store)
+                }
+
                 VStack(spacing: 0) {
                     ForEach(Array(SessionSection.sections(of: session.structure).enumerated()), id: \.offset) { index, section in
                         if index > 0 { DottedRule() }
@@ -35,7 +49,7 @@ struct SessionDetailView: View {
                         Text("Total")
                             .font(.headline)
                         Spacer()
-                        Text("\(session.structure.totalMinutes) min")
+                        Text("\(session.displayMinutes) min")
                             .font(.numeral(.headline))
                     }
                     .foregroundStyle(KestaColor.ink)

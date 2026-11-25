@@ -145,6 +145,10 @@ nonisolated final class WorkoutRecorder: NSObject, HKWorkoutSessionDelegate, HKL
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = mode.workoutActivityType
         configuration.locationType = mode.isOutdoor ? .outdoor : .indoor
+        if mode == .swim {
+            configuration.swimmingLocationType = .pool
+            configuration.lapLength = HKQuantity(unit: .meter(), doubleValue: 25)
+        }
         session = try HKWorkoutSession(healthStore: store, configuration: configuration)
         builder = session.associatedWorkoutBuilder()
         builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: configuration)
@@ -212,6 +216,7 @@ extension CardioMode {
         case .skiErg: .crossCountrySkiing
         case .elliptical: .elliptical
         case .walkHike: .hiking
+        case .swim: .swimming
         }
     }
 }

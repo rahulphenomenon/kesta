@@ -12,7 +12,7 @@ struct PlanView: View {
                     if let block = store.snapshot?.block {
                         let current = currentWeekIndex(in: block)
                         VStack(alignment: .leading, spacing: Spacing.xLarge) {
-                            BlockSummary(block: block, currentWeek: current)
+                            BlockSummary(block: block, fitness: store.snapshot?.currentFitness ?? block.startingFitness, currentWeek: current)
                             LazyVStack(alignment: .leading, spacing: Spacing.xxLarge, pinnedViews: [.sectionHeaders]) {
                                 ForEach(block.weeks) { week in
                                     Section {
@@ -58,13 +58,14 @@ struct PlanView: View {
 /// Where the block is going: fitness now, the target, and how far through.
 private struct BlockSummary: View {
     let block: TrainingBlock
+    let fitness: FitnessEstimate
     let currentWeek: Int
 
     var body: some View {
         let done = block.sessions.filter { $0.status == .completed }.count
         VStack(alignment: .leading, spacing: Spacing.large) {
             StatRow {
-                Stat(value: block.startingFitness.vo2Max.formatted(.number.precision(.fractionLength(1))), unit: "vo2 max now", style: .title)
+                Stat(value: fitness.vo2Max.formatted(.number.precision(.fractionLength(1))), unit: "vo2 max now", style: .title)
                 Stat(value: block.targetVO2Max.formatted(.number.precision(.fractionLength(1))), unit: "target", style: .title)
             }
             VStack(alignment: .leading, spacing: Spacing.small) {

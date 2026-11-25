@@ -56,7 +56,11 @@ final class OnboardingModel {
     var hrMax = ""
     var hrRest = ""
     // Step 6
-    var weekdays: Set<Int> = []
+    /// Days the athlete can train. All of them until they rule some out.
+    var weekdays: Set<Int> = Set(1...7)
+    var daysPerWeek = 3
+    /// The weekday for the long workout, or `nil` for no preference.
+    var longDay: Int?
     var maxSessionMinutes: Int?
     // Step 7
     var health = HealthScreen()
@@ -127,7 +131,7 @@ final class OnboardingModel {
         case .routine: (sessionsPerWeek == 0 || typicalMinutes != nil) && usualEffort != nil
         case .fitness: fitnessValue != nil || fitnessAnswer == .notSure
         case .body: bodyIssue == nil && parsedBody != nil
-        case .schedule: weekdays.count >= 2 && maxSessionMinutes != nil
+        case .schedule: weekdays.count >= daysPerWeek && daysPerWeek >= 2 && maxSessionMinutes != nil
         case .health: true
         }
     }
@@ -219,7 +223,12 @@ final class OnboardingModel {
             heightCm: body.heightCm,
             hrMax: heartRates?.max.map { Measured($0, provenance: .measured(source: "Entered by you"), recordedAt: date) },
             hrRest: heartRates?.rest.map { Measured($0, provenance: .measured(source: "Entered by you"), recordedAt: date) } ?? usedHealthRestingHeartRate,
-            availability: Availability(weekdays: weekdays, maxSessionMinutes: maxSessionMinutes),
+            availability: Availability(
+                weekdays: weekdays,
+                maxSessionMinutes: maxSessionMinutes,
+                sessionsPerWeek: daysPerWeek,
+                longDay: longDay.flatMap { weekdays.contains($0) ? $0 : nil }
+            ),
             health: health,
             eventDate: goal == .trainForEvent ? eventDate : nil
         )

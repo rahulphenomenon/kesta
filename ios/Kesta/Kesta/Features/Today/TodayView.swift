@@ -70,7 +70,7 @@ struct TodayView: View {
             Group {
                 if let session {
                     if session.status == .completed {
-                        DoneSummary(session: session, completed: store.completed(for: session.id), zoom: zoom)
+                        DoneSummary(session: session, completed: store.completed(for: session.id), testResult: Self.testResult(for: session, in: store), zoom: zoom)
                     } else {
                         SessionHero(session: session, store: store, zoom: zoom)
                     }
@@ -130,6 +130,14 @@ struct TodayView: View {
 
     /// The seven days of the calendar week containing `date`, starting on the locale's first
     /// weekday.
+    /// The VO2 max a fitness test gave, measured the day it was done.
+    static func testResult(for session: PlannedSession, in store: TrainingStore) -> FitnessEstimate? {
+        guard let test = session.benchmark, let done = store.completed(for: session.id)?.record.endedAt else { return nil }
+        return store.snapshot?.fitnessHistory?.last {
+            $0.source == .benchmark(test) && Calendar.current.isDate($0.measuredAt, inSameDayAs: done)
+        }
+    }
+
     static func calendarWeek(containing date: Date, calendar: Calendar = .current) -> [Date] {
         guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return [] }
         return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: interval.start) }
@@ -274,6 +282,8 @@ private struct SessionHero: View {
 private struct DoneSummary: View {
     let session: PlannedSession
     let completed: CompletedSession?
+    /// For a fitness test: the VO2 max it gave, once the result was saved.
+    let testResult: FitnessEstimate?
     let zoom: Namespace.ID
 
     var body: some View {
@@ -323,6 +333,9 @@ private struct DoneSummary: View {
 
             PerforatedRule()
             VStack(spacing: Spacing.small) {
+                if let testResult {
+                    line("vo2 max", testResult.vo2Max.formatted(.number.precision(.fractionLength(1))))
+                }
                 line("time", Duration.seconds(record.activeSeconds).formatted(.time(pattern: .minuteSecond)))
                 if record.plannedWorkReps > 1 {
                     line("reps", "\(record.completedWorkReps)/\(record.plannedWorkReps)")

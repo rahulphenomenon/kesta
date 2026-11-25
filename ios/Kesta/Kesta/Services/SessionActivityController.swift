@@ -28,13 +28,18 @@ final class SessionActivityController {
     }
 
     func start(session: PlannedSession, engine: SessionEngine) {
-        guard activityID == nil, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard activityID == nil else { return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            logger.notice("Live Activities are off for Kesta")
+            return
+        }
         let attributes = SessionActivityAttributes(
             title: String(localized: SessionCopy.name(for: session)),
             mode: String(localized: session.mode.name)
         )
         do {
             activityID = try Activity.request(attributes: attributes, content: content(engine)).id
+            logger.notice("Live Activity started")
         } catch {
             logger.error("Couldn't start the Live Activity: \(String(describing: type(of: error)), privacy: .public)")
         }

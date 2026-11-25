@@ -82,13 +82,16 @@ final class LiveSessionModel {
     @ObservationIgnored private var listening: Task<Void, Never>?
     @ObservationIgnored private var stopping: Task<Void, Never>?
     private let health: HealthService?
+    /// The coach's prepared voice for this session's cues, when there is one.
+    let voice: CueVoice?
     /// The last measured reading and when it arrived. Older than `measuredFreshness`, it's stale.
     private var measured: (bpm: Int, at: ContinuousClock.Instant)?
     private static let measuredFreshness: Duration = .seconds(15)
 
-    init(session: PlannedSession, profile: AthleteProfile, coach: any Coach, health: HealthService? = nil, simulatedHeartRate: Bool = false, speed: Double = 1, heartRunsHigh: Bool = false) {
+    init(session: PlannedSession, profile: AthleteProfile, coach: any Coach, health: HealthService? = nil, voice: CueVoice? = nil, simulatedHeartRate: Bool = false, speed: Double = 1, heartRunsHigh: Bool = false) {
         self.session = session
         self.coach = coach
+        self.voice = voice
         self.speed = speed
         self.health = health
         heartSource = simulatedHeartRate ? .demo : (health?.access == .asked ? .health : .none)
@@ -104,9 +107,18 @@ final class LiveSessionModel {
 
     // MARK: - Controls
 
+    /// Prepares the coach's voice for this session's cues while the athlete reads the start
+    /// screen. Lines not ready in time use the iPhone's voice.
+    func prepareVoice() async {
+        guard let voice else { return }
+        await voice.prepare(SessionCues.allLines(for: engine.steps))
+        speaker.prepared = voice.files
+    }
+
     func begin() {
         guard phase == .ready else { return }
         speaker.isEnabled = cuesEnabled
+        if let voice { speaker.prepared = voice.files }
         speaker.activate()
         // Load the on-device model now, so a mid-session line comes back quickly.
         Task { [coach] in await coach.prewarm() }
@@ -115,7 +127,7 @@ final class LiveSessionModel {
             for count in stride(from: 3, through: 1, by: -1) {
                 self?.phase = .countdown(count)
                 self?.countdownTick += 1
-                self?.speaker.say(String(count), urgent: true)
+                self?.speaker.say(SessionCues.number(count), urgent: true)
                 try? await Task.sleep(for: .seconds(1))
                 if Task.isCancelled { return }
             }
@@ -348,7 +360,7 @@ final class LiveSessionModel {
                 guard !quiet else { continue }
                 countdownTick += 1
                 if engine.next?.role == .work || engine.current?.role == .work {
-                    speaker.say(String(seconds), urgent: true)
+                    speaker.say(SessionCues.number(seconds), urgent: true)
                 }
             case .halfway:
                 if !quiet { speaker.say(String(localized: "Halfway.")) }
@@ -404,20 +416,36 @@ final class LiveSessionModel {
     // MARK: - Spoken cues
 
     private func announce(step index: Int) {
-        guard let step = engine.steps[safe: index] else { return }
-        speaker.say(SessionCues.spoken(step: step, rep: engine.rep(at: index), next: engine.steps[safe: index + 1]), urgent: true)
+        guard let line = SessionCues.spoken(at: index, in: engine.steps) else { return }
+        speaker.say(line, urgent: true)
     }
 }
 
 /// The words for each step, spoken and shown.
 enum SessionCues {
-    static func spoken(step: SessionStep, rep: (number: Int, total: Int)?, next: SessionStep?) -> String {
+    /// Reps shorter than this get brief cues: a 30-second rep can't wait for a sentence.
+    static let shortStep = 60
+
+    /// What's said when step `index` starts. Long steps get a sentence; short reps get a word,
+    /// with a sentence only for the first rep of a set and the last rep.
+    static func spoken(at index: Int, in steps: [SessionStep]) -> String? {
+        guard let step = steps[safe: index] else { return nil }
         let length = spokenLength(step.seconds)
         let effort = String(localized: step.effort.name).lowercased()
+        let work = steps.indices.filter { steps[$0].role == .work }
         switch step.role {
+        case .work where step.seconds < shortStep:
+            let previous = steps[safe: index - 1]
+            if work.last == index { return String(localized: "Last one. Go.") }
+            if previous == nil || previous?.role != .recovery || (previous?.seconds ?? 0) >= shortStep {
+                return String(localized: "\(length) \(effort), then easy. Go.")
+            }
+            return String(localized: "Go.")
+        case .recovery where step.seconds < shortStep:
+            return String(localized: "Ease off.")
         case .work:
-            if let rep {
-                return String(localized: "Rep \(rep.number) of \(rep.total). \(length), \(effort).")
+            if work.count > 1, let position = work.firstIndex(of: index) {
+                return String(localized: "Rep \(position + 1) of \(work.count). \(length), \(effort).")
             }
             return String(localized: "\(length), \(effort).")
         case .recovery:
@@ -428,6 +456,35 @@ enum SessionCues {
                 : String(localized: "Warm up. \(length), \(effort).")
         case .coolDown:
             return String(localized: "Cool down. \(length), \(effort).")
+        }
+    }
+
+    /// Lines spoken outside any one step.
+    static var fixedLines: [String] {
+        [
+            String(localized: "Three"), String(localized: "Two"), String(localized: "One"),
+            String(localized: "Halfway."), String(localized: "Paused"), String(localized: "Resumed"),
+            String(localized: "That's the session done."),
+        ]
+    }
+
+    /// Every line a session may speak, so they can be prepared before it starts: each step's cue,
+    /// the same cues after the rules shorten the reps, and the fixed lines.
+    static func allLines(for steps: [SessionStep]) -> [String] {
+        var lines = fixedLines
+        let shortened = TrainingRules.apply(.shortenReps(percent: TrainingRules.shortenRepsPercent), to: steps, after: 0)
+        for set in [steps, shortened] {
+            for index in set.indices { if let line = spoken(at: index, in: set) { lines.append(line) } }
+        }
+        var seen = Set<String>()
+        return lines.filter { seen.insert($0).inserted }
+    }
+
+    static func number(_ value: Int) -> String {
+        switch value {
+        case 3: String(localized: "Three")
+        case 2: String(localized: "Two")
+        default: String(localized: "One")
         }
     }
 

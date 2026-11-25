@@ -12,7 +12,7 @@ struct SessionFlowView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(session: PlannedSession, profile: AthleteProfile, store: TrainingStore, coach: any Coach, health: HealthService, developer: DeveloperSettings) {
+    init(session: PlannedSession, profile: AthleteProfile, store: TrainingStore, coach: any Coach, health: HealthService, voice: CueVoice?, developer: DeveloperSettings) {
         self.store = store
         self.coach = coach
         #if DEBUG
@@ -25,6 +25,7 @@ struct SessionFlowView: View {
             profile: profile,
             coach: coach,
             health: health,
+            voice: voice,
             simulatedHeartRate: developer.simulatedHeartRate,
             speed: speed,
             heartRunsHigh: developer.demoHeartRunsHigh
@@ -186,9 +187,14 @@ private struct ReadyView: View {
             }
             StructureStrip(structure: model.session.structure)
                 .frame(height: 64)
-            Toggle("Voice cues", isOn: $model.cuesEnabled)
-                .font(.body)
-                .tint(KestaColor.signal)
+            VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                Toggle("Voice cues", isOn: $model.cuesEnabled)
+                    .font(.body)
+                    .tint(KestaColor.signal)
+                if model.cuesEnabled, let voice = model.voice {
+                    VoiceStatus(state: voice.state)
+                }
+            }
             HeartSourceNote(model: model)
             Spacer()
             Button("Start") { model.begin() }
@@ -196,6 +202,32 @@ private struct ReadyView: View {
         }
         .padding(.horizontal, Spacing.page)
         .padding(.bottom, Spacing.large)
+        .task { await model.prepareVoice() }
+    }
+}
+
+/// Which voice will speak the cues: the coach's cloud voice, prepared now, or the iPhone's.
+private struct VoiceStatus: View {
+    let state: CueVoice.State
+
+    var body: some View {
+        Group {
+            switch state {
+            case .idle:
+                EmptyView()
+            case .preparing(let done, let total):
+                Label("preparing coach voice \(done)/\(total)", systemImage: "cloud")
+            case .ready:
+                Label("coach voice ready · cloud", systemImage: "cloud")
+            case .partial(let cloud, _) where cloud == 0:
+                Label("iPhone voice", systemImage: "iphone")
+            case .partial:
+                Label("coach voice, iPhone voice where not ready", systemImage: "cloud")
+            }
+        }
+        .font(.numeral(.caption))
+        .foregroundStyle(KestaColor.inkMuted)
+        .contentTransition(.numericText())
     }
 }
 

@@ -57,6 +57,9 @@ public struct FakeCoach: Coach {
         return CoachResult(value: SessionTemplates.debrief(context), source: source, task: .debrief, promptVersion: 1, attempts: attempts)
     }
 
+    /// Previews and tests always use the iPhone's voice.
+    public func speech(for line: String) async -> SpokenAudio? { nil }
+
     private var attempts: [CoachAttempt] {
         switch source {
         case .onDevice:

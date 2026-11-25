@@ -100,6 +100,12 @@ final class AppEnvironment {
         }
     }
 
+    /// A fresh cue voice for one session, keyed to the configured model and voice.
+    func cueVoice() -> CueVoice {
+        let configuration = coachConfiguration()
+        return CueVoice(coach: coach, voiceKey: "\(configuration.speechModel)/\(configuration.speechVoice)")
+    }
+
     /// The coach's routing configuration right now: Remote Config values plus the developer route.
     func coachConfiguration() -> CoachConfiguration {
         Self.coachConfiguration(remoteConfig: remoteConfig, developerSettings: developerSettings)
@@ -112,7 +118,9 @@ final class AppEnvironment {
             fastCloudModel: values.fastCloudModel,
             routing: values.routing,
             routingOverride: developerSettings.routingOverride,
-            adaptBudget: values.adaptBudget
+            adaptBudget: values.adaptBudget,
+            speechModel: values.speechModel,
+            speechVoice: values.speechVoice.isEmpty ? "Kore" : values.speechVoice
         )
     }
 }

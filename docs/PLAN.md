@@ -60,8 +60,10 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - New app icon: the 4 × 4 interval profile in the monochrome palette, one rep in the signal colour.
   - Verified in the Simulator: permission sheet, measured heart rate during a session (no demo tag), workout saved to Health, onboarding fill with a partial Health profile.
   - An independent review found 10 issues; all fixed. Collection stops when the session ends (not when the debrief closes); demo and sped-up sessions never record a workout; "Saved to Apple Health" shows only after a successful save; a workout left running by a crash is ended at the next launch; heart rate isn't back-filled after time in the background; Health VO2 max and resting heart rate get the same ranges as typed values, and old VO2 max readings show their year; filling the basics from Health never changes the fitness answer.
+  - **Coach voice:** cues rendered by Gemini TTS (`gemini-3.8-flash-lite-tts`) before the session, cached on the iPhone and played locally; the iPhone voice for anything not ready. Verified: 5 lines rendered, 3 hit the free-tier request quota and fell back, cached audio played with the route on-device only. 8 TTS requests used (13 Gemini requests of the 20 approved).
 - **Open:**
   - Not yet run on a physical iPhone with a Watch.
+  - Gemini TTS free-tier quota is low: a first session's lines may come partly from the iPhone voice until the cache fills.
 
 ### Nov 24 notes
 

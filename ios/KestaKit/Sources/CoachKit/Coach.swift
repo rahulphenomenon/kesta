@@ -22,10 +22,28 @@ public protocol Coach: Sendable {
     /// The coach's note after a session: what it did and what comes next. Falls back to a template.
     func debriefNote(_ context: DebriefContext) async -> CoachResult<String>
 
+    /// A spoken cue rendered by Gemini text-to-speech, as WAV audio. `nil` when the cloud voice
+    /// is off, offline, or the request fails: the caller then speaks with the iPhone's voice.
+    /// Each call is one cloud request, so callers cache the result.
+    func speech(for line: String) async -> SpokenAudio?
+
     /// Loads the on-device model ahead of the first request, so the first answer isn't slowed by
     /// model loading. Free, local, and a no-op when the model is unavailable. Runs off the
     /// caller's actor: loading takes seconds and must never hold up the UI.
     @concurrent func prewarm() async
+}
+
+/// Audio for one spoken line.
+public struct SpokenAudio: Sendable {
+    /// WAV audio (16-bit PCM, 24 kHz, mono).
+    public let wav: Data
+    /// The model and voice that spoke it, so a cache can tell versions apart.
+    public let voice: String
+
+    public init(wav: Data, voice: String) {
+        self.wav = wav
+        self.voice = voice
+    }
 }
 
 /// The output of `Coach.connectionCheck()`.

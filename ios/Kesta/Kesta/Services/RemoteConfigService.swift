@@ -22,6 +22,8 @@ final class RemoteConfigService {
         case fastCloudModel = "ai_cloud_model_fast"
         case routing = "ai_routing"
         case adaptBudgetMilliseconds = "ai_adapt_budget_ms"
+        case speechModel = "ai_speech_model"
+        case speechVoice = "ai_speech_voice"
     }
 
     private(set) var state: State = .bundledDefaults
@@ -34,6 +36,8 @@ final class RemoteConfigService {
         var fastCloudModel: String
         var routing: [CoachTask: InferenceMode]
         var adaptBudget: Duration
+        var speechModel: String
+        var speechVoice: String
     }
 
     init(remoteConfig: RemoteConfig = RemoteConfig.remoteConfig()) {
@@ -66,7 +70,9 @@ final class RemoteConfigService {
             fastCloudModel: config[Key.fastCloudModel.rawValue].stringValue,
             routing: CoachConfiguration.parseRouting(json: config[Key.routing.rawValue].stringValue),
             // Clamped so a bad remote value can't make in-session adaptation hang or never run.
-            adaptBudget: .milliseconds(min(max(budget, 500), 5000))
+            adaptBudget: .milliseconds(min(max(budget, 500), 5000)),
+            speechModel: config[Key.speechModel.rawValue].stringValue,
+            speechVoice: config[Key.speechVoice.rawValue].stringValue
         )
     }
 }

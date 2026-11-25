@@ -47,6 +47,16 @@
         }
       }
     },
+    "%@ %@, then easy. Go." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@, then easy. Go."
+          }
+        }
+      }
+    },
     "%@ failed: %@" : {
       "localizations" : {
         "en" : {
@@ -553,6 +563,9 @@
     "Each request goes to the model that suits it, and falls back if that model can't answer." : {
 
     },
+    "Ease off." : {
+
+    },
     "Easier" : {
 
     },
@@ -670,6 +683,9 @@
     "Go through the questions again and get a new plan." : {
 
     },
+    "Go." : {
+
+    },
     "GoogleService-Info.plist can't be read. Download it again from the Firebase console, then build again." : {
 
     },
@@ -779,6 +795,9 @@
 
     },
     "Lab test" : {
+
+    },
+    "Last one. Go." : {
 
     },
     "Last step" : {
@@ -901,6 +920,9 @@
 
     },
     "On-device model" : {
+
+    },
+    "One" : {
 
     },
     "One minute" : {
@@ -1209,6 +1231,9 @@
     "This week" : {
 
     },
+    "Three" : {
+
+    },
     "Today" : {
 
     },
@@ -1234,6 +1259,9 @@
 
     },
     "Turning this on rebuilds your plan from today with interval sessions. Turning it off keeps every session at Steady or easier." : {
+
+    },
+    "Two" : {
 
     },
     "Unavailable" : {
@@ -1400,6 +1428,12 @@
     "cm" : {
 
     },
+    "coach voice ready · cloud" : {
+
+    },
+    "coach voice, iPhone voice where not ready" : {
+
+    },
     "context too large" : {
 
     },
@@ -1413,6 +1447,9 @@
 
     },
     "ft" : {
+
+    },
+    "iPhone voice" : {
 
     },
     "in" : {
@@ -1465,6 +1502,16 @@
     },
     "peak effort" : {
 
+    },
+    "preparing coach voice %lld/%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "preparing coach voice %1$lld/%2$lld"
+          }
+        }
+      }
     },
     "rate limited" : {
 

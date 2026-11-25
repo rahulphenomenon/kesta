@@ -1,24 +1,46 @@
 {
   "parameters": {
     "ai_cloud_model": {
-      "defaultValue": { "value": "gemini-4-hydrogen" },
+      "defaultValue": {
+        "value": "gemini-4-hydrogen"
+      },
       "description": "Gemini model for heavy planning tasks (outlineBlock, explainProgress).",
       "valueType": "STRING"
     },
     "ai_cloud_model_fast": {
-      "defaultValue": { "value": "gemini-3.5-flash-lite" },
+      "defaultValue": {
+        "value": "gemini-3.5-flash-lite"
+      },
       "description": "Gemini model for latency-sensitive tasks when they fall back to the cloud.",
       "valueType": "STRING"
     },
     "ai_routing": {
-      "defaultValue": { "value": "{}" },
+      "defaultValue": {
+        "value": "{}"
+      },
       "description": "JSON object of coach task to inference mode (preferOnDevice, preferCloud, onDeviceOnly, cloudOnly). Tasks not listed use the defaults in code.",
       "valueType": "JSON"
     },
     "ai_adapt_budget_ms": {
-      "defaultValue": { "value": "4000" },
+      "defaultValue": {
+        "value": "4000"
+      },
       "description": "On-device latency budget for mid-session adaptation, in milliseconds.",
       "valueType": "NUMBER"
+    },
+    "ai_speech_model": {
+      "defaultValue": {
+        "value": "gemini-3.8-flash-lite-tts"
+      },
+      "description": "Gemini text-to-speech model for spoken session cues. Empty turns the cloud voice off; the iPhone's voice is used.",
+      "valueType": "STRING"
+    },
+    "ai_speech_voice": {
+      "defaultValue": {
+        "value": "Kore"
+      },
+      "description": "Prebuilt Gemini voice for spoken session cues.",
+      "valueType": "STRING"
     }
   }
 }

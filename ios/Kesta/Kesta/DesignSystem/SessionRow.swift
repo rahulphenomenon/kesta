@@ -1,7 +1,8 @@
 import SwiftUI
 import TrainingKit
 
-/// A session in a list: day, name, minutes and effort on one line.
+/// A session in a list: day, machine, name, its shape and minutes on one line. The shape carries
+/// the effort, so there's no separate meter.
 struct SessionRow: View {
     let session: PlannedSession
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -33,8 +34,11 @@ struct SessionRow: View {
                 }
             }
             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: Spacing.small) }
-            HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
-                EffortMeter(level: session.structure.peakEffort)
+            HStack(alignment: .center, spacing: Spacing.medium) {
+                StructureStrip(structure: session.structure)
+                    .frame(width: 56, height: 18)
+                    .opacity(session.status == .planned ? 1 : 0.45)
+                    .accessibilityHidden(true)
                 Text("\(session.displayMinutes)′")
                     .font(.numeral(.subheadline))
                     .foregroundStyle(KestaColor.inkMuted)
@@ -46,6 +50,7 @@ struct SessionRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
+        .accessibilityValue(Text("up to \(session.structure.peakEffort.name)"))
     }
 }
 

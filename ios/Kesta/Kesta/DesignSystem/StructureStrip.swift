@@ -29,7 +29,7 @@ struct StructureStrip: View {
             let widths = steps.map { CGFloat($0.endsByAthlete ? 600 : $0.seconds) }
             let total = widths.reduce(0, +)
             guard total > 0 else { return }
-            let gap: CGFloat = steps.count > 40 ? 1 : 2
+            let gap: CGFloat = steps.count > 40 || size.height < 24 ? 1 : 2
             let usable = size.width - gap * CGFloat(max(steps.count - 1, 0))
             var x: CGFloat = 0
             for (index, step) in steps.enumerated() {
@@ -44,7 +44,9 @@ struct StructureStrip: View {
                         color = KestaColor.inkFaint.opacity(0.4)
                     }
                 }
-                context.fill(Path(roundedRect: rect, cornerRadius: min(1.5, width / 2)), with: .color(color))
+                // Rounded tops, square feet: the shape stands on its baseline.
+                let radius = min(size.height > 40 ? 3 : 1.5, width / 2)
+                context.fill(Path(roundedRect: rect, cornerRadii: RectangleCornerRadii(topLeading: radius, bottomLeading: 0.5, bottomTrailing: 0.5, topTrailing: radius)), with: .color(color))
                 if index == current {
                     let marker = CGRect(x: x + width * currentProgress - 0.75, y: 0, width: 1.5, height: size.height)
                     context.fill(Path(marker), with: .color(KestaColor.ink))

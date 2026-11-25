@@ -1,9 +1,8 @@
 import SwiftUI
 
-// Kesta's design tokens (DESIGN.md). Monochrome: a soft paper ground, near-black ink, grey for
-// what's secondary, and one signal colour for what is happening now. Numbers and labels are set
-// in SF Mono, prose in SF Pro. Colour values live in the asset catalog (light and dark), never
-// in feature code.
+// Kesta's design tokens (DESIGN.md). Dark only: a near-black ground, warm white ink, a grey ramp
+// for effort, and one signal colour for what is happening now. Numbers and labels are set in
+// SF Mono, prose in SF Pro. Colour values live in the asset catalog, never in feature code.
 
 /// Spacing scale. Feature code uses these instead of raw numbers.
 enum Spacing {
@@ -36,8 +35,10 @@ enum HitTarget {
 enum KestaColor {
     /// Behind everything.
     static let ground = Color.ground
-    /// Raised content: cards and grouped rows.
+    /// Raised content: cards, the receipt, grouped rows.
     static let surface = Color.surface
+    /// Controls on a surface: chips, segmented tracks, pressed states.
+    static let raised = Color.raised
     /// Primary text and the athlete's own numbers.
     static let ink = Color.ink
     /// Secondary text.
@@ -53,7 +54,13 @@ enum KestaColor {
 
 /// Type roles. All scale with Dynamic Type.
 extension Font {
-    /// Big numerals: the countdown, a session's headline figure. Light SF Mono.
+    /// The one big number on a screen: the countdown, VO2 max, today's minutes. Light SF Mono at
+    /// a fixed size that scales with Dynamic Type.
+    static func display(size: CGFloat, relativeTo style: Font.TextStyle = .largeTitle) -> Font {
+        .system(size: size, weight: .light, design: .monospaced)
+    }
+
+    /// Big numerals: a session's headline figure. Light SF Mono.
     static func figure(_ style: Font.TextStyle = .largeTitle, weight: Font.Weight = .light) -> Font {
         .system(style, design: .monospaced, weight: weight)
     }

@@ -4,6 +4,12 @@
     "" : {
 
     },
+    " · demo workout" : {
+
+    },
+    " · ended early" : {
+
+    },
     "%@" : {
 
     },
@@ -57,6 +63,16 @@
         }
       }
     },
+    "%@ /km · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ /km · %2$@"
+          }
+        }
+      }
+    },
     "%@ failed: %@" : {
       "localizations" : {
         "en" : {
@@ -80,12 +96,12 @@
     "%@ left" : {
 
     },
-    "%@ ml/kg/min, measured %@." : {
+    "%@ ml/kg/min, recorded %@." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@ ml/kg/min, measured %2$@."
+            "value" : "%1$@ ml/kg/min, recorded %2$@."
           }
         }
       }
@@ -115,6 +131,19 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ · demo" : {
+
+    },
+    "%@%@%@ · heart rate %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$@%3$@ · heart rate %4$@"
           }
         }
       }
@@ -313,6 +342,16 @@
         }
       }
     },
+    "%lld of %lld intervals" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld intervals"
+          }
+        }
+      }
+    },
     "%lld reps of %@, %@, with short rests. Go." : {
       "localizations" : {
         "en" : {
@@ -345,15 +384,8 @@
     "%lld sprints" : {
 
     },
-    "%lld weeks · %lld sessions a week" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld weeks · %2$lld sessions a week"
-          }
-        }
-      }
+    "%lld weeks" : {
+
     },
     "%lld × %@" : {
       "localizations" : {
@@ -427,7 +459,16 @@
     "12-minute run test" : {
 
     },
+    "30′" : {
+
+    },
     "4 sessions" : {
+
+    },
+    "45′" : {
+
+    },
+    "A VO2 max measured in a lab." : {
 
     },
     "A current injury" : {
@@ -445,7 +486,7 @@
     "A heart condition" : {
 
     },
-    "A measured VO2 max value." : {
+    "A measured max and resting heart rate make your targets more accurate." : {
 
     },
     "A quick safety check" : {
@@ -457,7 +498,7 @@
     "About %lld minutes: a warm-up, the test, then a cool-down." : {
 
     },
-    "About two minutes. No account needed." : {
+    "About two minutes." : {
 
     },
     "Access denied" : {
@@ -478,6 +519,9 @@
     "After a session you rated %@." : {
 
     },
+    "Age, sex, height and weight" : {
+
+    },
     "Air bike" : {
 
     },
@@ -485,6 +529,12 @@
 
     },
     "All-out bursts for top-end power." : {
+
+    },
+    "An example session: four hard four-minute intervals with easy recoveries between, %lld minutes in all." : {
+
+    },
+    "And usually feels" : {
 
     },
     "Anonymous account" : {
@@ -496,10 +546,19 @@
     "Answered in %@." : {
 
     },
+    "Any" : {
+
+    },
+    "Any day" : {
+
+    },
     "App Check" : {
 
     },
     "Apple Health" : {
+
+    },
+    "Apple Health asks what to share. You can change it any time in the Health app." : {
 
     },
     "Apple Intelligence is off" : {
@@ -521,6 +580,9 @@
 
     },
     "Base" : {
+
+    },
+    "Bike" : {
 
     },
     "Birth year" : {
@@ -547,23 +609,13 @@
     "Built-in rules" : {
 
     },
-    "Cardio fitness now %@ VO2 max. Target %@ by the end of the plan." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Cardio fitness now %1$@ VO2 max. Target %2$@ by the end of the plan."
-          }
-        }
-      }
-    },
-    "Cardio sessions a week" : {
+    "Cardio sessions in a usual week" : {
 
     },
     "Check with your doctor before hard intervals. Until you confirm clearance, every session stays at Steady or easier." : {
 
     },
-    "Check your heart rates: max is usually 120–220 bpm and resting 30–100 bpm." : {
+    "Check your heart rates. Max is usually 120–220 bpm and resting 30–100 bpm." : {
 
     },
     "Checking" : {
@@ -610,6 +662,9 @@
     "Coach said: %@" : {
 
     },
+    "Codes never use I, O, 0 or 1." : {
+
+    },
     "Come back from a break" : {
 
     },
@@ -620,6 +675,9 @@
 
     },
     "Connect Apple Health" : {
+
+    },
+    "Connected. To change what Kesta can read, open the Health app." : {
 
     },
     "Continue" : {
@@ -657,13 +715,16 @@
     "Cover as much distance as you can in 12 minutes, at an even pace you can just hold." : {
 
     },
+    "Cross trainer" : {
+
+    },
     "Cycling outdoors" : {
 
     },
-    "Days a week" : {
+    "Day with the most time" : {
 
     },
-    "Days you can train" : {
+    "Days a week" : {
 
     },
     "Dense short reps keep you close to your maximum for longer." : {
@@ -696,7 +757,16 @@
     "Downloading" : {
 
     },
+    "Each machine on the glasses runs its next session from your plan. Fitness tests, and sessions with more than 40 steps, show the glasses' demo workout instead." : {
+
+    },
+    "Each one usually lasts" : {
+
+    },
     "Each request goes to the model that suits it, and falls back if that model can't answer." : {
+
+    },
+    "Each session as a workout, with its route outdoors" : {
 
     },
     "Each step and the last three seconds." : {
@@ -735,6 +805,9 @@
     "Ended early" : {
 
     },
+    "Enter all six characters." : {
+
+    },
     "Estimated from your answers" : {
 
     },
@@ -744,7 +817,7 @@
     "Estimated from your heart rates" : {
 
     },
-    "Estimated from your heart rates. The target is what this plan aims for." : {
+    "Estimated from your heart rates. The target is what this plan aims for, not a promise." : {
 
     },
     "Event date" : {
@@ -771,7 +844,7 @@
     "Fetching" : {
 
     },
-    "Fill from Apple Health" : {
+    "Fill in from Apple Health" : {
 
     },
     "Filled in from Apple Health. Check each value." : {
@@ -795,7 +868,7 @@
     "Fitness test" : {
 
     },
-    "Fitting it to your goal and your week." : {
+    "Fitting sessions to your goal and your week, then checking each one against Kesta's training rules." : {
 
     },
     "For demos without a heart-rate sensor. Simulated heart rate is marked demo, never saved to Apple Health, and never changes your plan." : {
@@ -807,7 +880,7 @@
     "From Apple Health" : {
 
     },
-    "From Apple Health. The target is what this plan aims for." : {
+    "From Apple Health. The target is what this plan aims for, not a promise." : {
 
     },
     "From your %@" : {
@@ -823,19 +896,19 @@
         }
       }
     },
-    "From your 1.5-mile run. The target is what this plan aims for." : {
+    "From your 1.5-mile run. The target is what this plan aims for, not a promise." : {
 
     },
-    "From your 12-minute run. The target is what this plan aims for." : {
+    "From your 12-minute run. The target is what this plan aims for, not a promise." : {
 
     },
-    "From your fitness test. The target is what this plan aims for." : {
+    "From your fitness test. The target is what this plan aims for, not a promise." : {
 
     },
     "From your lab test" : {
 
     },
-    "From your lab test. The target is what this plan aims for." : {
+    "From your lab test. The target is what this plan aims for, not a promise." : {
 
     },
     "Full conversation" : {
@@ -851,6 +924,9 @@
 
     },
     "Get started" : {
+
+    },
+    "Glasses linked" : {
 
     },
     "Go through the questions again and get a new plan." : {
@@ -896,6 +972,9 @@
     "Heart rate comes from your Apple Watch or AirPods when they're connected. Without a reading, go by feel." : {
 
     },
+    "Heart rate during sessions" : {
+
+    },
     "Heart rate from %lld to %lld beats per minute" : {
       "localizations" : {
         "en" : {
@@ -928,6 +1007,9 @@
         }
       }
     },
+    "Heart-rate AirPods or a Bluetooth heart-rate strap send it to Kesta through Apple Health. Without one, sessions coach you by effort." : {
+
+    },
     "Heart-rate alerts" : {
 
     },
@@ -946,7 +1028,13 @@
     "How do you train now?" : {
 
     },
+    "How far you ran in 12 minutes." : {
+
+    },
     "How it felt" : {
+
+    },
+    "How many days a week" : {
 
     },
     "How the test runs" : {
@@ -964,7 +1052,7 @@
     "Interval sessions need about %lld minutes with warm-up and cool-down, so your sessions are easy ones for now. Allow more time to add intervals." : {
 
     },
-    "Intervals are demanding. Turn on anything that applies." : {
+    "Intervals are demanding. Turn on anything that applies to you." : {
 
     },
     "Keep going" : {
@@ -973,16 +1061,40 @@
     "Keep it" : {
 
     },
+    "Keep linked" : {
+
+    },
     "Keep my plan" : {
+
+    },
+    "Kesta couldn't link the glasses. Try again in a moment." : {
+
+    },
+    "Kesta estimates it from your answers." : {
+
+    },
+    "Kesta fills in what Health already knows and saves each session there." : {
 
     },
     "Kesta is for adults 18 and over." : {
 
     },
+    "Kesta is still signing in. Try again in a moment." : {
+
+    },
     "Kesta isn't a medical device and doesn't give medical advice. Stop and get help if you have chest pain, unusual breathlessness, dizziness or palpitations." : {
 
     },
-    "Kesta plans the interval sessions that raise your cardio fitness, fits them to your week, and coaches you through each one." : {
+    "Kesta plans interval sessions like this one, fits them to your week, and coaches you through every rep." : {
+
+    },
+    "Kesta reads" : {
+
+    },
+    "Kesta saves" : {
+
+    },
+    "Kesta uses the midpoint and labels the result an estimate." : {
 
     },
     "Lab test" : {
@@ -1016,6 +1128,21 @@
     "Leave at least %lld days open, or train fewer days." : {
 
     },
+    "Link" : {
+
+    },
+    "Link code" : {
+
+    },
+    "Link glasses" : {
+
+    },
+    "Linking" : {
+
+    },
+    "Live heart rate" : {
+
+    },
     "Live heart rate comes from heart-rate AirPods or a Bluetooth chest strap, through Apple Health. Kesta saves each session as a workout. To change what Kesta can read or save, open the Health app." : {
 
     },
@@ -1026,9 +1153,6 @@
 
     },
     "Long efforts near your ceiling push your VO2 max up." : {
-
-    },
-    "Long workout day" : {
 
     },
     "Longest session that fits" : {
@@ -1044,9 +1168,6 @@
 
     },
     "Max heart rate" : {
-
-    },
-    "Measured max and resting heart rate make your targets more accurate." : {
 
     },
     "Measures your cardio fitness, so you can see it change." : {
@@ -1076,6 +1197,9 @@
     "Network" : {
 
     },
+    "Next" : {
+
+    },
     "Next  %@" : {
 
     },
@@ -1089,6 +1213,9 @@
         }
       }
     },
+    "No VO2 max in Apple Health, or it isn't shared with Kesta." : {
+
+    },
     "No check run yet" : {
 
     },
@@ -1101,16 +1228,13 @@
     "No model answered in time." : {
 
     },
-    "No preference" : {
-
-    },
     "No talking" : {
 
     },
     "No token" : {
 
     },
-    "None found, or not shared with Kesta. An Apple Watch measures it on outdoor walks and runs." : {
+    "Not now" : {
 
     },
     "Not signed in" : {
@@ -1164,6 +1288,12 @@
     "Online" : {
 
     },
+    "Open" : {
+
+    },
+    "Open Kesta on your SPECS. It shows a six-character code. Enter it here." : {
+
+    },
     "Open the Health app to change what Kesta can read." : {
 
     },
@@ -1179,7 +1309,7 @@
     "Peak" : {
 
     },
-    "Pick everything you'll use. Your plan spreads sessions across them." : {
+    "Pick everything you can use. Sessions are spread across them." : {
 
     },
     "Pick up to %@ for %@, then settle." : {
@@ -1217,8 +1347,15 @@
     "Pregnancy" : {
 
     },
-    "Question progress" : {
-
+    "Question %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Question %1$lld of %2$lld"
+          }
+        }
+      }
     },
     "RPE %lld–%lld" : {
       "localizations" : {
@@ -1231,6 +1368,9 @@
       }
     },
     "Raise your cardio fitness and keep it there." : {
+
+    },
+    "Raise your cardio fitness." : {
 
     },
     "Raises the effort you can hold for a long time." : {
@@ -1360,6 +1500,9 @@
     "Rowing machine" : {
 
     },
+    "Ruled out" : {
+
+    },
     "Run 1.5 miles as fast as you can at an even pace. Tap Done when you finish." : {
 
     },
@@ -1369,10 +1512,16 @@
     "Run coach check" : {
 
     },
+    "Run your bike, cross-trainer and treadmill sessions on SPECS. Workouts you finish there come back here." : {
+
+    },
     "Running outdoors" : {
 
     },
     "Runs high from the second rep" : {
+
+    },
+    "SPECS" : {
 
     },
     "Save" : {
@@ -1414,7 +1563,7 @@
     "Settings" : {
 
     },
-    "Sex" : {
+    "Sex, for the fitness formulas" : {
 
     },
     "Short reps keep you close to your maximum." : {
@@ -1444,6 +1593,9 @@
     "Simulated heart rate" : {
 
     },
+    "Six letters and digits" : {
+
+    },
     "Ski erg" : {
 
     },
@@ -1451,9 +1603,6 @@
 
     },
     "Skip this step" : {
-
-    },
-    "So your plan aims at the right target." : {
 
     },
     "Start" : {
@@ -1492,7 +1641,7 @@
     "Tap Done when you finish." : {
 
     },
-    "Tap a day to rule it out. We'll keep hard days apart." : {
+    "Tap a day to rule it out. Hard sessions are kept apart." : {
 
     },
     "Target %lld to %lld, estimated from your age." : {
@@ -1531,6 +1680,9 @@
     "Test" : {
 
     },
+    "That code has expired or doesn't exist. Codes last 10 minutes, so check the glasses for a new one." : {
+
+    },
     "That's outside what this test can score. Check the numbers." : {
 
     },
@@ -1563,7 +1715,10 @@
         }
       }
     },
-    "The distance you covered in 12 minutes." : {
+    "The glasses go back to their demo workouts. Workouts already saved stay in Kesta." : {
+
+    },
+    "The glasses send the time and intervals done, not each step, so this receipt is shorter than one from the iPhone." : {
 
     },
     "The test starts now. Even pace. Tap Done when you finish." : {
@@ -1572,16 +1727,22 @@
     "The test starts now. Find an even pace you can just hold, and tap Done when you finish." : {
 
     },
+    "The week's longest session goes here." : {
+
+    },
     "This build has no GoogleService-Info.plist. Add the file for app.kesta.ios to ios/Kesta/Kesta/Resources, then build again." : {
 
     },
     "This iPhone" : {
 
     },
-    "This sets your starting point. A fitness test later makes it more accurate." : {
+    "This sets your starting VO2 max. A fitness test later makes it more accurate." : {
 
     },
     "This week" : {
+
+    },
+    "Those glasses are linked to another Kesta account. Unlink them on the glasses, then try their new code." : {
 
     },
     "Three" : {
@@ -1611,6 +1772,9 @@
     "Train for an event" : {
 
     },
+    "Training days a week" : {
+
+    },
     "Treadmill" : {
 
     },
@@ -1623,22 +1787,25 @@
     "Unavailable" : {
 
     },
+    "Unlink" : {
+
+    },
+    "Unlink glasses" : {
+
+    },
+    "Unlink these glasses?" : {
+
+    },
     "Up to date" : {
 
     },
     "Uphill efforts build power with less pounding." : {
 
     },
-    "Uses the cardio fitness your Apple Watch measures." : {
+    "Uses the latest VO2 max in Apple Health." : {
 
     },
     "Using last saved values" : {
-
-    },
-    "Usually feels" : {
-
-    },
-    "Usually lasting" : {
 
     },
     "VO2 max" : {
@@ -1695,15 +1862,6 @@
     "Warm-up" : {
 
     },
-    "We fit the plan to your week and never go over your time." : {
-
-    },
-    "We'll estimate it from your answers." : {
-
-    },
-    "We'll use the midpoint and label the result an estimate." : {
-
-    },
     "Week %lld" : {
 
     },
@@ -1717,6 +1875,26 @@
         }
       }
     },
+    "Week %lld, lighter: %lld sessions, %lld minutes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Week %1$lld, lighter: %2$lld sessions, %3$lld minutes."
+          }
+        }
+      }
+    },
+    "Week %lld: %lld sessions, %lld minutes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Week %1$lld: %2$lld sessions, %3$lld minutes."
+          }
+        }
+      }
+    },
     "Weight" : {
 
     },
@@ -1726,7 +1904,7 @@
     "What do you want from training?" : {
 
     },
-    "What do you want to train on?" : {
+    "What will you train on?" : {
 
     },
     "What you did won't be saved here or in Apple Health." : {
@@ -1742,6 +1920,9 @@
 
     },
     "When your heart rate leaves the step's range, Kesta says so and shows it, once per step." : {
+
+    },
+    "Which days are open" : {
 
     },
     "Workouts" : {
@@ -1762,10 +1943,19 @@
     "You could chat the whole time." : {
 
     },
+    "You're offline. Connect to the internet, then try again." : {
+
+    },
     "Your best recent time." : {
 
     },
     "Your body adapts to training on rest days. An easy walk is fine." : {
+
+    },
+    "Your next bike, cross-trainer and treadmill sessions are on the glasses now. Workouts you finish there come back to Kesta." : {
+
+    },
+    "Your next bike, cross-trainer and treadmill sessions go to the glasses. Workouts you finish there come back to Kesta." : {
 
     },
     "Your plan" : {
@@ -1774,11 +1964,24 @@
     "Your plan and finished sessions are removed from this iPhone and your account." : {
 
     },
+    "Your plan fits your week and never runs over your time." : {
+
+    },
     "Your plan starts gently and builds from there, which is safest for you." : {
 
     },
-    "Your plan starts where you are." : {
+    "Your plan starts gently." : {
 
+    },
+    "Your plan. VO2 max now %@. Target %@ in %lld weeks." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your plan. VO2 max now %1$@. Target %2$@ in %3$lld weeks."
+          }
+        }
+      }
     },
     "Your result" : {
 
@@ -1813,13 +2016,22 @@
     "avg bpm · demo" : {
 
     },
+    "base" : {
+
+    },
     "blocked by safety guardrails" : {
 
     },
     "bpm" : {
 
     },
+    "build" : {
+
+    },
     "built-in rules" : {
+
+    },
+    "camera" : {
 
     },
     "cancelled" : {
@@ -1855,10 +2067,16 @@
     "day to your next session" : {
 
     },
+    "days a week" : {
+
+    },
     "days to your next session" : {
 
     },
     "demo" : {
+
+    },
+    "demo workout" : {
 
     },
     "developer" : {
@@ -1867,10 +2085,19 @@
     "device not supported" : {
 
     },
+    "distance" : {
+
+    },
     "done" : {
 
     },
+    "done on your glasses" : {
+
+    },
     "ended early" : {
+
+    },
+    "ended early on your glasses" : {
 
     },
     "felt" : {
@@ -1879,10 +2106,16 @@
     "ft" : {
 
     },
+    "glasses" : {
+
+    },
     "health" : {
 
     },
     "heart rate" : {
+
+    },
+    "heart rate from" : {
 
     },
     "how %@ feels" : {
@@ -1892,6 +2125,9 @@
 
     },
     "in" : {
+
+    },
+    "intervals" : {
 
     },
     "kg" : {
@@ -1909,7 +2145,16 @@
     "lb" : {
 
     },
+    "linked" : {
+
+    },
+    "linked %@" : {
+
+    },
     "m" : {
+
+    },
+    "machine" : {
 
     },
     "mi" : {
@@ -1955,6 +2200,15 @@
 
     },
     "on device" : {
+
+    },
+    "on your glasses" : {
+
+    },
+    "pace" : {
+
+    },
+    "peak" : {
 
     },
     "peak · %@" : {
@@ -2013,6 +2267,9 @@
     "service unavailable" : {
 
     },
+    "sessions a week" : {
+
+    },
     "since the start" : {
 
     },
@@ -2042,6 +2299,9 @@
         }
       }
     },
+    "target in %lld weeks" : {
+
+    },
     "the session" : {
 
     },
@@ -2066,13 +2326,16 @@
     "vo2 max" : {
 
     },
-    "vo2 max now" : {
+    "vo2 max now · ml/kg/min" : {
 
     },
     "w%lld" : {
 
     },
     "waiting for a reading" : {
+
+    },
+    "watch" : {
 
     },
     "week %lld of %lld · %@" : {
@@ -2084,6 +2347,9 @@
           }
         }
       }
+    },
+    "workout" : {
+
     }
   },
   "version" : "1.0"

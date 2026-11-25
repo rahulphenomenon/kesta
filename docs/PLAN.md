@@ -18,6 +18,7 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
 | Nov 28 | Polish | Design pass, accessibility pass, edge cases, performance; P1 items if time allows (Live Activity, Health write-back) | Live Activity and Health write-back done |
 | Nov 29 | Ship | Repo public with README; video recorded, edited and uploaded; Devpost form submitted by 6 PM PT | |
 | Nov 30 | Buffer | Fixes only, before 2 PM PT | |
+| Nov 25 | SPECS link, iPhone side | Settings → Link glasses; the next session per machine sent after `TrainingRules`; results imported into history | done: round trip verified in the Simulator against the dev project with `firebase/tools/lens-standin.mjs` playing the Lens (see Nov 25 notes, night). Link-screen error states and Unlink not yet exercised by hand |
 
 ### Nov 18 notes
 
@@ -51,6 +52,12 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - `detailWeek` (AI-chosen session parameters): session parameters come from the rules' progression ladders for now.
   - Restoring from the account shows onboarding for a moment before the plan appears.
   - Benchmarks are mentioned in onboarding copy ("a fitness test later") and land on Nov 27.
+
+### Nov 25 notes (night)
+
+- **Done:** the iPhone half of the SPECS link (ARCHITECTURE.md §6). Settings → Link glasses claims a code in one batch; Settings lists what each machine runs and offers Unlink. `TrainingRules.lensWorkout` turns the next planned session per machine into a Lens workout (clamped to the intensity cap, time steps only, steps over an hour split evenly, HRmax measured or the labelled Tanaka estimate) and refuses fitness tests, distance and open steps, steps under 10 s and more than 40 intervals, so that station shows its demo; unit-tested. Workouts resend on every plan change. Results are copied with every field into `users/{uid}/sessions/{resultId}` and deleted from the Lens in one batch; rules for that path deployed to the dev project. A Kesta workout finished in full marks its planned session done, so the next one goes out; demo and ended-early workouts never touch the plan. Today lists the day's glasses workouts ("on your glasses"), and a planned session done on the glasses shows its receipt on Today and Plan.
+- **Verified:** with the stand-in script against the dev project: code claimed, all three stations got the right workouts (bike 4 × 3 min, cross trainer aerobic base, treadmill 3 × 4 min), a full bike result and a partial demo treadmill result imported, the planned bike session marked done and the next one sent.
+- **Open:** typing a code, the link-screen error states and Unlink were not driven by hand (Simulator input wasn't available to the agent); no `#Preview` for the link screen and the Settings section (they need Firestore). The receipt on a glasses-finished day wasn't screenshotted.
 
 ### Nov 25 notes (evening)
 
@@ -113,7 +120,7 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
 | Nov 17–18 | Plan | The user runs `plan-lens`; `devpost/design-brief.md` is approved | done |
 | Nov 18–19 | First build | CLAD builds the brief; LEAF tests for each done criterion run in the preview | done Nov 17: all 5 LEAF scenarios pass in preview (225 checks); open design question on HR color at interval starts |
 | Nov 20–Dec 2 | Iterate | Review in the preview against the brief's "After the build" checks; design notes, then fixes; align the session format with iOS | |
-| Nov 18–21 | Three stations (brief Amendment 1) | Cross trainer (Zone 2) and treadmill (fartlek) stations with their own panels; one workout at a time; treadmill capture (DEMO); Link Kesta + workouts from the app + Save to Kesta (Amendment 2); LEAF tests for done criteria 6–10 | in progress: three stations built in the scene (stand-ins, panels, treadmill console) and running; linking, app workouts and Save to Kesta written and running in "not set up" mode. Live link test passed Nov 25 in the preview against the dev project (a script played the app): code shown, claimed, all three stations linked, a sent treadmill workout shown as From Kesta, Save to Kesta read back with sources kesta/demo. Fixed the same day: one pinch on Pause also ended the workout (End sat under Pause); Resume now takes Pause's spot, End is smaller below it, and pinches in the 0.6 s after the swap are ignored (C5 passes). Next: the iPhone side, visual pass on new screens, LEAF tests for criteria 6–10, re-run 1–5 |
+| Nov 18–21 | Three stations (brief Amendment 1) | Cross trainer (Zone 2) and treadmill (fartlek) stations with their own panels; one workout at a time; treadmill capture (DEMO); Link Kesta + workouts from the app + Save to Kesta (Amendment 2); LEAF tests for done criteria 6–10 | in progress: three stations built in the scene (stand-ins, panels, treadmill console) and running; linking, app workouts and Save to Kesta written and running in "not set up" mode. Live link test passed Nov 25 in the preview against the dev project (a script played the app): code shown, claimed, all three stations linked, a sent treadmill workout shown as From Kesta, Save to Kesta read back with sources kesta/demo. Fixed the same day: one pinch on Pause also ended the workout (End sat under Pause); Resume now takes Pause's spot, End is smaller below it, and pinches in the 0.6 s after the swap are ignored (C5 passes). Next: a real-glasses run of the iPhone side (built Nov 25), visual pass on new screens, LEAF tests for criteria 6–10, re-run 1–5 |
 | Dec 3 | Live review | Submit for the live project review; apply the feedback | |
 | Dec 4–5 | Polish and video | Preview recording, design-process segment, edit | |
 | Dec 6 | Ship | Devpost form submitted by 6 PM ET | |
@@ -129,7 +136,7 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - Lens Amendment 1: bike, cross trainer and treadmill stations. Cross trainer runs Zone 2 (`easy_aerobic`), treadmill runs fartlek (new `fartlek` archetype in TRAINING.md). Each demo workout is 5:00.
   - Treadmill capture in the preview reads the virtual console (labeled DEMO, source `demo`). Real camera capture is not built.
   - Lens Amendment 2: the Lens links to the user's account through a one-time code (`lensLinks/{code}` → `lenses/{lensUid}`). The app sends workouts per machine (`lenses/{lensUid}/workouts/{machine}`) and imports finished ones (`lenses/{lensUid}/results`). Contract: ARCHITECTURE.md §6 and `firebase/firestore.rules`. This replaces the earlier per-workout handoff code.
-  - **Tracked for iOS (separate agent):** Settings → Link glasses (enter code, link, unlink); send the next planned session per machine after `TrainingRules`; import results into `users/{uid}/sessions` (rules for that path still to add) and delete them.
+  - **Tracked for iOS (separate agent):** Settings → Link glasses (enter code, link, unlink); send the next planned session per machine after `TrainingRules`; import results into `users/{uid}/sessions` and delete them. Built Nov 25 (see Nov 25 notes, night).
 
 - **2026-11-17:**
   - Product name: Kesta. One public monorepo for both entries; Apache-2.0.

@@ -7,6 +7,7 @@ struct PlanView: View {
     let store: TrainingStore
     @Namespace private var zoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
         NavigationStack {
@@ -58,6 +59,8 @@ struct PlanView: View {
                     Group {
                         if let completed = store.completed(for: session.id) {
                             CompletedSessionView(completed: completed)
+                        } else if let glasses = environment.lens.session(finishing: session.id) {
+                            GlassesSessionDetail(planned: session, session: glasses)
                         } else {
                             SessionDetailView(session: session, store: store)
                         }

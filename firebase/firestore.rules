@@ -45,6 +45,25 @@ service cloud.firestore {
           && (!('lastAdjustment' in request.resource.data) || request.resource.data.lastAdjustment is map)
           && (!('fitnessHistory' in request.resource.data) || request.resource.data.fitnessHistory is list);
       }
+
+      // users/{uid}/sessions/{id}: a workout finished on a linked SPECS Lens, imported by the
+      // app with every field the Lens wrote (sources included, so demo stays demo), plus where
+      // it came from. The document ID is the Lens result's ID, so a retry can't import twice.
+      match /sessions/{sessionId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasAll(['schemaVersion', 'createdAt', 'session', 'origin', 'lensUid', 'importedAt'])
+          && request.resource.data.keys().hasOnly(['schemaVersion', 'createdAt', 'session', 'treadmill', 'origin', 'lensUid', 'importedAt', 'plannedSessionId'])
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.origin == 'lens'
+          && request.resource.data.lensUid is string
+          && request.resource.data.importedAt == request.time
+          && isValidSession(request.resource.data.session)
+          && (!('treadmill' in request.resource.data) || isValidReading(request.resource.data.treadmill))
+          && (!('plannedSessionId' in request.resource.data) || (request.resource.data.plannedSessionId is string && request.resource.data.plannedSessionId.size() <= 40));
+        allow update: if false;
+      }
     }
 
     // ── SPECS Lens linking (docs/ARCHITECTURE.md §6) ─────────────────────────────────

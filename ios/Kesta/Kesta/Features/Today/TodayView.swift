@@ -26,6 +26,8 @@ struct TodayView: View {
                 Group {
                     if let completed = store.completed(for: session.id) {
                         CompletedSessionView(completed: completed)
+                    } else if let glasses = environment.lens.session(finishing: session.id) {
+                        GlassesSessionDetail(planned: session, session: glasses)
                     } else {
                         SessionDetailView(session: session, store: store)
                     }
@@ -70,7 +72,7 @@ struct TodayView: View {
             Group {
                 if let session {
                     if session.status == .completed {
-                        DoneSummary(session: session, completed: store.completed(for: session.id), zoom: zoom)
+                        DoneSummary(session: session, completed: store.completed(for: session.id), glasses: environment.lens.session(finishing: session.id), zoom: zoom)
                     } else {
                         SessionHero(session: session, store: store, zoom: zoom)
                     }
@@ -82,6 +84,23 @@ struct TodayView: View {
             // session to the next; a change of kind crossfades.
             .id(session.map { $0.status == .completed ? "done" : "planned" } ?? "rest")
             .transition(.opacity)
+
+            // Workouts from the glasses that day, other than the one the receipt above shows.
+            let glasses = environment.lens.sessions.filter {
+                Calendar.current.isDate($0.finishedAt, inSameDayAs: selectedDay) && ($0.plannedSessionID == nil || $0.plannedSessionID != session?.id)
+            }
+            if !glasses.isEmpty {
+                VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                    GroupLabel("on your glasses")
+                    VStack(spacing: 0) {
+                        ForEach(Array(glasses.enumerated()), id: \.element.id) { index, workout in
+                            if index > 0 { Hairline() }
+                            GlassesSessionRow(session: workout)
+                        }
+                    }
+                }
+                .transition(.opacity)
+            }
 
             if let adjustment = snapshot.lastAdjustment, let line = adjustment.summary,
                adjustment.sessionDate >= today {
@@ -274,6 +293,8 @@ private struct SessionHero: View {
 private struct DoneSummary: View {
     let session: PlannedSession
     let completed: CompletedSession?
+    /// The workout from the glasses that finished it, when it was done there.
+    let glasses: GlassesSession?
     let zoom: Namespace.ID
 
     var body: some View {
@@ -293,6 +314,8 @@ private struct DoneSummary: View {
                 .buttonStyle(ReceiptPress())
                 .zoomSource(session.id, in: zoom)
                 .accessibilityHint(Text("Opens the full receipt"))
+            } else if let glasses {
+                GlassesReceipt(session: glasses, planned: session.structure)
             } else {
                 VStack(alignment: .leading, spacing: Spacing.small) {
                     StructureStrip(structure: session.structure)

@@ -57,6 +57,8 @@ struct SettingsView: View {
                         }
                     }
 
+                    GlassesSettingsSection(lens: environment.lens)
+
                     if let profile = store.snapshot?.profile, profile.health.hasFlag {
                         SettingsGroup("health", footer: "Turning this on rebuilds your plan from today with interval sessions. Turning it off keeps every session at Steady or easier.") {
                             ToggleRow(title: "My doctor has cleared me for hard exercise", isOn: clearanceBinding(for: profile))
@@ -154,7 +156,7 @@ struct SettingsView: View {
 // MARK: - Rows
 
 /// A group of rows under a lowercase mono label, with an optional note below.
-private struct SettingsGroup<Content: View>: View {
+struct SettingsGroup<Content: View>: View {
     let title: LocalizedStringResource
     var footer: LocalizedStringResource?
     @ViewBuilder let content: Content
@@ -185,7 +187,7 @@ private struct SettingsGroup<Content: View>: View {
 }
 
 /// A label with a mono value on the right; stacked at accessibility sizes.
-private struct ValueRow: View {
+struct ValueRow: View {
     let title: LocalizedStringResource
     let value: LocalizedStringResource
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -271,7 +273,7 @@ private struct CompactButtonStyle: ButtonStyle {
     }
 }
 
-private struct ActionRow: View {
+struct ActionRow: View {
     let title: LocalizedStringResource
     var destructive = false
     let action: () -> Void
@@ -288,7 +290,7 @@ private struct ActionRow: View {
     }
 }
 
-private struct ChevronRow: View {
+struct ChevronRow: View {
     let title: LocalizedStringResource
 
     var body: some View {

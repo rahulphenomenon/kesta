@@ -17,6 +17,7 @@ final class AppEnvironment {
     let activity: AppActivity
     let training: TrainingStore
     let planSync: PlanSync
+    let lens: LensSync
     let health = HealthService()
     let preferences = Preferences()
     let coach: any Coach
@@ -40,9 +41,14 @@ final class AppEnvironment {
         self.activity = activity
         let training = TrainingStore()
         let planSync = PlanSync(training: training)
-        training.onChange = { [planSync] snapshot in planSync.push(snapshot) }
+        let lens = LensSync(training: training, connectivity: connectivity)
+        training.onChange = { [planSync, lens] snapshot in
+            planSync.push(snapshot)
+            lens.planChanged(snapshot)
+        }
         self.training = training
         self.planSync = planSync
+        self.lens = lens
         self.account = AccountService()
         self.store = UserStore()
         self.remoteConfig = remoteConfig
@@ -77,7 +83,10 @@ final class AppEnvironment {
         async let configFetched: Void = remoteConfig.fetchAndActivate()
         if let uid = await account.signInIfNeeded() {
             await store.ensureAccountDocument(uid: uid)
-            if case .ready = store.state { await planSync.start(uid: uid) }
+            if case .ready = store.state {
+                await planSync.start(uid: uid)
+                lens.start(uid: uid)
+            }
         }
         _ = await (appCheckVerified, configFetched)
     }
@@ -104,6 +113,7 @@ final class AppEnvironment {
                 if case .ready = store.state { await planSync.start(uid: uid) }
             case .syncing, .synced: break
             }
+            if case .ready = store.state { lens.start(uid: uid) }
         }
         if appCheck.state == .failed {
             await appCheck.verify()

@@ -381,7 +381,7 @@ final class LiveSessionModel {
     /// Keeps the route on this phone for the session's map.
     func keepRoute(for record: SessionRecord) {
         guard let route, measuredDistance else { return }
-        RouteStore.save(route.route.map(\.coordinate), for: record.id)
+        RouteStore.save(route.route, for: record.id)
     }
 
     // MARK: - The loop

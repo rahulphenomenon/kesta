@@ -52,6 +52,12 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - Restoring from the account shows onboarding for a moment before the plan appears.
   - Benchmarks are mentioned in onboarding copy ("a fitness test later") and land on Nov 27.
 
+### Nov 25 notes (evening)
+
+- **Done:** guided audio from the plan (Off / Minimal / Guided, opening by context, heart-rate nudges with Mute, transcript), one voice per session, queued lines. Verified by recording every spoken line of full sessions in the Simulator.
+- **In progress:** dark-only redesign around the session shape (`DESIGN.md`), screen by screen.
+- **Decided:** no Gemini-written session scripts in the product (cost); may be shown for the hackathon demo only.
+
 ### Nov 25 notes (later)
 
 - **Done:**

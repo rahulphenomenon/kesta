@@ -52,6 +52,17 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - Restoring from the account shows onboarding for a moment before the plan appears.
   - Benchmarks are mentioned in onboarding copy ("a fitness test later") and land on Nov 27.
 
+### Nov 25 notes
+
+- **Done:**
+  - **Apple Health** (`HealthService`, `WorkoutRecorder`): HealthKit capability and usage strings. Live heart rate from a Watch or AirPods through an `HKWorkoutSession`, which also keeps the session running with the phone locked; workouts saved to Health (discarded for a false start). The start screen says where heart rate comes from and can connect Health. Settings → Heart rate shows the connection; simulated heart rate is a Demo toggle (on in debug only).
+  - Onboarding: "From Apple Health" for starting fitness (VO2 max with its date) and "Fill from Apple Health" for the basics; resting heart rate from Health feeds the profile.
+  - New app icon: the 4 × 4 interval profile in the monochrome palette, one rep in the signal colour.
+  - Verified in the Simulator: permission sheet, measured heart rate during a session (no demo tag), workout saved to Health, onboarding fill with a partial Health profile.
+  - An independent review found 10 issues; all fixed. Collection stops when the session ends (not when the debrief closes); demo and sped-up sessions never record a workout; "Saved to Apple Health" shows only after a successful save; a workout left running by a crash is ended at the next launch; heart rate isn't back-filled after time in the background; Health VO2 max and resting heart rate get the same ranges as typed values, and old VO2 max readings show their year; filling the basics from Health never changes the fitness answer.
+- **Open:**
+  - Not yet run on a physical iPhone with a Watch.
+
 ### Nov 24 notes
 
 - **Done:**
@@ -69,7 +80,6 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - Crash-safe session state, a Live Activity and the locked-phone playbook (`prepareSessionPlaybook`).
   - Outdoor GPS pace and route.
   - Launch shows a blank screen for a few seconds in the Simulator; profile on a device.
-  - Background running: a locked phone suspends the session (it catches up quietly on return). The fix is a workout session (HealthKit on iPhone), which needs the HealthKit capability.
   - Edit by talking, benchmarks and the progress chart.
 
 ## Lens → Learn AR with SPECS (due Mon Dec 7, 5 PM ET)

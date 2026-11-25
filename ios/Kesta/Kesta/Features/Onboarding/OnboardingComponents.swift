@@ -265,14 +265,3 @@ struct PressableStyle: ButtonStyle {
     }
 }
 
-extension View {
-    /// Number pads have no return key, so give them a Done button that clears focus.
-    func keyboardDoneButton(_ focus: FocusState<InputField?>.Binding) -> some View {
-        toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") { focus.wrappedValue = nil }
-            }
-        }
-    }
-}

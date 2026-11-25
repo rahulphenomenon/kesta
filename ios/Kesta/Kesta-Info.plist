@@ -3,6 +3,12 @@
 <!-- Merged with the generated Info.plist. Holds only what build settings can't express. -->
 <plist version="1.0">
 <dict>
+	<!-- A workout session keeps the session running with the phone locked; audio speaks its cues. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+		<string>workout-processing</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<!-- The launch screen matches the first screen's ground, so launch has no white flash. -->

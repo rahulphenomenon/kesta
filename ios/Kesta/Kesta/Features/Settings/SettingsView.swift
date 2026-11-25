@@ -25,20 +25,35 @@ struct SettingsView: View {
                     }
                 }
 
-                Section {
-                    Button("Start over", role: .destructive) { confirmingStartOver = true }
-                        .listRowBackground(KestaColor.surface)
-                } footer: {
-                    Text("Go through the questions again and get a new plan.")
+                if environment.health.isAvailable {
+                    Section {
+                        if environment.health.access == .notAsked {
+                            Button("Connect Apple Health") {
+                                Task { await environment.health.requestAccess() }
+                            }
+                            .listRowBackground(KestaColor.surface)
+                        } else {
+                            LabeledContent("Apple Health", value: environment.health.canSaveWorkouts ? String(localized: "Saving workouts") : String(localized: "Not saving workouts"))
+                                .listRowBackground(KestaColor.surface)
+                        }
+                    } header: {
+                        Text("Heart rate")
+                    } footer: {
+                        Text("Live heart rate from your Apple Watch or AirPods, and your sessions saved as workouts. To change what Kesta can read or save, open the Health app.")
+                    }
                 }
 
                 Section {
-                    Toggle("Demo heart rate runs high", isOn: developer.demoHeartRunsHigh)
+                    Toggle("Simulated heart rate", isOn: developer.simulatedHeartRate)
                         .listRowBackground(KestaColor.surface)
+                    if environment.developerSettings.simulatedHeartRate {
+                        Toggle("Runs high from the second rep", isOn: developer.demoHeartRunsHigh)
+                            .listRowBackground(KestaColor.surface)
+                    }
                 } header: {
                     Text("Demo")
                 } footer: {
-                    Text("Heart rate is simulated. With this on, it rises above the zone from the second rep, and Kesta eases the rest of the session.")
+                    Text("For demos without a Watch. Simulated heart rate is marked demo, never saved to Apple Health, and never changes your plan.")
                 }
 
                 Section("About") {
@@ -46,6 +61,13 @@ struct SettingsView: View {
                         .font(.subheadline)
                         .foregroundStyle(KestaColor.inkMuted)
                         .listRowBackground(KestaColor.surface)
+                }
+
+                Section {
+                    Button("Start over", role: .destructive) { confirmingStartOver = true }
+                        .listRowBackground(KestaColor.surface)
+                } footer: {
+                    Text("Go through the questions again and get a new plan.")
                 }
 
                 #if DEBUG

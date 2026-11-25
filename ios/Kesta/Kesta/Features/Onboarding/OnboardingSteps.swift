@@ -184,9 +184,22 @@ private struct RoutineStep: View {
 private struct FitnessStep: View {
     @Bindable var model: OnboardingModel
     @FocusState private var focus: InputField?
+    @Environment(AppEnvironment.self) private var environment
+    @State private var reading = false
 
     var body: some View {
         VStack(spacing: Spacing.medium) {
+            if environment.health.isAvailable {
+                SelectionCard(title: "From Apple Health", detail: healthDetail, isSelected: model.fitnessAnswer == .appleHealth) {
+                    if model.healthVO2Max != nil {
+                        model.fitnessAnswer = .appleHealth
+                    } else {
+                        Task { await readHealth() }
+                    }
+                }
+                .disabled(reading)
+            }
+
             SelectionCard(title: "Not sure", detail: "We'll estimate it from your answers.", isSelected: model.fitnessAnswer == .notSure) { model.fitnessAnswer = .notSure }
 
             SelectionCard(title: "12-minute run", detail: "The distance you covered in 12 minutes.", isSelected: model.fitnessAnswer == .twelveMinuteRun) { model.fitnessAnswer = .twelveMinuteRun }
@@ -211,16 +224,51 @@ private struct FitnessStep: View {
             }
         }
         .animation(.snappy, value: model.fitnessAnswer)
-        .keyboardDoneButton($focus)
+    }
+
+    private var healthDetail: LocalizedStringResource {
+        if reading { return "Reading Apple Health…" }
+        if let vo2 = model.healthVO2Max {
+            let sameYear = Calendar.current.isDate(vo2.recordedAt, equalTo: .now, toGranularity: .year)
+            let date = sameYear ? vo2.recordedAt.formatted(.dateTime.day().month(.abbreviated)) : vo2.recordedAt.formatted(.dateTime.day().month(.abbreviated).year())
+            return "\(vo2.value.formatted(.number.precision(.fractionLength(1)))) ml/kg/min, measured \(date)."
+        }
+        if model.checkedHealth { return "None found, or not shared with Kesta. An Apple Watch measures it on outdoor walks and runs." }
+        return "Uses the cardio fitness your Apple Watch measures."
+    }
+
+    private func readHealth() async {
+        reading = true
+        await environment.health.requestAccess()
+        model.fill(from: await environment.health.snapshot(), choosingFitness: true)
+        reading = false
     }
 }
 
 private struct BodyStep: View {
     @Bindable var model: OnboardingModel
     @FocusState private var focus: InputField?
+    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
+            if environment.health.isAvailable {
+                if model.filledBodyFromHealth {
+                    Text("Filled in from Apple Health. Check each value.")
+                        .font(.footnote)
+                        .foregroundStyle(KestaColor.inkMuted)
+                } else {
+                    Button {
+                        Task {
+                            await environment.health.requestAccess()
+                            model.fill(from: await environment.health.snapshot())
+                        }
+                    } label: {
+                        Label("Fill from Apple Health", systemImage: "heart.text.square")
+                    }
+                    .buttonStyle(.secondary)
+                }
+            }
             VStack(spacing: Spacing.medium) {
                 NumberField(label: "Birth year", text: $model.birthYear, unit: "", field: .birthYear, focus: $focus)
                 if model.usesMetric {
@@ -263,6 +311,11 @@ private struct BodyStep: View {
                     NumberField(label: "Max heart rate", text: $model.hrMax, unit: "bpm", field: .hrMax, focus: $focus)
                     NumberField(label: "Resting heart rate", text: $model.hrRest, unit: "bpm", field: .hrRest, focus: $focus)
                 }
+                if let resting = model.usedHealthRestingHeartRate {
+                    Text("Resting heart rate \(resting.value) bpm, from Apple Health.")
+                        .font(.footnote)
+                        .foregroundStyle(KestaColor.inkMuted)
+                }
             }
 
             if let issue = model.bodyIssue {
@@ -271,7 +324,6 @@ private struct BodyStep: View {
                     : "Check your heart rates: max is usually 120–220 bpm and resting 30–100 bpm.")
             }
         }
-        .keyboardDoneButton($focus)
     }
 }
 

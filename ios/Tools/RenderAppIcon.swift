@@ -1,8 +1,9 @@
 // Renders Kesta's app icon (light, dark and tinted) as 1024 × 1024 PNGs.
 //
-// The mark is "4×4" in interval notation, the Norwegian 4 × 4 session that anchors Kesta's
-// VO2 max training, with a coach's marker underline in Very hard red. Colours match the
-// DesignSystem tokens in Assets.xcassets.
+// The mark is a 4 × 4 session's interval profile, the shape of Kesta's signature session: an
+// easy warm-up, four tall work reps with recoveries between, and a cool-down. Effort is bar
+// height, in the app's grey ramp; one rep is in the signal colour, the way a live session marks
+// the rep under way. Colours match DESIGN.md.
 //
 // Usage: swift ios/Tools/RenderAppIcon.swift <output-directory>
 
@@ -11,23 +12,33 @@ import SwiftUI
 
 struct IconMark: View {
     let ground: Color
-    let ink: Color
-    let marker: Color
+    let low: Color
+    let high: Color
+    let signal: Color
+
+    /// (relative width, relative height, is work, is the marked rep)
+    private let bars: [(CGFloat, CGFloat, Bool, Bool)] = [
+        (1.3, 0.36, false, false),
+        (1.0, 1.0, true, false), (0.7, 0.36, false, false),
+        (1.0, 1.0, true, false), (0.7, 0.36, false, false),
+        (1.0, 1.0, true, true), (0.7, 0.36, false, false),
+        (1.0, 1.0, true, false),
+        (1.1, 0.24, false, false),
+    ]
 
     var body: some View {
         ZStack {
             ground
-            // Text centred on the canvas; the stroke sits just under the numerals' baseline.
-            Text("4×4")
-                .font(Font(NSFont.systemFont(ofSize: 460, weight: .black, width: .condensed)))
-                .tracking(-6)
-                .foregroundStyle(ink)
-                .offset(y: -34)
-            Capsule()
-                .fill(marker)
-                .frame(width: 500, height: 60)
-                .rotationEffect(.degrees(-2.5))
-                .offset(y: 196)
+            HStack(alignment: .bottom, spacing: 18) {
+                ForEach(bars.indices, id: \.self) { index in
+                    let bar = bars[index]
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(bar.3 ? signal : (bar.2 ? high : low))
+                        .frame(width: 62 * bar.0, height: 440 * bar.1)
+                }
+            }
+            .frame(width: 760, height: 440, alignment: .bottom)
+            .offset(y: 40)
         }
         .frame(width: 1024, height: 1024)
     }
@@ -61,14 +72,14 @@ func main() throws {
     let output = URL(fileURLWithPath: arguments[1], isDirectory: true)
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 
-    // Light: enamel board, marker-black ink.
-    try render(IconMark(ground: color(0xEDF0F2), ink: color(0x14181D), marker: color(0xCC2237)),
+    // Light: paper ground, grey ramp, signal rep.
+    try render(IconMark(ground: color(0xF4F4F2), low: color(0xB9B9B4), high: color(0x111111), signal: color(0xF0441B)),
                to: output.appending(path: "AppIcon.png"))
-    // Dark: slate board, white ink.
-    try render(IconMark(ground: color(0x1A1F24), ink: color(0xEEF1F4), marker: color(0xFF5A6C)),
+    // Dark: near-black ground, light ramp.
+    try render(IconMark(ground: color(0x0B0B0B), low: color(0x5A5A57), high: color(0xF2F2EF), signal: color(0xFF5B33)),
                to: output.appending(path: "AppIcon-Dark.png"))
     // Tinted: grayscale on black; the system applies the user's tint.
-    try render(IconMark(ground: .black, ink: color(0xF2F2F2), marker: color(0x9A9A9A)),
+    try render(IconMark(ground: .black, low: color(0x6A6A6A), high: color(0xF2F2F2), signal: color(0xB0B0B0)),
                to: output.appending(path: "AppIcon-Tinted.png"))
     print("Wrote icons to \(output.path)")
 }

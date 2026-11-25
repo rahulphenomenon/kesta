@@ -12,7 +12,7 @@ struct SessionFlowView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(session: PlannedSession, profile: AthleteProfile, store: TrainingStore, coach: any Coach, developer: DeveloperSettings) {
+    init(session: PlannedSession, profile: AthleteProfile, store: TrainingStore, coach: any Coach, health: HealthService, developer: DeveloperSettings) {
         self.store = store
         self.coach = coach
         #if DEBUG
@@ -20,13 +20,29 @@ struct SessionFlowView: View {
         #else
         let speed = 1.0
         #endif
-        _model = State(initialValue: LiveSessionModel(session: session, profile: profile, coach: coach, speed: speed, heartRunsHigh: developer.demoHeartRunsHigh))
+        _model = State(initialValue: LiveSessionModel(
+            session: session,
+            profile: profile,
+            coach: coach,
+            health: health,
+            simulatedHeartRate: developer.simulatedHeartRate,
+            speed: speed,
+            heartRunsHigh: developer.demoHeartRunsHigh
+        ))
     }
 
     var body: some View {
         Group {
             if let record {
-                DebriefView(record: record, store: store, coach: coach, onDone: { dismiss() })
+                DebriefView(
+                    record: record,
+                    store: store,
+                    coach: coach,
+                    healthWorkout: model.healthWorkout,
+                    onKeep: { model.saveWorkout() },
+                    onDiscard: { model.discardWorkout() },
+                    onDone: { dismiss() }
+                )
                     .transition(.opacity)
             } else {
                 LiveSessionView(model: model, onClose: { dismiss() })
@@ -173,16 +189,46 @@ private struct ReadyView: View {
             Toggle("Voice cues", isOn: $model.cuesEnabled)
                 .font(.body)
                 .tint(KestaColor.signal)
-            Text("Heart rate is simulated in this build. It's marked demo wherever it shows.")
-                .font(.footnote)
-                .foregroundStyle(KestaColor.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
+            HeartSourceNote(model: model)
             Spacer()
             Button("Start") { model.begin() }
                 .buttonStyle(.primary)
         }
         .padding(.horizontal, Spacing.page)
         .padding(.bottom, Spacing.large)
+    }
+}
+
+/// Where heart rate comes from, said before the start, with a way to connect Apple Health.
+private struct HeartSourceNote: View {
+    let model: LiveSessionModel
+    @Environment(AppEnvironment.self) private var environment
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.small) {
+            switch model.heartSource {
+            case .demo:
+                note("Heart rate is simulated for this demo and marked demo wherever it shows. Turn it off in Settings to use Apple Health.")
+            case .health:
+                note("Heart rate comes from your Apple Watch or AirPods when they're connected. Without a reading, go by feel.")
+            case .none:
+                note("No heart rate source, so go by feel: the effort word and RPE guide each step.")
+                if environment.health.access == .notAsked {
+                    Button("Connect Apple Health") {
+                        Task { await model.connectHealth() }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(KestaColor.ink)
+                }
+            }
+        }
+    }
+
+    private func note(_ text: LocalizedStringResource) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(KestaColor.inkMuted)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -263,8 +309,10 @@ private struct RunningView: View {
                         .padding(.bottom, Spacing.large)
                 }
 
-                HeartRateReadout(bpm: model.heartRate, zone: step.effort.heartRateRange(hrMax: model.hrMax), zoneIsEstimated: !model.hrMaxIsMeasured, isWork: isWork)
-                    .padding(.bottom, Spacing.large)
+                if model.heartSource == .demo || (model.heartSource == .health && (model.heartRate != nil || model.secondsWithoutReading < 60)) {
+                    HeartRateReadout(bpm: model.heartRate, isDemo: model.heartSource == .demo, zone: step.effort.heartRateRange(hrMax: model.hrMax), zoneIsEstimated: !model.hrMaxIsMeasured, isWork: isWork)
+                        .padding(.bottom, Spacing.large)
+                }
 
                 StructureStrip(steps: engine.steps, current: engine.isFinished ? nil : engine.index, currentProgress: engine.stepProgress)
                     .frame(height: 36)
@@ -298,6 +346,7 @@ private struct AnnouncementView: View {
 /// Heart rate, always labelled demo when simulated, with where it sits against the zone.
 private struct HeartRateReadout: View {
     let bpm: Int?
+    let isDemo: Bool
     let zone: ClosedRange<Int>
     let zoneIsEstimated: Bool
     let isWork: Bool
@@ -331,12 +380,18 @@ private struct HeartRateReadout: View {
             Text("bpm")
                 .font(.unit)
                 .foregroundStyle(KestaColor.inkMuted)
-            Text("demo")
-                .font(.unit)
-                .foregroundStyle(KestaColor.ground)
-                .padding(.horizontal, Spacing.xSmall + 2)
-                .padding(.vertical, 1)
-                .background(KestaColor.inkMuted, in: .rect(cornerRadius: 4))
+            if isDemo {
+                Text("demo")
+                    .font(.unit)
+                    .foregroundStyle(KestaColor.ground)
+                    .padding(.horizontal, Spacing.xSmall + 2)
+                    .padding(.vertical, 1)
+                    .background(KestaColor.inkMuted, in: .rect(cornerRadius: 4))
+            } else if bpm == nil {
+                Text("waiting for a reading")
+                    .font(.unit)
+                    .foregroundStyle(KestaColor.inkMuted)
+            }
         }
     }
 
@@ -347,7 +402,7 @@ private struct HeartRateReadout: View {
     }
 
     private var accessibilityText: Text {
-        let reading = bpm.map { Text("Heart rate \($0) beats per minute, simulated.") } ?? Text("No heart rate reading yet.")
+        let reading = bpm.map { isDemo ? Text("Heart rate \($0) beats per minute, simulated.") : Text("Heart rate \($0) beats per minute.") } ?? Text("No heart rate reading yet.")
         let target = zoneIsEstimated
             ? Text("Target \(zone.lowerBound) to \(zone.upperBound), estimated from your age.")
             : Text("Target \(zone.lowerBound) to \(zone.upperBound).")

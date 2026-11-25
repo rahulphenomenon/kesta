@@ -19,6 +19,7 @@ enum OnboardingStep: Int, CaseIterable, Hashable {
 
 /// How the athlete describes their current fitness (step 4).
 enum FitnessAnswer: Hashable {
+    case appleHealth
     case notSure
     case twelveMinuteRun
     case oneAndHalfMile
@@ -60,6 +61,13 @@ final class OnboardingModel {
     // Step 7
     var health = HealthScreen()
 
+    // From Apple Health, when the athlete connects it.
+    private(set) var healthVO2Max: Measured<Double>?
+    private(set) var healthRestingHeartRate: Measured<Int>?
+    /// Whether Apple Health has been read, so "nothing found" can be said honestly.
+    private(set) var checkedHealth = false
+    private(set) var filledBodyFromHealth = false
+
     /// The plan built at the end, shown on the reveal before it's saved.
     private(set) var result: PlanResult?
     private(set) var profile: AthleteProfile?
@@ -73,6 +81,41 @@ final class OnboardingModel {
         self.usesMetric = usesMetric
         self.calendar = calendar
         self.now = now
+    }
+
+    // MARK: - Apple Health
+
+    /// Takes what Apple Health has. Fields the athlete already typed are kept, and values outside
+    /// the ranges typed answers must meet are ignored.
+    /// - Parameter choosingFitness: true when the athlete asked for their fitness from Health.
+    func fill(from snapshot: HealthService.Snapshot, choosingFitness: Bool = false) {
+        checkedHealth = true
+        healthVO2Max = snapshot.vo2Max.flatMap { (15...90).contains($0.value) ? $0 : nil }
+        healthRestingHeartRate = snapshot.restingHeartRate.flatMap { (30...100).contains($0.value) ? $0 : nil }
+        if choosingFitness, healthVO2Max != nil { fitnessAnswer = .appleHealth }
+        var filled = false
+        if birthYear.isEmpty, let year = snapshot.birthYear { birthYear = String(year); filled = true }
+        if sex == nil, let value = snapshot.sex { sex = value; filled = true }
+        if let cm = snapshot.heightCm {
+            if usesMetric, heightCm.isEmpty { heightCm = String(Int(cm.rounded())); filled = true }
+            if !usesMetric, heightFeet.isEmpty {
+                let inches = Int((cm / 2.54).rounded())
+                heightFeet = String(inches / 12)
+                heightInches = String(inches % 12)
+                filled = true
+            }
+        }
+        if weight.isEmpty, let kg = snapshot.weightKg {
+            weight = usesMetric ? kg.formatted(.number.precision(.fractionLength(0...1)).grouping(.never).locale(Locale(identifier: "en_US_POSIX"))) : String(Int((kg * 2.20462).rounded()))
+            filled = true
+        }
+        filledBodyFromHealth = filled
+    }
+
+    /// The resting heart rate from Apple Health that the profile will use: only when the
+    /// athlete hasn't typed one.
+    var usedHealthRestingHeartRate: Measured<Int>? {
+        knowsHeartRates && !hrRest.isEmpty ? nil : healthRestingHeartRate
     }
 
     // MARK: - Validation
@@ -141,6 +184,8 @@ final class OnboardingModel {
         switch fitnessAnswer {
         case .notSure:
             return nil
+        case .appleHealth:
+            return healthVO2Max?.value
         case .twelveMinuteRun:
             guard let distance = Self.number(cooperDistance) else { return nil }
             let meters = usesMetric ? distance : distance * 1609.344
@@ -173,7 +218,7 @@ final class OnboardingModel {
             weightKg: body.weightKg,
             heightCm: body.heightCm,
             hrMax: heartRates?.max.map { Measured($0, provenance: .measured(source: "Entered by you"), recordedAt: date) },
-            hrRest: heartRates?.rest.map { Measured($0, provenance: .measured(source: "Entered by you"), recordedAt: date) },
+            hrRest: heartRates?.rest.map { Measured($0, provenance: .measured(source: "Entered by you"), recordedAt: date) } ?? usedHealthRestingHeartRate,
             availability: Availability(weekdays: weekdays, maxSessionMinutes: maxSessionMinutes),
             health: health,
             eventDate: goal == .trainForEvent ? eventDate : nil
@@ -197,6 +242,8 @@ final class OnboardingModel {
     /// The best starting VO2 max available, highest authority first (docs/TRAINING.md §5).
     private func startingFitness(for profile: AthleteProfile, on date: Date) -> FitnessEstimate {
         switch fitnessAnswer {
+        case .appleHealth:
+            if let measured = healthVO2Max { return FitnessEstimate(vo2Max: measured.value, source: .appleHealth, measuredAt: measured.recordedAt) }
         case .lab:
             if let value = fitnessValue { return FitnessEstimate(vo2Max: value, source: .lab, measuredAt: date) }
         case .twelveMinuteRun:

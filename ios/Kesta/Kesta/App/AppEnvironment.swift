@@ -17,6 +17,7 @@ final class AppEnvironment {
     let activity: AppActivity
     let training: TrainingStore
     let planSync: PlanSync
+    let health = HealthService()
     let coach: any Coach
 
     @ObservationIgnored private var started = false
@@ -57,6 +58,7 @@ final class AppEnvironment {
         guard !started else { return }
         started = true
         connectivity.start()
+        await health.endAbandonedWorkout()
 
         async let appCheckVerified: Void = appCheck.verify()
         async let configFetched: Void = remoteConfig.fetchAndActivate()

@@ -213,7 +213,7 @@ private struct DoneCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
             VStack(alignment: .leading, spacing: Spacing.small) {
-                Text("\(DayLabel.text(for: session.date)) · done")
+                Text(completed?.record.endedEarly == true ? "\(DayLabel.text(for: session.date)) · ended early" : "\(DayLabel.text(for: session.date)) · done")
                     .font(.numeral(.subheadline))
                     .foregroundStyle(KestaColor.inkMuted)
                 Text(SessionCopy.name(for: session))

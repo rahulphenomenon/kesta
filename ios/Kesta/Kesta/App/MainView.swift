@@ -20,7 +20,7 @@ struct MainView: View {
         .environment(launcher)
         .fullScreenCover(item: $launcher.running) { session in
             if let profile = store.snapshot?.profile {
-                SessionFlowView(session: session, profile: profile, store: store, coach: environment.coach, developer: environment.developerSettings)
+                SessionFlowView(session: session, profile: profile, store: store, coach: environment.coach, health: environment.health, developer: environment.developerSettings)
             }
         }
     }

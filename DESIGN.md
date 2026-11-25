@@ -107,6 +107,10 @@ No weight above semibold. No letter-spaced uppercase eyebrows.
 - **Dotted rule** (`DottedRule`): the receipt divider, for itemised content (steps, reps).
 - **Live controls**: three 76 pt tiles, the middle one (pause) in ink.
 
+## App icon
+
+The 4 × 4 interval profile: grey recoveries, ink work reps, one rep in the signal colour, on the paper ground (dark and tinted variants too). Rendered by `ios/Tools/RenderAppIcon.swift`; never edit the PNGs by hand.
+
 ## Session mode
 
 The live session and its debrief are always dark. The countdown is the largest thing on screen; the step name sits above in signal during work, muted otherwise; heart rate sits at the bottom with a "demo" tag whenever it is simulated. Haptics: heavy at each step change, light on the last three seconds, warning when the coach changes the session.

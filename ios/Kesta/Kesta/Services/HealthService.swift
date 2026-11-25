@@ -1,0 +1,217 @@
+import Foundation
+import HealthKit
+import Observation
+import os
+import TrainingKit
+
+/// Apple Health: what Kesta reads to fit the plan, the live heart rate during a session, and
+/// the workouts it saves (docs/ARCHITECTURE.md §5).
+///
+/// Heart rate on iPhone comes from a paired Apple Watch or heart-rate-sensing AirPods, through
+/// an `HKWorkoutSession`. The session also keeps Kesta running while the phone is locked.
+@MainActor
+@Observable
+final class HealthService {
+    /// What Kesta found in Apple Health for onboarding. Every value keeps its date.
+    struct Snapshot: Equatable, Sendable {
+        var vo2Max: Measured<Double>?
+        var restingHeartRate: Measured<Int>?
+        var birthYear: Int?
+        var sex: FormulaSex?
+        var heightCm: Double?
+        var weightKg: Double?
+
+        var isEmpty: Bool {
+            vo2Max == nil && restingHeartRate == nil && birthYear == nil && sex == nil && heightCm == nil && weightKg == nil
+        }
+    }
+
+    enum Access: Equatable {
+        /// Health data isn't available on this device.
+        case unavailable
+        /// Kesta hasn't asked yet.
+        case notAsked
+        /// Kesta asked. Read permissions are private, so Kesta can't tell which were granted.
+        case asked
+    }
+
+    private(set) var access: Access
+    let store = HKHealthStore()
+    private let logger = Logger(subsystem: "app.kesta", category: "Health")
+
+    static let provenanceSource = "Apple Health"
+
+    private static let readTypes: Set<HKObjectType> = [
+        HKQuantityType(.heartRate),
+        HKQuantityType(.vo2Max),
+        HKQuantityType(.restingHeartRate),
+        HKQuantityType(.height),
+        HKQuantityType(.bodyMass),
+        HKCharacteristicType(.dateOfBirth),
+        HKCharacteristicType(.biologicalSex),
+        HKObjectType.workoutType(),
+    ]
+
+    private static let shareTypes: Set<HKSampleType> = [
+        HKObjectType.workoutType(),
+        HKQuantityType(.heartRate),
+        HKQuantityType(.activeEnergyBurned),
+    ]
+
+    init() {
+        access = HKHealthStore.isHealthDataAvailable() ? .notAsked : .unavailable
+        if access == .notAsked, store.authorizationStatus(for: HKObjectType.workoutType()) != .notDetermined {
+            access = .asked
+        }
+    }
+
+    var isAvailable: Bool { access != .unavailable }
+
+    /// Whether Kesta may save workouts. The one permission Kesta can check directly.
+    var canSaveWorkouts: Bool { store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized }
+
+    /// Shows the system permission sheet the first time; later calls return at once.
+    func requestAccess() async {
+        guard isAvailable else { return }
+        do {
+            try await store.requestAuthorization(toShare: Self.shareTypes, read: Self.readTypes)
+            access = .asked
+        } catch {
+            logger.error("Health authorization failed: \(String(describing: type(of: error)), privacy: .public)")
+        }
+    }
+
+    /// Reads what Apple Health knows that onboarding asks for. Missing values stay `nil`.
+    func snapshot() async -> Snapshot {
+        guard isAvailable else { return Snapshot() }
+        async let vo2 = latest(.vo2Max, unit: HKUnit(from: "ml/kg*min"))
+        async let resting = latest(.restingHeartRate, unit: .count().unitDivided(by: .minute()))
+        async let height = latest(.height, unit: .meterUnit(with: .centi))
+        async let weight = latest(.bodyMass, unit: .gramUnit(with: .kilo))
+        var result = Snapshot()
+        if let (value, date) = await vo2 {
+            result.vo2Max = Measured(value, provenance: .measured(source: Self.provenanceSource), recordedAt: date)
+        }
+        if let (value, date) = await resting {
+            result.restingHeartRate = Measured(Int(value.rounded()), provenance: .measured(source: Self.provenanceSource), recordedAt: date)
+        }
+        result.heightCm = await height?.0
+        result.weightKg = await weight?.0
+        result.birthYear = (try? store.dateOfBirthComponents())?.year
+        switch (try? store.biologicalSex())?.biologicalSex {
+        case .female?: result.sex = .female
+        case .male?: result.sex = .male
+        default: break
+        }
+        return result
+    }
+
+    /// Ends a workout left running when Kesta was closed mid-session, without saving it: the
+    /// session record that would explain it was lost with the app.
+    func endAbandonedWorkout() async {
+        guard isAvailable, access == .asked,
+              let session = try? await store.recoverActiveWorkoutSession()
+        else { return }
+        session.end()
+        session.associatedWorkoutBuilder().discardWorkout()
+        logger.notice("Ended a workout left running")
+    }
+
+    private func latest(_ identifier: HKQuantityTypeIdentifier, unit: HKUnit) async -> (Double, Date)? {
+        let descriptor = HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: HKQuantityType(identifier))],
+            sortDescriptors: [SortDescriptor(\.endDate, order: .reverse)],
+            limit: 1
+        )
+        guard let sample = try? await descriptor.result(for: store).first else { return nil }
+        return (sample.quantity.doubleValue(for: unit), sample.endDate)
+    }
+}
+
+/// One workout in Apple Health: the session that keeps Kesta running, and the builder that
+/// collects heart rate and saves the workout when it ends.
+///
+/// HealthKit calls the delegates on its own queues, so this type isn't tied to an actor; it
+/// hands readings to the caller as an async stream.
+nonisolated final class WorkoutRecorder: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate, @unchecked Sendable {
+    private let session: HKWorkoutSession
+    private let builder: HKLiveWorkoutBuilder
+    private let logger = Logger(subsystem: "app.kesta", category: "Workout")
+    private let continuation: AsyncStream<Int>.Continuation
+    /// Heart rate in beats per minute, each time a new reading arrives.
+    let heartRates: AsyncStream<Int>
+
+    init(store: HKHealthStore, mode: CardioMode) throws {
+        let configuration = HKWorkoutConfiguration()
+        configuration.activityType = mode.workoutActivityType
+        configuration.locationType = mode.isOutdoor ? .outdoor : .indoor
+        session = try HKWorkoutSession(healthStore: store, configuration: configuration)
+        builder = session.associatedWorkoutBuilder()
+        builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: configuration)
+        (heartRates, continuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+        super.init()
+        session.delegate = self
+        builder.delegate = self
+    }
+
+    func start() async throws {
+        let date = Date.now
+        session.startActivity(with: date)
+        try await builder.beginCollection(at: date)
+    }
+
+    func pause() { session.pause() }
+    func resume() { session.resume() }
+
+    /// Stops collecting at the end of the session, so time spent on the debrief isn't recorded.
+    func stop(at date: Date) async {
+        continuation.finish()
+        session.stopActivity(with: date)
+        try? await builder.endCollection(at: date)
+    }
+
+    /// Saves the stopped workout to Apple Health and ends the session.
+    func save() async throws {
+        defer { session.end() }
+        _ = try await builder.finishWorkout()
+    }
+
+    /// Ends the workout without saving it, for a false start.
+    func discard() {
+        continuation.finish()
+        session.end()
+        builder.discardWorkout()
+    }
+
+    // MARK: Delegates
+
+    func workoutBuilder(_ workoutBuilder: HKLiveWorkoutBuilder, didCollectDataOf collectedTypes: Set<HKSampleType>) {
+        let heartRate = HKQuantityType(.heartRate)
+        guard collectedTypes.contains(heartRate),
+              let quantity = workoutBuilder.statistics(for: heartRate)?.mostRecentQuantity()
+        else { return }
+        continuation.yield(Int(quantity.doubleValue(for: .count().unitDivided(by: .minute())).rounded()))
+    }
+
+    func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
+
+    func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {}
+
+    func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: any Error) {
+        logger.error("Workout session failed: \(String(describing: type(of: error)), privacy: .public)")
+    }
+}
+
+extension CardioMode {
+    /// The matching Apple Health workout type.
+    nonisolated var workoutActivityType: HKWorkoutActivityType {
+        switch self {
+        case .outdoorRun, .treadmill: .running
+        case .outdoorRide, .indoorBike, .airBike: .cycling
+        case .rower: .rowing
+        case .skiErg: .crossCountrySkiing
+        case .elliptical: .elliptical
+        case .walkHike: .hiking
+        }
+    }
+}

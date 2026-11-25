@@ -9,6 +9,7 @@ final class DeveloperSettings {
     private static let routingOverrideKey = "developer.routingOverride"
     private static let sessionSpeedKey = "developer.sessionSpeed"
     private static let heartRunsHighKey = "developer.demoHeartRunsHigh"
+    private static let simulatedHeartKey = "developer.simulatedHeartRate"
     private let defaults: UserDefaults
 
     var routingOverride: RoutingOverride {
@@ -18,6 +19,12 @@ final class DeveloperSettings {
     /// How fast session time runs, for reviewing a whole session in a few minutes. Debug only.
     var sessionSpeed: Double {
         didSet { defaults.set(sessionSpeed, forKey: Self.sessionSpeedKey) }
+    }
+
+    /// Uses Kesta's simulated heart rate instead of Apple Health, for demos in the Simulator.
+    /// Always labelled demo, and never saved to Health. On by default in debug builds only.
+    var simulatedHeartRate: Bool {
+        didSet { defaults.set(simulatedHeartRate, forKey: Self.simulatedHeartKey) }
     }
 
     /// Makes the demo heart rate run above the zone from the second rep, so the rules adapt the
@@ -42,8 +49,10 @@ final class DeveloperSettings {
         sessionSpeed = max(1, defaults.double(forKey: Self.sessionSpeedKey))
         #if DEBUG
         demoHeartRunsHigh = defaults.object(forKey: Self.heartRunsHighKey) as? Bool ?? true
+        simulatedHeartRate = defaults.object(forKey: Self.simulatedHeartKey) as? Bool ?? true
         #else
         demoHeartRunsHigh = defaults.object(forKey: Self.heartRunsHighKey) as? Bool ?? false
+        simulatedHeartRate = defaults.object(forKey: Self.simulatedHeartKey) as? Bool ?? false
         #endif
         routingOverride = defaults.string(forKey: Self.routingOverrideKey).flatMap(RoutingOverride.init(rawValue:)) ?? Self.defaultRoutingOverride
     }

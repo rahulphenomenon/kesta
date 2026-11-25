@@ -70,6 +70,16 @@
     "%@ left" : {
 
     },
+    "%@ ml/kg/min, measured %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ ml/kg/min, measured %2$@."
+          }
+        }
+      }
+    },
     "%@ not needed" : {
 
     },
@@ -94,6 +104,9 @@
       }
     },
     "%@ · done" : {
+
+    },
+    "%@ · ended early" : {
 
     },
     "%@, %@%@" : {
@@ -368,6 +381,9 @@
     "App Check" : {
 
     },
+    "Apple Health" : {
+
+    },
     "Apple Intelligence is off" : {
 
     },
@@ -476,6 +492,9 @@
     "Coming up" : {
 
     },
+    "Connect Apple Health" : {
+
+    },
     "Continue" : {
 
     },
@@ -495,6 +514,9 @@
     "Cool-down, %@" : {
 
     },
+    "Couldn't save to Apple Health. Check Kesta's access in the Health app." : {
+
+    },
     "Cycling outdoors" : {
 
     },
@@ -502,9 +524,6 @@
 
     },
     "Demo" : {
-
-    },
-    "Demo heart rate runs high" : {
 
     },
     "Dense short reps keep you close to your maximum for longer." : {
@@ -591,6 +610,12 @@
     "Fetching" : {
 
     },
+    "Fill from Apple Health" : {
+
+    },
+    "Filled in from Apple Health. Check each value." : {
+
+    },
     "Firebase" : {
 
     },
@@ -606,7 +631,13 @@
     "Fitting it to your goal and your week." : {
 
     },
+    "For demos without a Watch. Simulated heart rate is marked demo, never saved to Apple Health, and never changes your plan." : {
+
+    },
     "Four-minute efforts near your ceiling, a well-studied way to raise VO2 max." : {
+
+    },
+    "From Apple Health" : {
 
     },
     "From Apple Health. The target is what this plan aims for." : {
@@ -661,13 +692,29 @@
     "Health" : {
 
     },
+    "Heart rate" : {
+
+    },
     "Heart rate %lld beats per minute, simulated." : {
 
     },
-    "Heart rate is simulated in this build. It's marked demo wherever it shows." : {
+    "Heart rate %lld beats per minute." : {
 
     },
-    "Heart rate is simulated. With this on, it rises above the zone from the second rep, and Kesta eases the rest of the session." : {
+    "Heart rate comes from your Apple Watch or AirPods when they're connected. Without a reading, go by feel." : {
+
+    },
+    "Heart rate from %lld to %lld beats per minute" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Heart rate from %1$lld to %2$lld beats per minute"
+          }
+        }
+      }
+    },
+    "Heart rate is simulated for this demo and marked demo wherever it shows. Turn it off in Settings to use Apple Health." : {
 
     },
     "Heart rate, simulated, from %lld to %lld beats per minute" : {
@@ -737,6 +784,9 @@
     "Last step" : {
 
     },
+    "Live heart rate from your Apple Watch or AirPods, and your sessions saved as workouts. To change what Kesta can read or save, open the Health app." : {
+
+    },
     "Long efforts near your ceiling push your VO2 max up." : {
 
     },
@@ -802,6 +852,9 @@
     "No heart rate reading yet." : {
 
     },
+    "No heart rate source, so go by feel: the effort word and RPE guide each step." : {
+
+    },
     "No model answered in time." : {
 
     },
@@ -812,6 +865,12 @@
 
     },
     "No token" : {
+
+    },
+    "None found, or not shared with Kesta. An Apple Watch measures it on outdoor walks and runs." : {
+
+    },
+    "Not saving workouts" : {
 
     },
     "Not signed in" : {
@@ -903,6 +962,9 @@
     "Raises the effort you can hold for a long time." : {
 
     },
+    "Reading Apple Health…" : {
+
+    },
     "Ready" : {
 
     },
@@ -967,6 +1029,9 @@
     "Resting heart rate" : {
 
     },
+    "Resting heart rate %lld bpm, from Apple Health." : {
+
+    },
     "Resume" : {
 
     },
@@ -991,6 +1056,9 @@
     "Running outdoors" : {
 
     },
+    "Runs high from the second rep" : {
+
+    },
     "Save" : {
 
     },
@@ -998,6 +1066,12 @@
 
     },
     "Saved here, syncing" : {
+
+    },
+    "Saved to Apple Health" : {
+
+    },
+    "Saving workouts" : {
 
     },
     "Seconds" : {
@@ -1043,6 +1117,9 @@
 
     },
     "Signing in" : {
+
+    },
+    "Simulated heart rate" : {
 
     },
     "Ski erg" : {
@@ -1166,6 +1243,9 @@
 
     },
     "Uphill efforts build power with less pounding." : {
+
+    },
+    "Uses the cardio fitness your Apple Watch measures." : {
 
     },
     "Using last saved values" : {
@@ -1293,6 +1373,9 @@
     "app in background" : {
 
     },
+    "avg bpm" : {
+
+    },
     "avg bpm · demo" : {
 
     },
@@ -1389,6 +1472,9 @@
     "rep" : {
 
     },
+    "rep bpm" : {
+
+    },
     "rep bpm · demo" : {
 
     },
@@ -1453,6 +1539,9 @@
 
     },
     "vo2 max now" : {
+
+    },
+    "waiting for a reading" : {
 
     }
   },

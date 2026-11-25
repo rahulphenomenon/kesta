@@ -4,8 +4,8 @@ import Observation
 import SessionKit
 import TrainingKit
 
-/// Runs one session: the clock, the demo heart rate, voice cues, and mid-session adaptation.
-/// The rules decide every change (`TrainingRules`); the coach only says it.
+/// Runs one session: the clock, heart rate, voice cues, and mid-session adaptation. The rules
+/// decide every change (`TrainingRules`); the coach only says it.
 @MainActor
 @Observable
 final class LiveSessionModel {
@@ -15,6 +15,16 @@ final class LiveSessionModel {
         case countdown(Int)
         case running
         case finished
+    }
+
+    /// Where heart rate comes from in this session.
+    enum HeartSource: Equatable {
+        /// Kesta's simulator, for demos. Always labelled demo.
+        case demo
+        /// A paired Apple Watch or heart-rate-sensing AirPods, through an Apple Health workout.
+        case health
+        /// None: the session coaches by feel.
+        case none
     }
 
     /// A change the coach just announced.
@@ -28,6 +38,8 @@ final class LiveSessionModel {
     private(set) var engine: SessionEngine
     private(set) var phase: Phase = .ready
     private(set) var heartRate: Int?
+    /// Seconds of the session with no heart-rate reading, to stop waiting for one that won't come.
+    private(set) var secondsWithoutReading: TimeInterval = 0
     private(set) var announcement: Announcement?
     private(set) var adaptations: [AdaptationRecord] = []
     /// Bumped on each haptic moment, for `.sensoryFeedback` triggers.
@@ -37,6 +49,17 @@ final class LiveSessionModel {
     var cuesEnabled = true {
         didSet { speaker.isEnabled = cuesEnabled }
     }
+
+    private(set) var heartSource: HeartSource
+    /// The Apple Health workout for this session.
+    enum HealthWorkout: Equatable {
+        case none
+        case recording
+        case saving
+        case saved
+        case failed
+    }
+    private(set) var healthWorkout: HealthWorkout = .none
 
     let hrMax: Int
     /// Whether HRmax was measured. Otherwise it's the Tanaka estimate, and zones say so.
@@ -49,16 +72,26 @@ final class LiveSessionModel {
     /// While true, events update state but nothing is spoken.
     private var quiet = false
     private var startedAt: Date?
+    private var endedAt: Date?
     private let speed: Double
     private let coach: any Coach
     private let speaker = CueSpeaker()
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var phrasing: Task<Void, Never>?
+    @ObservationIgnored private var recorder: WorkoutRecorder?
+    @ObservationIgnored private var listening: Task<Void, Never>?
+    @ObservationIgnored private var stopping: Task<Void, Never>?
+    private let health: HealthService?
+    /// The last measured reading and when it arrived. Older than `measuredFreshness`, it's stale.
+    private var measured: (bpm: Int, at: ContinuousClock.Instant)?
+    private static let measuredFreshness: Duration = .seconds(15)
 
-    init(session: PlannedSession, profile: AthleteProfile, coach: any Coach, speed: Double = 1, heartRunsHigh: Bool = true) {
+    init(session: PlannedSession, profile: AthleteProfile, coach: any Coach, health: HealthService? = nil, simulatedHeartRate: Bool = false, speed: Double = 1, heartRunsHigh: Bool = false) {
         self.session = session
         self.coach = coach
         self.speed = speed
+        self.health = health
+        heartSource = simulatedHeartRate ? .demo : (health?.access == .asked ? .health : .none)
         let engine = SessionEngine(structure: session.structure)
         self.engine = engine
         let hrMax = profile.hrMax?.value ?? Formulas.tanakaHRMax(age: profile.age(on: .now))
@@ -77,6 +110,7 @@ final class LiveSessionModel {
         speaker.activate()
         // Load the on-device model now, so a mid-session line comes back quickly.
         Task { [coach] in await coach.prewarm() }
+        startRecording()
         loop = Task { [weak self] in
             for count in stride(from: 3, through: 1, by: -1) {
                 self?.phase = .countdown(count)
@@ -93,7 +127,70 @@ final class LiveSessionModel {
     func cancelCountdown() {
         guard case .countdown = phase else { return }
         loop?.cancel()
+        discardWorkout()
         phase = .ready
+    }
+
+    // MARK: - Apple Health
+
+    /// Connects Apple Health from the start screen, then uses it for this session.
+    func connectHealth() async {
+        guard let health, heartSource == .none else { return }
+        await health.requestAccess()
+        if health.access == .asked { heartSource = .health }
+    }
+
+    /// Starts an Apple Health workout: it supplies measured heart rate when a Watch or AirPods
+    /// are connected, keeps the session running with the phone locked, and saves the workout.
+    /// Demo heart rate is never written to Health.
+    private func startRecording() {
+        // Only real sessions at real speed are recorded: a demo never reaches Apple Health.
+        guard heartSource == .health, speed == 1, let health, health.canSaveWorkouts || health.access == .asked, recorder == nil,
+              let recorder = try? WorkoutRecorder(store: health.store, mode: session.mode)
+        else { return }
+        self.recorder = recorder
+        healthWorkout = .recording
+        Task { [weak self] in
+            do {
+                try await recorder.start()
+            } catch {
+                recorder.discard()
+                // Only touch state if this is still the session's recorder.
+                guard let self, self.recorder === recorder else { return }
+                self.recorder = nil
+                self.healthWorkout = .none
+            }
+        }
+        listening = Task { [weak self] in
+            for await bpm in recorder.heartRates {
+                self?.measured = (bpm, ContinuousClock.now)
+            }
+        }
+    }
+
+    /// Saves the workout to Apple Health. Called once the athlete keeps the session.
+    func saveWorkout() {
+        guard let recorder else { return }
+        self.recorder = nil
+        listening?.cancel()
+        healthWorkout = .saving
+        Task { [weak self, stopping] in
+            await stopping?.value
+            do {
+                try await recorder.save()
+                self?.healthWorkout = .saved
+            } catch {
+                self?.healthWorkout = .failed
+            }
+        }
+    }
+
+    /// Ends the workout without saving it, for a false start.
+    func discardWorkout() {
+        recorder?.discard()
+        recorder = nil
+        listening?.cancel()
+        healthWorkout = .none
     }
 
     /// Whether the session has really started, so ending it should save what was done.
@@ -103,9 +200,11 @@ final class LiveSessionModel {
         guard phase == .running else { return }
         if engine.isPaused {
             engine.resume()
+            recorder?.resume()
             speaker.say(String(localized: "Resumed"), urgent: true)
         } else {
             engine.pause()
+            recorder?.pause()
             speaker.say(String(localized: "Paused"), urgent: true)
         }
     }
@@ -158,11 +257,11 @@ final class LiveSessionModel {
             archetype: session.archetype,
             mode: session.mode,
             startedAt: startedAt ?? .now,
-            endedAt: .now,
+            endedAt: endedAt ?? .now,
             planned: session.structure,
             steps: steps,
             heartRate: series,
-            heartRateProvenance: series.isEmpty ? nil : .demo,
+            heartRateProvenance: series.isEmpty ? nil : (heartSource == .demo ? .demo : .measured(source: HealthService.provenanceSource)),
             adaptations: adaptations,
             endedEarly: engine.endedEarly
         )
@@ -201,19 +300,38 @@ final class LiveSessionModel {
             let chunk = min(1, left)
             left -= chunk
             let index = engine.index
-            heart.advance(by: chunk, step: step, secondsIntoStep: engine.stepElapsed, rep: engine.rep(at: index)?.number)
-            let reading = heart.reading
-            heartRate = reading
-            samples[index].append(reading)
-            sinceLastSample += chunk
-            if sinceLastSample >= 5 {
-                series.append(reading)
-                sinceLastSample = 0
-            }
-            if let trigger = monitor.observe(bpm: reading, seconds: chunk, step: step, index: index) {
-                adapt(trigger, change: AdaptationMonitor.change(for: trigger))
+            if let reading = currentReading(step: step, chunk: chunk, index: index) {
+                heartRate = reading
+                samples[index].append(reading)
+                sinceLastSample += chunk
+                if sinceLastSample >= 5 {
+                    series.append(reading)
+                    sinceLastSample = 0
+                }
+                if let trigger = monitor.observe(bpm: reading, seconds: chunk, step: step, index: index) {
+                    adapt(trigger, change: AdaptationMonitor.change(for: trigger))
+                }
+            } else {
+                heartRate = nil
+                secondsWithoutReading += chunk
             }
             handle(engine.advance(by: chunk), finishing: step)
+        }
+    }
+
+    /// This second's heart rate: simulated in demo mode, the latest measured reading from Apple
+    /// Health if it's fresh, or none. Nothing is ever made up for a missing reading.
+    private func currentReading(step: SessionStep, chunk: TimeInterval, index: Int) -> Int? {
+        switch heartSource {
+        case .demo:
+            heart.advance(by: chunk, step: step, secondsIntoStep: engine.stepElapsed, rep: engine.rep(at: index)?.number)
+            return heart.reading
+        case .health:
+            // While catching up after a gap, one reading can't stand for seconds already past.
+            guard !quiet, let measured, ContinuousClock.now - measured.at < Self.measuredFreshness else { return nil }
+            return measured.bpm
+        case .none:
+            return nil
         }
     }
 
@@ -244,8 +362,11 @@ final class LiveSessionModel {
         guard phase != .finished else { return }
         loop?.cancel()
         phrasing?.cancel()
+        listening?.cancel()
         phase = .finished
         stepTick += 1
+        endedAt = .now
+        if let recorder, let endedAt { stopping = Task { await recorder.stop(at: endedAt) } }
         speaker.say(String(localized: "That's the session done."), urgent: true)
         Task { [speaker] in
             try? await Task.sleep(for: .seconds(3))

@@ -190,21 +190,19 @@ let response = try await session.respond(to: task.prompt, generating: TaskOutput
 
 **Consequence for our types:** AI output DTOs live in `CoachKit` as `@Generable` structs (with `@Guide` descriptions and ranges) and are mapped into `TrainingKit` types. `TrainingKit` stays free of FoundationModels.
 
-## 5. Session engine (SessionKit)
+## 5. Session engine (SessionKit) and Apple Health
 
-- **Timeline compiler:** turns `SessionStructure` into a flat `[TimelineStep]` (with rep indices like "Rep 2 of 4"). Pure and unit-tested.
-- **`SessionEngine`** (`@MainActor @Observable`):
-  - States: `ready → running(stepIndex) ⇄ paused → finished`.
-  - Time comes from `ContinuousClock` deltas, not timer tick counts, so backgrounding and lock don't drift.
-  - Distance steps advance from accumulated GPS distance, and open steps advance on "Next".
-  - It publishes an immutable `SessionSnapshot` (current step, remaining, next, target, latest signals with provenance, progress).
-- **Sources:** `protocol SignalSource { var signals: AsyncStream<Signal> }`.
-  - `DemoSignalSource` is a physiological HR model: a first-order response toward each step's target level with lag, noise and drift. It has scenarios `steady`, `runsHot` (triggers adaptation) and `slowRecovery`.
-  - `LocationSignalSource` uses CoreLocation, with Simulator routes from GPX.
-  - `HealthHeartRateSource` comes later, fed by the Watch.
-- **Displays:** `protocol SessionDisplay { func render(_ snapshot: SessionSnapshot) }`. These are the phone UI, `CueSpeaker` (AVSpeechSynthesizer with ducking), haptics, a Live Activity (P1), and later the Watch and the Lens.
-- **`AdaptationMonitor`** evaluates triggers from TRAINING.md §4 against the snapshot. On a trigger, it asks `TrainingRules` for the allowed options, then calls the coach's `adaptInSession` within budget, then applies the change through the engine and announces it.
-- **`SessionJournal`** persists the snapshot and events to Application Support every 5 s and on every state change. On launch it offers to resume or finish an interrupted session.
+- **`SessionEngine`** (SessionKit, a value type driven by elapsed time, unit-tested): the steps with repeats expanded, the current step and how far into it, pause, skip, finish, and the events that drive cues (step started, halfway, the last three seconds, finished). Ending with work still to do counts as ending early, and a rep stopped short of 90% counts as cut.
+- **`LiveSessionModel`** (app, `@MainActor @Observable`) runs a session: a 100 ms loop advances the engine by real elapsed time (sped up only in debug), so the phone being locked or backgrounded doesn't drift; after a gap it catches up quietly and announces only the current step.
+- **Heart rate** has one of three sources, chosen at session start and always labelled:
+  - **Apple Health.** An `HKWorkoutSession` with its `HKLiveWorkoutBuilder` (iOS 26+) streams heart rate from a paired Apple Watch or heart-rate-sensing AirPods. A reading older than 15 s counts as none. The workout session also keeps Kesta running with the phone locked (`UIBackgroundModes`: `workout-processing`, `audio` for cues). The workout is saved to Health when the athlete keeps the session and discarded for a false start.
+  - **Demo.** `DemoHeartRate`, a simulated heart moving toward each step's zone. Debug builds and Settings → Demo only. Always tagged "demo", never saved to Health, and a change it triggers never changes the plan (`SessionRecord.cutShort`).
+  - **None.** The session coaches by feel: the effort word, RPE and talk test.
+- **`AdaptationMonitor`** checks the TRAINING.md §4 triggers each second. On a trigger, `TrainingRules` applies the change to the remaining steps at once; the coach's `phraseAdaptation` only words it (on-device, 4 s budget, template fallback chosen by trigger).
+- **Cues and haptics:** `CueSpeaker` (AVSpeechSynthesizer, ducking other audio) and `.sensoryFeedback` on step changes, the last three seconds and each adaptation.
+- **After the session:** a rating, then `TrainingRules.adjust` changes the next similar session, and `debriefNote` writes one sentence on what the session did; code adds what comes next.
+- **Onboarding** can read the latest VO2 max (with its date, source `.appleHealth`), resting heart rate, date of birth, sex, height and weight from Apple Health. Values the athlete typed are never overwritten.
+- **Not yet:** a crash-safe session journal, a Live Activity, GPS for outdoor sessions.
 
 ## 6. Data and backend (Firebase)
 
@@ -215,7 +213,7 @@ users/{uid}                         createdAt, schemaVersion; profile and curren
 users/{uid}/fitness/{id}            FitnessEstimate history
 users/{uid}/blocks/{blockId}        TrainingBlock (weeks nested), notes, authorship (source, reason, guidance, promptVersion)
 users/{uid}/blocks/{blockId}/revisions/{rev}   PlanChange + inverse (undo/history)
-users/{uid}/sessions/{sessionId}    CompletedSession
+users/{uid}/blocks/{blockId}        … also history (finished sessions with their note and plan change) and lastAdjustment
 lensLinks/{code}                    LensLinkRequest: a SPECS Lens waiting to be linked (10 min)
 lenses/{lensUid}                    LensLink: which user owns a linked SPECS Lens
 lenses/{lensUid}/workouts/{machine} LensWorkout: the next workout for that machine (app → Lens)

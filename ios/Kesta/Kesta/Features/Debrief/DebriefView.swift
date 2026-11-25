@@ -7,6 +7,12 @@ struct DebriefView: View {
     let record: SessionRecord
     let store: TrainingStore
     let coach: any Coach
+    /// The Apple Health workout for this session.
+    var healthWorkout: LiveSessionModel.HealthWorkout = .none
+    /// The session is kept: save the workout to Apple Health.
+    var onKeep: () -> Void = {}
+    /// The session is thrown away: discard the workout too.
+    var onDiscard: () -> Void = {}
     let onDone: () -> Void
     @State private var rating: EffortRating?
     @State private var adjustment: PlanAdjustment?
@@ -36,6 +42,7 @@ struct DebriefView: View {
                     CoachNoteCard(note: note?.value, source: note?.source, adjustment: adjustment)
                         .transition(.opacity)
                         .id("note")
+                    HealthSaveStatus(state: healthWorkout)
                 }
             }
             .padding(.horizontal, Spacing.page)
@@ -55,10 +62,14 @@ struct DebriefView: View {
                 if rating == nil, record.activeSeconds < Self.discardableSeconds {
                     // Barely started: most likely a false start, so it isn't saved by default.
                     HStack(spacing: Spacing.small) {
-                        Button("Discard", action: onDone)
-                            .buttonStyle(.secondary)
+                        Button("Discard") {
+                            onDiscard()
+                            onDone()
+                        }
+                        .buttonStyle(.secondary)
                         Button("Save") {
                             store.complete(record)
+                            onKeep()
                             onDone()
                         }
                         .buttonStyle(.secondary)
@@ -66,6 +77,7 @@ struct DebriefView: View {
                 } else if rating == nil {
                     Button("Save without rating") {
                         store.complete(record)
+                        onKeep()
                         onDone()
                     }
                     .buttonStyle(.secondary)
@@ -87,6 +99,7 @@ struct DebriefView: View {
         rated.rating = choice
         rating = choice
         adjustment = store.complete(rated)
+        onKeep()
         Task {
             let context = DebriefContext(
                 archetype: record.archetype,
@@ -103,6 +116,26 @@ struct DebriefView: View {
             note = result
             store.attachNote(result.value, source: result.source, to: record.id)
         }
+    }
+}
+
+/// Whether the workout reached Apple Health. Said only once it has.
+private struct HealthSaveStatus: View {
+    let state: LiveSessionModel.HealthWorkout
+
+    var body: some View {
+        Group {
+            switch state {
+            case .saved:
+                Label("Saved to Apple Health", systemImage: "heart.text.square")
+            case .failed:
+                Label("Couldn't save to Apple Health. Check Kesta's access in the Health app.", systemImage: "exclamationmark.circle")
+            case .none, .recording, .saving:
+                EmptyView()
+            }
+        }
+        .font(.numeral(.footnote))
+        .foregroundStyle(KestaColor.inkMuted)
     }
 }
 
@@ -159,12 +192,12 @@ struct SessionReceipt: View {
                     Stat(value: "\(record.completedWorkReps)/\(record.plannedWorkReps)", unit: "reps", style: .title)
                 }
                 if let average = record.averageWorkHeartRate {
-                    Stat(value: "\(average)", unit: record.plannedWorkReps > 1 ? "rep bpm · demo" : "avg bpm · demo", style: .title)
+                    Stat(value: "\(average)", unit: record.heartRateUnit, style: .title)
                 }
             }
 
             if record.heartRate.count > 3 {
-                HeartRateTrace(samples: record.heartRate)
+                HeartRateTrace(samples: record.heartRate, isDemo: record.heartRateProvenance == .demo)
                     .frame(height: 72)
             }
 
@@ -264,6 +297,7 @@ struct DottedRule: View {
 /// Heart rate over the session as a single hairline, with its range printed once.
 private struct HeartRateTrace: View {
     let samples: [Int]
+    let isDemo: Bool
 
     var body: some View {
         let low = samples.min() ?? 0
@@ -291,7 +325,7 @@ private struct HeartRateTrace: View {
             .foregroundStyle(KestaColor.inkMuted)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Heart rate, simulated, from \(low) to \(high) beats per minute"))
+        .accessibilityLabel(isDemo ? Text("Heart rate, simulated, from \(low) to \(high) beats per minute") : Text("Heart rate from \(low) to \(high) beats per minute"))
     }
 }
 
@@ -387,6 +421,17 @@ extension PlanAdjustment {
 }
 
 extension SessionRecord {
+    /// The unit under the heart-rate figure, saying when it was simulated.
+    var heartRateUnit: LocalizedStringResource {
+        let demo = heartRateProvenance == .demo
+        switch (plannedWorkReps > 1, demo) {
+        case (true, true): return "rep bpm · demo"
+        case (true, false): return "rep bpm"
+        case (false, true): return "avg bpm · demo"
+        case (false, false): return "avg bpm"
+        }
+    }
+
     /// Average heart rate across work reps, when there was one.
     var averageWorkHeartRate: Int? {
         let readings = workSteps.compactMap(\.averageHeartRate)

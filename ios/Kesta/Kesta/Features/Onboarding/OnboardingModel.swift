@@ -8,13 +8,23 @@ enum OnboardingStep: Int, CaseIterable, Hashable {
     case goal
     case cardio
     case routine
+    /// Connect Apple Health, before the steps it can fill in.
+    case appleHealth
     case fitness
     case body
     case schedule
     case health
 
-    var next: OnboardingStep? { OnboardingStep(rawValue: rawValue + 1) }
-    var progress: Double { Double(rawValue + 1) / Double(Self.allCases.count) }
+    /// The steps shown on this device: without Apple Health, its step is left out.
+    static func steps(healthAvailable: Bool) -> [OnboardingStep] {
+        allCases.filter { healthAvailable || $0 != .appleHealth }
+    }
+
+    func next(healthAvailable: Bool) -> OnboardingStep? {
+        let steps = Self.steps(healthAvailable: healthAvailable)
+        guard let index = steps.firstIndex(of: self), index + 1 < steps.count else { return nil }
+        return steps[index + 1]
+    }
 }
 
 /// How the athlete describes their current fitness (step 4).
@@ -37,7 +47,7 @@ final class OnboardingModel {
     var modes: Set<CardioMode> = []
     // Step 3
     var sessionsPerWeek = 2
-    var typicalMinutes: Int?
+    var typicalMinutes: Int? = 30
     var usualEffort: UsualEffort?
     // Step 4
     var fitnessAnswer: FitnessAnswer = .notSure
@@ -61,7 +71,7 @@ final class OnboardingModel {
     var daysPerWeek = 3
     /// The weekday for the long workout, or `nil` for no preference.
     var longDay: Int?
-    var maxSessionMinutes: Int?
+    var maxSessionMinutes: Int? = 45
     // Step 7
     var health = HealthScreen()
 
@@ -128,11 +138,11 @@ final class OnboardingModel {
         switch step {
         case .goal: goal != nil && (goal != .trainForEvent || eventDate != nil)
         case .cardio: !modes.isEmpty
-        case .routine: (sessionsPerWeek == 0 || typicalMinutes != nil) && usualEffort != nil
+        case .routine: sessionsPerWeek == 0 || (typicalMinutes != nil && usualEffort != nil)
         case .fitness: fitnessValue != nil || fitnessAnswer == .notSure
         case .body: bodyIssue == nil && parsedBody != nil
         case .schedule: weekdays.count >= daysPerWeek && daysPerWeek >= 2 && maxSessionMinutes != nil
-        case .health: true
+        case .appleHealth, .health: true
         }
     }
 

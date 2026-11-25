@@ -90,12 +90,16 @@ struct PlannerSafetyTests {
 
     @Test("Weekly hard minutes rise by at most 15% a week, compounded since the last rise", arguments: athletes)
     func progressionLimit(_ profile: AthleteProfile) {
+        // A week with a fitness test is a measurement week: its time counts, but it neither
+        // sets nor is checked against the training load.
         let weeks = plan(profile).block.weeks.filter { !$0.isLighter }
+        // A test week's load includes the test itself, its hardest work that week.
         var reference = Double(weeks.first?.hardSeconds ?? 0)
         var weeksSince = 0
         for week in weeks.dropFirst() {
             weeksSince += 1
-            let hard = Double(week.hardSeconds)
+            if week.sessions.contains(where: { $0.benchmark != nil }) { continue }
+            let hard = Double(week.trainingHardSeconds)
             if hard > reference {
                 #expect(hard <= reference * pow(1.15, Double(weeksSince)) + 1)
                 reference = hard

@@ -201,6 +201,7 @@ extension CardioMode {
         case .elliptical: "elliptical"
         case .airBike: "air bike"
         case .walkHike: "walk"
+        case .swim: "swim"
         }
     }
 }
@@ -209,6 +210,7 @@ extension Archetype {
     var promptName: String {
         switch self {
         case .easyAerobic: "easy aerobic session"
+        case .longAerobic: "long easy session"
         case .tempo: "tempo session"
         case .norwegian4x4: "four by four intervals"
         case .longIntervals: "long intervals"
@@ -224,7 +226,7 @@ extension Archetype {
 extension Archetype {
     var promptPurpose: String {
         switch self {
-        case .easyAerobic: "the aerobic base, at an easy conversational effort"
+        case .easyAerobic, .longAerobic: "the aerobic base, at an easy conversational effort"
         case .tempo: "the effort you can hold for a long time"
         case .norwegian4x4, .longIntervals: "the top of your aerobic fitness, with long hard efforts near your ceiling"
         case .shortIntervals, .ronnestad30_15: "the top of your aerobic fitness, with short hard reps close to your maximum"

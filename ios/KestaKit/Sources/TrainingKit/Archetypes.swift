@@ -4,6 +4,8 @@ import Foundation
 /// stated ranges (docs/TRAINING.md §2).
 public enum Archetype: String, CaseIterable, Codable, Sendable {
     case easyAerobic
+    /// The week's long easy session, on the athlete's long day.
+    case longAerobic
     case tempo
     case norwegian4x4
     case longIntervals
@@ -16,7 +18,7 @@ public enum Archetype: String, CaseIterable, Codable, Sendable {
     /// The lowest level allowed to do this archetype.
     public var minimumLevel: TrainingLevel {
         switch self {
-        case .easyAerobic, .tempo, .norwegian4x4, .benchmark: .beginner
+        case .easyAerobic, .longAerobic, .tempo, .norwegian4x4, .benchmark: .beginner
         case .longIntervals, .shortIntervals, .hills: .intermediate
         case .ronnestad30_15, .sprintIntervals: .advanced
         }
@@ -25,7 +27,7 @@ public enum Archetype: String, CaseIterable, Codable, Sendable {
     /// Whether this archetype includes Hard or Very hard work.
     public var isHard: Bool {
         switch self {
-        case .easyAerobic, .tempo, .benchmark: false
+        case .easyAerobic, .longAerobic, .tempo, .benchmark: false
         default: true
         }
     }
@@ -47,6 +49,11 @@ public enum SessionBuilder {
     public static func easyAerobic(minutes: Int) -> SessionStructure {
         let minutes = minutes.clamped(to: 20...60)
         return SessionStructure([.step(.minutes(.work, Double(minutes), .easy))])
+    }
+
+    /// The long easy session: 30–90 minutes at Easy.
+    public static func longAerobic(minutes: Int) -> SessionStructure {
+        SessionStructure([.step(.minutes(.work, Double(minutes.clamped(to: 30...90)), .easy))])
     }
 
     public static func tempo(reps: Int, workMinutes: Int, recoveryMinutes: Int) -> SessionStructure {

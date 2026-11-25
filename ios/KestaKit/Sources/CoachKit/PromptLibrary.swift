@@ -148,6 +148,7 @@ enum PromptLibrary {
         case .elliptical: "uses an elliptical"
         case .airBike: "rides an air bike"
         case .walkHike: "walks briskly or hikes"
+        case .swim: "swims"
         }
     }
 }

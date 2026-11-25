@@ -18,6 +18,9 @@ public enum CardioMode: String, CaseIterable, Codable, Sendable {
     case elliptical
     case airBike
     case walkHike
+    /// Pool or open water. The phone stays poolside: no live heart rate or GPS, and cues need
+    /// waterproof headphones.
+    case swim
 
     public var isOutdoor: Bool {
         switch self {
@@ -28,6 +31,12 @@ public enum CardioMode: String, CaseIterable, Codable, Sendable {
 
     /// Hill repeats need a hill: outdoor running or walking only.
     public var supportsHills: Bool { self == .outdoorRun || self == .walkHike }
+
+    /// Whether GPS distance and pace make sense: running, riding or walking outside.
+    public var usesGPS: Bool { isOutdoor }
+
+    /// Whether the phone can be used during the session (not for swimming).
+    public var phoneInHand: Bool { self != .swim }
 }
 
 /// Training experience, self-declared and then gated by safety rules (docs/TRAINING.md §3, §6).
@@ -111,10 +120,16 @@ public struct Availability: Hashable, Codable, Sendable {
     public var weekdays: Set<Int>
     /// The longest session that fits, in minutes. Plans respect it exactly.
     public var maxSessionMinutes: Int
+    /// How many days a week the athlete wants to train. `nil` lets the level decide.
+    public var sessionsPerWeek: Int?
+    /// The weekday for the week's long workout, if the athlete has one.
+    public var longDay: Int?
 
-    public init(weekdays: Set<Int>, maxSessionMinutes: Int) {
+    public init(weekdays: Set<Int>, maxSessionMinutes: Int, sessionsPerWeek: Int? = nil, longDay: Int? = nil) {
         self.weekdays = weekdays
         self.maxSessionMinutes = maxSessionMinutes
+        self.sessionsPerWeek = sessionsPerWeek
+        self.longDay = longDay
     }
 }
 

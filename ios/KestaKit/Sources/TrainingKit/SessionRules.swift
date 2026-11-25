@@ -215,7 +215,7 @@ extension TrainingRules {
         case .hills: 6
         case .shortIntervals: 8
         case .ronnestad30_15: 10
-        case .easyAerobic, .sprintIntervals, .benchmark: 1
+        case .easyAerobic, .longAerobic, .sprintIntervals, .benchmark: 1
         }
     }
 

@@ -10,12 +10,12 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
 | Nov 18 | Skeleton | Xcode project in `ios/` builds and runs; Firebase configured (Auth anonymous, Firestore, App Check debug, Remote Config); hybrid "hello" call shows the on-device/cloud badge in the Simulator | done, except the first real cloud call (needs the user's OK): see Nov 18 notes |
 | Nov 19 | Domain core | `TrainingKit` models, interval grammar, `TrainingRules` (zones, formulas, progression and safety clamps) with unit tests | done: see Nov 19–23 notes |
 | Nov 20–21 | Plan generation | Onboarding flow; cloud block outline plus on-device week detail; progressive plan reveal; Firestore persistence; week view and Today | done: AI-shaped plans (Gemini 4 Hydrogen, on-device fallback, rules always decide) and Firestore sync verified in the Simulator; `detailWeek` deferred (see Nov 19–23 notes) |
-| Nov 22–23 | Session engine | Interval state machine, voice and haptics, demo HR signal, GPS (simulated route), live screen, crash-safe state | done except GPS and crash-safe state: see Nov 24 notes |
+| Nov 22–23 | Session engine | Interval state machine, voice and haptics, demo HR signal, GPS (simulated route), live screen, crash-safe state | done: see Nov 24 and Nov 25 notes |
 | Nov 24 | Mid-session adaptation | Triggers, then rules, then the on-device coach phrasing it; works in airplane mode | done in the foreground (rules apply the change, on-device coach phrases it, template fallback); airplane-mode run not yet recorded |
 | Nov 25 | Debrief and adapt | Effort check, summary, coach note, post-session plan adjustment | done: see Nov 24 notes |
 | Nov 26 | Edit by talking | Plain-language edits produce a change preview, apply, undo; hybrid routing | |
-| Nov 27 | Benchmarks and progress | Cooper, 1.5-mile and ramp test; VO2 max chart with sources; fitness band | |
-| Nov 28 | Polish | Design pass, accessibility pass, edge cases, performance; P1 items if time allows (Live Activity, Health write-back) | |
+| Nov 27 | Benchmarks and progress | Cooper, 1.5-mile and ramp test; VO2 max chart with sources; fitness band | tests done (first and last session, chosen by machine, VO2 max from the result); chart and fitness band open |
+| Nov 28 | Polish | Design pass, accessibility pass, edge cases, performance; P1 items if time allows (Live Activity, Health write-back) | Live Activity and Health write-back done |
 | Nov 29 | Ship | Repo public with README; video recorded, edited and uploaded; Devpost form submitted by 6 PM PT | |
 | Nov 30 | Buffer | Fixes only, before 2 PM PT | |
 
@@ -52,6 +52,24 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - Restoring from the account shows onboarding for a moment before the plan appears.
   - Benchmarks are mentioned in onboarding copy ("a fitness test later") and land on Nov 27.
 
+### Nov 25 notes (later)
+
+- **Done:**
+  - **Every machine, the athlete's week:** onboarding asks for the machines (now including swimming), days a week, days ruled out, the long day and the longest session. The planner rotates hard sessions through interval machines and easy ones through all of them, and puts a long aerobic session on the long day. Session rows show the machine.
+  - **Fitness tests:** the block's first and last sessions. The athlete picks the test their machines allow; a test step runs until Done (or until GPS measures the distance); the debrief prefills the result and turns it into VO2 max with the test's formula. The first test resets the starting fitness and target. A fitness test never changes the training load (a bug where rating a test "Hard" rewrote the final test was found in the Simulator and fixed, with a test). Fitness history syncs (rules deployed).
+  - **Outdoor GPS:** live distance and pace (speed when riding), distance tests that end themselves, a monochrome route map in the debrief and on saved sessions, and the route and distance saved to Apple Health. Verified with simulated routes.
+  - **Live Activity and Dynamic Island** (new `KestaWidgets` extension): step, effort, the clock, the step strip and what's next. Verified on the Lock Screen and in the compact and expanded island.
+  - **Crash recovery:** a session journal; Today offers to pick up, save or discard. Verified by killing the app mid-session: resumed paused at the right step, and saved to the right debrief.
+  - **Haptics:** a Core Haptics vocabulary (work, rest, countdown, halfway, change, done) in place of the generic feedback.
+  - **Faster launch:** HealthKit authorization checks blocked the main thread for seconds at launch; they now run off it.
+  - Plan weeks no longer have a gap under their header; distance steps read as distances.
+  - No Gemini calls this round (13 of the 20 approved used so far).
+- **Open:**
+  - Haptics need a feel-check on a phone (the Simulator has none).
+  - Guided audio (a scripted session voiced by Gemini) waits on the go-ahead after the cost estimate.
+  - Plan editing (change machines, talk to the plan) to align on next.
+  - The VO2 max progress chart and fitness band.
+
 ### Nov 25 notes
 
 - **Done:**
@@ -79,9 +97,7 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - Checked at AX5 (the live session caps at AX2), on the iPhone 17e, and in dark mode.
   - Review fixes: a change made for a simulated heart rate never changes the plan; ending with work left counts as ending early, and a cut session steps the next one back even unrated; a false start can be discarded; missed sessions can't be started later; the count-in can be cancelled; finished sessions and the last plan change sync with the block (rules deployed).
 - **Open:**
-  - Crash-safe session state, a Live Activity and the locked-phone playbook (`prepareSessionPlaybook`).
-  - Outdoor GPS pace and route.
-  - Launch shows a blank screen for a few seconds in the Simulator; profile on a device.
+  - The locked-phone playbook (`prepareSessionPlaybook`). Crash-safe state, the Live Activity, GPS and the launch delay are done (Nov 25 notes, later).
   - Edit by talking, benchmarks and the progress chart.
 
 ## Lens → Learn AR with SPECS (due Mon Dec 7, 5 PM ET)

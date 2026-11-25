@@ -29,6 +29,8 @@ Unit tests live in KestaKit (`TrainingKitTests`, `CoachKitTests`). The app targe
 
 **Project file:** Xcode 27 stores the project as text (`project.xcproj`). Prefer changing it in Xcode. If you edit it by hand, validate and normalize it with `xcrun xcprojformatter --update ios/Kesta/Kesta.xcodeproj`, then confirm `xcodebuild -list` reads it.
 
+**Targets:** `Kesta` (the app) and `KestaWidgets` (the Live Activity extension, sources in `ios/Kesta/KestaWidgets/`, its own small asset catalog with copies of the colour tokens it uses). Code both need goes in `ios/Kesta/Shared/`, a synchronized folder in both targets. The app embeds the extension through a copy phase; in the text format, a file joins a named phase as `"target-membership": [ "Kesta/copy/Embed Foundation Extensions" ]`.
+
 **String Catalog:** Xcode syncs `Localizable.xcstrings` when it builds in the IDE. After a command-line build, run `xcrun xcstringstool sync` with the target's `.stringsdata` files (under DerivedData `Kesta.build/.../Objects-normal/arm64/`) so new strings land in the catalog.
 
 The primary Simulator is **iPhone 18 Pro, iOS 27.2**. This Mac has Apple Intelligence, so the Simulator runs the on-device model. Also check the smallest supported phone (iPhone 17e) for layout.

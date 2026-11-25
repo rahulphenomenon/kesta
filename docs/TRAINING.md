@@ -32,6 +32,7 @@ The AI composes sessions **only** from these archetypes, filling the parameters 
 | ID | Archetype | Work | Recovery | Reps / sets | Level gate |
 |----|-----------|------|----------|-------------|------------|
 | `easy_aerobic` | Easy aerobic | 20–60 min at L2 | n/a | 1 | All |
+| `long_aerobic` | Long aerobic | 30–90 min at L2: 1.5 × the week's easy session, within the athlete's longest session | n/a | 1 | All, on the athlete's long day |
 | `tempo` | Tempo | 2 × 8–15 min at L3 | 2–3 min at L2 | 2–3 | All |
 | `fartlek` | Fartlek ("speed play"; Holmér, Sweden, 1930s) | Surges of 30 s–3 min at L3–L4 | 45 s–3 min at L2 between surges | 4–10 surges | All |
 | `norwegian_4x4` | 4 × 4 (Helgerud et al., 2007) | 4 min at L4–L5 (85–95% HRmax) | 3 min active at L2–L3 | 2–4 (4 standard) | Beginner+ (beginners start at 2–3 reps) |
@@ -58,6 +59,8 @@ Work durations can be time-based or distance-based (e.g. 4 × 800 m). The interv
 - Aim for roughly **80/20**: about 80% of weekly time at L1–L3 and about 20% at L4–L5.
 - **No hard sessions on back-to-back days**, and none the day after a benchmark.
 - Respect the user's available days and maximum session length *exactly*. If the minimum effective session doesn't fit, tell the user rather than cramming it in.
+- **The athlete's schedule:** onboarding asks how many days a week (kept within the level's range), which days are ruled out, the long day and the longest session. The long day holds the week's `long_aerobic` session and never a hard one.
+- **Machines:** every machine the athlete chose is used. Hard sessions rotate through the machines suited to intervals (bike, rower, treadmill, air bike, SkiErg, outdoor ride and run, elliptical); swimming and walking take hard sessions only when they're the only choice. Easy sessions rotate through all of them, and the long session prefers the outdoors.
 
 ## 4. Progression and adaptation
 
@@ -77,6 +80,9 @@ Work durations can be time-based or distance-based (e.g. 4 × 800 m). The interv
 | Effort "Hard" | Repeat the same session |
 | Effort "Too hard" or any rep cut short | Step back one notch: one fewer rep or 30–60 s more recovery |
 | HR above the zone ceiling for most of the work (when HR is measured) | Step back one notch |
+| A fitness test, however it felt | Nothing: a test measures, it never changes the next session |
+
+Weeks with a fitness test are **measurement weeks**: the test counts toward the week's time, but the 15% hard-minute limit is checked between training weeks only.
 
 **Missed sessions:**
 - Never "make up" a missed hard session by stacking it.
@@ -115,6 +121,13 @@ Work durations can be time-based or distance-based (e.g. 4 × 800 m). The interv
 - **Fitness band:** we show the user's VO2 max as a band for their age and sex, using the FRIEND registry reference percentiles (Kaminsky et al., *Mayo Clin Proc* 2015). Encode the table from the primary source with a citation, and never have the AI generate it.
 - **Target VO2 max** for a block is set by the rules engine from level and block length: about +1.5 to 4 ml/kg/min over 8–12 weeks, larger for untrained users and smaller for trained ones. It is shown as a *target, not a promise*. The AI may explain it but not set it.
 - **The AI never invents** VO2 max values, percentiles, "fitness ages" or projections. These all come from formulas and tables.
+
+**Fitness tests in the plan:**
+- The block's **first and last sessions** are fitness tests. The first is skipped when the starting fitness already comes from a lab value or a recent test.
+- The athlete chooses the test from those their machines allow: the 12-minute and 1.5-mile runs (running), the ramp test (bike), the 1-mile walk (walking). With intensity capped for health, the walk is the only test.
+- A hard session within 1.5 days of a test becomes an easy one.
+- Outdoors, GPS measures the test: a distance test ends itself at the distance, and the 12-minute test fills in the distance covered. Indoors, the athlete taps Done and types the result.
+- A result outside the formula's range is refused, never clamped. The first test of a block resets the starting fitness and the target.
 
 ## 6. Safety
 

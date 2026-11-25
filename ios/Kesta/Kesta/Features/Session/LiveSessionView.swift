@@ -472,11 +472,10 @@ private struct VoiceStatus: View {
         case .preparing(let done, let total):
             StatusValue(title: "preparing coach voice \(done)/\(total)", symbol: "cloud")
         case .ready:
-            StatusValue(title: "coach voice · cloud", symbol: "cloud")
-        case .partial(let cloud, _) where cloud == 0:
-            StatusValue(title: "iPhone voice", symbol: "iphone")
+            StatusValue(title: "coach voice", symbol: "cloud")
         case .partial:
-            StatusValue(title: "coach voice", detail: "The iPhone voice reads any line that isn't ready.", symbol: "cloud")
+            // One voice per session: the coach voice only when every line is ready.
+            StatusValue(title: "iPhone voice", detail: "The coach voice is used once every line of a session is ready.", symbol: "iphone")
         }
     }
 }

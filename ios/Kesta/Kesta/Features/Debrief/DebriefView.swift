@@ -22,6 +22,8 @@ struct DebriefView: View {
     @State private var note: CoachResult<String>?
     /// Set a beat after the rating, so the choice is seen landing before the bar becomes Done.
     @State private var rated = false
+    /// While a result is being typed, the bar steps aside so it can't cover the field.
+    @State private var editing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Sessions shorter than this can be discarded instead of saved.
@@ -81,10 +83,15 @@ struct DebriefView: View {
         }
         }
         .background(KestaColor.ground)
+        .onPreferenceChange(EditingFieldKey.self) { value in
+            withAnimation(reduceMotion ? nil : .kestaFade) { editing = value }
+        }
         // The next step is always in the bar: rate it, then Done.
         .safeAreaBar(edge: .bottom) {
             Group {
-                if !rated {
+                if editing {
+                    EmptyView()
+                } else if !rated {
                     VStack(alignment: .leading, spacing: Spacing.medium) {
                         Text("How did it feel?")
                             .font(.headline)

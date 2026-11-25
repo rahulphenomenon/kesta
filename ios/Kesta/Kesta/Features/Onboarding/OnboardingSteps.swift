@@ -433,6 +433,7 @@ private struct BodyStep: View {
                             .foregroundStyle(KestaColor.inkMuted)
                     }
                 }
+                .toggleStyle(.kesta)
                 .padding(Spacing.large)
                 .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
                 if model.knowsHeartRates {
@@ -453,6 +454,11 @@ private struct BodyStep: View {
             }
         }
         .environment(\.inputOrder, fieldOrder)
+        // Already connected: fill in what Health knows without asking for a tap.
+        .task {
+            guard environment.health.access == .asked, !model.checkedHealth else { return }
+            model.fill(from: await environment.health.snapshot())
+        }
     }
 
     @ViewBuilder private var imperialHeight: some View {
@@ -548,6 +554,7 @@ private struct HealthStep: View {
                         Text("My doctor has cleared me for hard exercise")
                             .foregroundStyle(KestaColor.ink)
                     }
+                    .toggleStyle(.kesta)
                     .padding(Spacing.large)
                     .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
                 }
@@ -571,6 +578,7 @@ private struct HealthToggle: View {
         Toggle(isOn: $isOn) {
             Text(title).foregroundStyle(KestaColor.ink)
         }
+        .toggleStyle(.kesta)
         .frame(minHeight: 52)
         .sensoryFeedback(.selection, trigger: isOn)
     }

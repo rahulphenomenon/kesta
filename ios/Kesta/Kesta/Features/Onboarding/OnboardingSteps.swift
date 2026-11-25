@@ -4,21 +4,28 @@ import TrainingKit
 /// One onboarding question, by step.
 struct OnboardingStepView: View {
     let step: OnboardingStep
+    /// Every step shown on this device, for the progress bars.
+    let steps: [OnboardingStep]
     @Bindable var model: OnboardingModel
     let onContinue: () -> Void
+    @Environment(AppEnvironment.self) private var environment
+    @State private var connecting = false
 
     var body: some View {
         StepScaffold(
             title: title,
             why: why,
-            actionTitle: step == .health ? "Build my plan" : "Continue",
-            canContinue: model.isComplete(step),
-            onContinue: onContinue
+            actionTitle: actionTitle,
+            canContinue: model.isComplete(step) && !connecting,
+            onContinue: primaryAction,
+            secondaryTitle: showsNotNow ? "Not now" : nil,
+            onSecondary: showsNotNow ? onContinue : nil
         ) {
             switch step {
             case .goal: GoalStep(model: model)
             case .cardio: CardioStep(model: model)
             case .routine: RoutineStep(model: model)
+            case .appleHealth: AppleHealthStep()
             case .fitness: FitnessStep(model: model)
             case .body: BodyStep(model: model)
             case .schedule: ScheduleStep(model: model)
@@ -26,16 +33,43 @@ struct OnboardingStepView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .principal) { StepProgress(value: step.progress) }
+            ToolbarItem(placement: .principal) {
+                StepProgress(current: steps.firstIndex(of: step) ?? 0, total: steps.count)
+            }
         }
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Apple Health asks once; after that its step just continues.
+    private var healthAsked: Bool { environment.health.access == .asked }
+    private var showsNotNow: Bool { step == .appleHealth && !healthAsked }
+
+    private var actionTitle: LocalizedStringResource {
+        switch step {
+        case .appleHealth: healthAsked ? "Continue" : "Connect Apple Health"
+        case .health: "Build my plan"
+        default: "Continue"
+        }
+    }
+
+    private func primaryAction() {
+        guard step == .appleHealth, !healthAsked else { return onContinue() }
+        connecting = true
+        Task {
+            await environment.health.requestAccess()
+            // A VO2 max from Health becomes the fitness answer, unless one was already chosen.
+            model.fill(from: await environment.health.snapshot(), choosingFitness: model.fitnessAnswer == .notSure)
+            connecting = false
+            onContinue()
+        }
     }
 
     private var title: LocalizedStringResource {
         switch step {
         case .goal: "What do you want from training?"
-        case .cardio: "What do you want to train on?"
+        case .cardio: "What will you train on?"
         case .routine: "How do you train now?"
+        case .appleHealth: "Connect Apple Health"
         case .fitness: "Do you know your fitness?"
         case .body: "A few basics"
         case .schedule: "When can you train?"
@@ -43,15 +77,16 @@ struct OnboardingStepView: View {
         }
     }
 
-    private var why: LocalizedStringResource {
+    /// Why we ask, only where the question alone doesn't say.
+    private var why: LocalizedStringResource? {
         switch step {
-        case .goal: "So your plan aims at the right target."
-        case .cardio: "Pick everything you'll use. Your plan spreads sessions across them."
-        case .routine: "Your plan starts where you are."
-        case .fitness: "This sets your starting point. A fitness test later makes it more accurate."
+        case .goal, .routine: nil
+        case .cardio: "Pick everything you can use. Sessions are spread across them."
+        case .appleHealth: "Kesta fills in what Health already knows and saves each session there."
+        case .fitness: "This sets your starting VO2 max. A fitness test later makes it more accurate."
         case .body: "Heart-rate targets and fitness norms depend on these."
-        case .schedule: "We fit the plan to your week and never go over your time."
-        case .health: "Intervals are demanding. Turn on anything that applies."
+        case .schedule: "Your plan fits your week and never runs over your time."
+        case .health: "Intervals are demanding. Turn on anything that applies to you."
         }
     }
 }
@@ -71,7 +106,7 @@ private struct GoalStep: View {
             }
             SelectionCard(title: "Come back from a break", detail: "Rebuild steadily after time off.", isSelected: model.goal == .comeBack) { model.goal = .comeBack }
         }
-        .animation(.snappy, value: model.goal)
+        .animation(.kesta, value: model.goal)
     }
 }
 
@@ -104,6 +139,7 @@ private struct ModeTile: View {
                     Image(systemName: mode.symbol)
                         .font(.title2)
                         .foregroundStyle(isSelected ? KestaColor.ink : KestaColor.inkMuted)
+                        .symbolEffect(.bounce.up, options: .nonRepeating, value: isSelected)
                     Spacer(minLength: Spacing.small)
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
@@ -128,6 +164,7 @@ private struct ModeTile: View {
                     .strokeBorder(isSelected ? KestaColor.ink : .clear, lineWidth: 1.5)
             }
             .contentShape(.rect(cornerRadius: Radius.card))
+            .animation(.kesta, value: isSelected)
         }
         .buttonStyle(PressableStyle())
         .sensoryFeedback(.selection, trigger: isSelected)
@@ -142,42 +179,100 @@ private struct RoutineStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
             VStack(alignment: .leading, spacing: Spacing.small) {
-                SectionTitle("Cardio sessions a week")
-                HStack {
-                    Text(model.sessionsPerWeek.formatted())
-                        .font(.figure(.largeTitle))
-                        .foregroundStyle(KestaColor.ink)
-                        .contentTransition(.numericText(value: Double(model.sessionsPerWeek)))
-                        .animation(.snappy, value: model.sessionsPerWeek)
-                    Spacer()
-                    Stepper("Cardio sessions a week", value: $model.sessionsPerWeek, in: 0...7)
-                        .labelsHidden()
-                }
-                .padding(.horizontal, Spacing.large)
-                .padding(.vertical, Spacing.small)
-                .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
+                SectionTitle("Cardio sessions in a usual week")
+                CountStepper(label: "Cardio sessions in a usual week", value: $model.sessionsPerWeek, range: 0...7, unit: "sessions a week")
             }
 
             if model.sessionsPerWeek > 0 {
                 VStack(alignment: .leading, spacing: Spacing.small) {
-                    SectionTitle("Usually lasting")
+                    SectionTitle("Each one usually lasts")
                     FlowRow(lengths) { minutes in
                         ChoiceChip(title: "\(minutes) min", isSelected: model.typicalMinutes == minutes) { model.typicalMinutes = minutes }
                     }
                 }
                 .transition(.opacity)
-            }
 
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                SectionTitle("Usually feels")
-                VStack(spacing: Spacing.medium) {
-                    SelectionCard(title: "Easy", detail: "You could chat the whole time.", isSelected: model.usualEffort == .easy) { model.usualEffort = .easy }
-                    SelectionCard(title: "Moderate", detail: "Short sentences, steady breathing.", isSelected: model.usualEffort == .moderate) { model.usualEffort = .moderate }
-                    SelectionCard(title: "Hard", detail: "A few words at a time, at least in parts.", isSelected: model.usualEffort == .hard) { model.usualEffort = .hard }
+                VStack(alignment: .leading, spacing: Spacing.small) {
+                    SectionTitle("And usually feels")
+                    VStack(spacing: Spacing.medium) {
+                        SelectionCard(title: "Easy", detail: "You could chat the whole time.", isSelected: model.usualEffort == .easy) { model.usualEffort = .easy }
+                        SelectionCard(title: "Moderate", detail: "Short sentences, steady breathing.", isSelected: model.usualEffort == .moderate) { model.usualEffort = .moderate }
+                        SelectionCard(title: "Hard", detail: "A few words at a time, at least in parts.", isSelected: model.usualEffort == .hard) { model.usualEffort = .hard }
+                    }
                 }
+                .transition(.opacity)
+            } else {
+                Text("Your plan starts gently.")
+                    .font(.subheadline)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .transition(.opacity)
             }
         }
-        .animation(.snappy, value: model.sessionsPerWeek > 0)
+        .animation(.kesta, value: model.sessionsPerWeek > 0)
+    }
+}
+
+/// Apple Health, said plainly: what Kesta reads, what it saves, and where live heart rate comes
+/// from. The action at the bottom shows the system sheet.
+private struct AppleHealthStep: View {
+    @Environment(AppEnvironment.self) private var environment
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xLarge) {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                SectionTitle("Kesta reads")
+                RuleList(items: [
+                    "Heart rate during sessions",
+                    "VO2 max",
+                    "Resting heart rate",
+                    "Age, sex, height and weight",
+                ])
+            }
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                SectionTitle("Kesta saves")
+                RuleList(items: ["Each session as a workout, with its route outdoors"])
+            }
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                Text("Live heart rate")
+                    .font(.headline)
+                    .foregroundStyle(KestaColor.ink)
+                Text("Heart-rate AirPods or a Bluetooth heart-rate strap send it to Kesta through Apple Health. Without one, sessions coach you by effort.")
+                    .font(.subheadline)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .card()
+            .accessibilityElement(children: .combine)
+
+            Text(environment.health.access == .asked
+                ? "Connected. To change what Kesta can read, open the Health app."
+                : "Apple Health asks what to share. You can change it any time in the Health app.")
+                .font(.footnote)
+                .foregroundStyle(KestaColor.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        // After a relaunch, learn whether Kesta already asked, so the action says Continue.
+        .task { await environment.health.refreshAccess() }
+    }
+}
+
+/// Plain hairline rows of short facts.
+private struct RuleList: View {
+    let items: [LocalizedStringResource]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                if index > 0 { Divider().overlay(KestaColor.hairline) }
+                Text(item)
+                    .font(.body)
+                    .foregroundStyle(KestaColor.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, Spacing.small)
+                    .frame(maxWidth: .infinity, minHeight: HitTarget.standard, alignment: .leading)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -197,33 +292,65 @@ private struct FitnessStep: View {
                         Task { await readHealth() }
                     }
                 }
-                .disabled(reading)
+                .disabled(reading || (model.checkedHealth && model.healthVO2Max == nil))
             }
 
-            SelectionCard(title: "Not sure", detail: "We'll estimate it from your answers.", isSelected: model.fitnessAnswer == .notSure) { model.fitnessAnswer = .notSure }
+            SelectionCard(title: "Not sure", detail: "Kesta estimates it from your answers.", isSelected: model.fitnessAnswer == .notSure) { model.fitnessAnswer = .notSure }
 
-            SelectionCard(title: "12-minute run", detail: "The distance you covered in 12 minutes.", isSelected: model.fitnessAnswer == .twelveMinuteRun) { model.fitnessAnswer = .twelveMinuteRun }
+            SelectionCard(title: "12-minute run", detail: "How far you ran in 12 minutes.", isSelected: model.fitnessAnswer == .twelveMinuteRun) {
+                model.fitnessAnswer = .twelveMinuteRun
+                focusSoon(.cooperDistance)
+            }
             if model.fitnessAnswer == .twelveMinuteRun {
                 NumberField(label: "Distance", text: $model.cooperDistance, unit: model.usesMetric ? "m" : "mi", allowsDecimal: !model.usesMetric, field: .cooperDistance, focus: $focus)
                     .transition(.opacity)
             }
 
-            SelectionCard(title: "1.5-mile run", detail: "Your best recent time.", isSelected: model.fitnessAnswer == .oneAndHalfMile) { model.fitnessAnswer = .oneAndHalfMile }
+            SelectionCard(title: "1.5-mile run", detail: "Your best recent time.", isSelected: model.fitnessAnswer == .oneAndHalfMile) {
+                model.fitnessAnswer = .oneAndHalfMile
+                focusSoon(.mileMinutes)
+            }
             if model.fitnessAnswer == .oneAndHalfMile {
-                HStack(spacing: Spacing.small) {
-                    NumberField(label: "Minutes", text: $model.mileMinutes, unit: "min", field: .mileMinutes, focus: $focus)
-                    NumberField(label: "Seconds", text: $model.mileSeconds, unit: "s", field: .mileSeconds, focus: $focus)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Spacing.small) { mileFields }
+                    VStack(spacing: Spacing.small) { mileFields }
                 }
                 .transition(.opacity)
             }
 
-            SelectionCard(title: "Lab test", detail: "A measured VO2 max value.", isSelected: model.fitnessAnswer == .lab) { model.fitnessAnswer = .lab }
+            SelectionCard(title: "Lab test", detail: "A VO2 max measured in a lab.", isSelected: model.fitnessAnswer == .lab) {
+                model.fitnessAnswer = .lab
+                focusSoon(.labValue)
+            }
             if model.fitnessAnswer == .lab {
                 NumberField(label: "VO2 max", text: $model.labValue, unit: "ml/kg/min", allowsDecimal: true, field: .labValue, focus: $focus)
                     .transition(.opacity)
             }
         }
-        .animation(.snappy, value: model.fitnessAnswer)
+        .animation(.kesta, value: model.fitnessAnswer)
+        .environment(\.inputOrder, [.cooperDistance, .mileMinutes, .mileSeconds, .labValue].filter(isShown))
+    }
+
+    @ViewBuilder private var mileFields: some View {
+        NumberField(label: "Minutes", text: $model.mileMinutes, unit: "min", field: .mileMinutes, focus: $focus)
+        NumberField(label: "Seconds", text: $model.mileSeconds, unit: "s", field: .mileSeconds, focus: $focus)
+    }
+
+    /// Focuses a field once it has appeared, so the keyboard scrolls it into view.
+    private func focusSoon(_ field: InputField) {
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            focus = field
+        }
+    }
+
+    private func isShown(_ field: InputField) -> Bool {
+        switch field {
+        case .cooperDistance: model.fitnessAnswer == .twelveMinuteRun
+        case .mileMinutes, .mileSeconds: model.fitnessAnswer == .oneAndHalfMile
+        case .labValue: model.fitnessAnswer == .lab
+        default: false
+        }
     }
 
     private var healthDetail: LocalizedStringResource {
@@ -231,10 +358,10 @@ private struct FitnessStep: View {
         if let vo2 = model.healthVO2Max {
             let sameYear = Calendar.current.isDate(vo2.recordedAt, equalTo: .now, toGranularity: .year)
             let date = sameYear ? vo2.recordedAt.formatted(.dateTime.day().month(.abbreviated)) : vo2.recordedAt.formatted(.dateTime.day().month(.abbreviated).year())
-            return "\(vo2.value.formatted(.number.precision(.fractionLength(1)))) ml/kg/min, measured \(date)."
+            return "\(vo2.value.formatted(.number.precision(.fractionLength(1)))) ml/kg/min, recorded \(date)."
         }
-        if model.checkedHealth { return "None found, or not shared with Kesta. An Apple Watch measures it on outdoor walks and runs." }
-        return "Uses the cardio fitness your Apple Watch measures."
+        if model.checkedHealth { return "No VO2 max in Apple Health, or it isn't shared with Kesta." }
+        return "Uses the latest VO2 max in Apple Health."
     }
 
     private func readHealth() async {
@@ -257,14 +384,14 @@ private struct BodyStep: View {
                     Text("Filled in from Apple Health. Check each value.")
                         .font(.footnote)
                         .foregroundStyle(KestaColor.inkMuted)
-                } else {
+                } else if !model.checkedHealth {
                     Button {
                         Task {
                             await environment.health.requestAccess()
                             model.fill(from: await environment.health.snapshot())
                         }
                     } label: {
-                        Label("Fill from Apple Health", systemImage: "heart.text.square")
+                        Label("Fill in from Apple Health", systemImage: "heart.text.square")
                     }
                     .buttonStyle(.secondary)
                 }
@@ -274,33 +401,34 @@ private struct BodyStep: View {
                 if model.usesMetric {
                     NumberField(label: "Height", text: $model.heightCm, unit: "cm", field: .height, focus: $focus)
                 } else {
-                    HStack(spacing: Spacing.small) {
-                        NumberField(label: "Height", text: $model.heightFeet, unit: "ft", field: .height, focus: $focus)
-                        NumberField(label: "", text: $model.heightInches, unit: "in", field: .heightInches, focus: $focus)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Spacing.small) { imperialHeight }
+                        VStack(spacing: Spacing.medium) { imperialHeight }
                     }
                 }
                 NumberField(label: "Weight", text: $model.weight, unit: model.usesMetric ? "kg" : "lb", allowsDecimal: true, field: .weight, focus: $focus)
             }
 
             VStack(alignment: .leading, spacing: Spacing.small) {
-                SectionTitle("Sex")
+                SectionTitle("Sex, for the fitness formulas")
                 FlowRow([FormulaSex.female, .male, .unspecified]) { sex in
-                    ChoiceChip(title: sex.choiceName, isSelected: model.sex == sex) { model.sex = sex }
+                    ChoiceChip(title: sex.choiceName, isSelected: model.sex == sex, isNumeric: false) { model.sex = sex }
                 }
                 if model.sex == .unspecified {
-                    Text("We'll use the midpoint and label the result an estimate.")
+                    Text("Kesta uses the midpoint and labels the result an estimate.")
                         .font(.footnote)
                         .foregroundStyle(KestaColor.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
             VStack(alignment: .leading, spacing: Spacing.medium) {
-                Toggle(isOn: $model.knowsHeartRates.animation(.snappy)) {
+                Toggle(isOn: $model.knowsHeartRates.animation(.kesta)) {
                     VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                         Text("I know my heart rates")
                             .font(.headline)
                             .foregroundStyle(KestaColor.ink)
-                        Text("Measured max and resting heart rate make your targets more accurate.")
+                        Text("A measured max and resting heart rate make your targets more accurate.")
                             .font(.subheadline)
                             .foregroundStyle(KestaColor.inkMuted)
                     }
@@ -321,9 +449,23 @@ private struct BodyStep: View {
             if let issue = model.bodyIssue {
                 Notice(symbol: "exclamationmark.circle", text: issue == .underage
                     ? "Kesta is for adults 18 and over."
-                    : "Check your heart rates: max is usually 120–220 bpm and resting 30–100 bpm.")
+                    : "Check your heart rates. Max is usually 120–220 bpm and resting 30–100 bpm.")
             }
         }
+        .environment(\.inputOrder, fieldOrder)
+    }
+
+    @ViewBuilder private var imperialHeight: some View {
+        NumberField(label: "Height", text: $model.heightFeet, unit: "ft", field: .height, focus: $focus)
+        NumberField(label: "", text: $model.heightInches, unit: "in", field: .heightInches, focus: $focus)
+    }
+
+    private var fieldOrder: [InputField] {
+        var order: [InputField] = [.birthYear, .height]
+        if !model.usesMetric { order.append(.heightInches) }
+        order.append(.weight)
+        if model.knowsHeartRates { order += [.hrMax, .hrRest] }
+        return order
     }
 }
 
@@ -333,43 +475,23 @@ private struct ScheduleStep: View {
     private let calendar = Calendar.current
 
     var body: some View {
+        let tooFew = model.weekdays.count < model.daysPerWeek
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
             VStack(alignment: .leading, spacing: Spacing.small) {
-                SectionTitle("Days a week")
-                HStack {
-                    Text(model.daysPerWeek.formatted())
-                        .font(.figure(.largeTitle))
-                        .foregroundStyle(KestaColor.ink)
-                        .contentTransition(.numericText(value: Double(model.daysPerWeek)))
-                        .animation(.snappy, value: model.daysPerWeek)
-                    Spacer()
-                    Stepper("Days a week", value: $model.daysPerWeek, in: 2...6)
-                        .labelsHidden()
-                }
-                .padding(.horizontal, Spacing.large)
-                .padding(.vertical, Spacing.small)
-                .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
+                SectionTitle("How many days a week")
+                CountStepper(label: "Training days a week", value: $model.daysPerWeek, range: 2...6, unit: "days a week")
             }
 
             VStack(alignment: .leading, spacing: Spacing.small) {
-                SectionTitle("Days you can train")
+                SectionTitle("Which days are open")
                 WeekdayPicker(selection: $model.weekdays)
-                Text(model.weekdays.count < model.daysPerWeek
+                Text(tooFew
                     ? "Leave at least \(model.daysPerWeek) days open, or train fewer days."
-                    : "Tap a day to rule it out. We'll keep hard days apart.")
+                    : "Tap a day to rule it out. Hard sessions are kept apart.")
                     .font(.footnote)
-                    .foregroundStyle(KestaColor.inkMuted)
-            }
-
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                SectionTitle("Long workout day")
-                let order = (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 }.filter(model.weekdays.contains)
-                FlowRow([0] + order) { weekday in
-                    ChoiceChip(
-                        title: weekday == 0 ? "No preference" : "\(calendar.shortWeekdaySymbols[weekday - 1])",
-                        isSelected: (model.longDay ?? 0) == weekday
-                    ) { model.longDay = weekday == 0 ? nil : weekday }
-                }
+                    .foregroundStyle(tooFew ? KestaColor.ink : KestaColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
             }
 
             VStack(alignment: .leading, spacing: Spacing.small) {
@@ -377,6 +499,21 @@ private struct ScheduleStep: View {
                 FlowRow(lengths) { minutes in
                     ChoiceChip(title: "\(minutes) min", isSelected: model.maxSessionMinutes == minutes) { model.maxSessionMinutes = minutes }
                 }
+            }
+
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                SectionTitle("Day with the most time")
+                let order = WeekdayPicker.weekOrder(calendar).filter(model.weekdays.contains)
+                FlowRow([0] + order) { weekday in
+                    ChoiceChip(
+                        title: weekday == 0 ? "Any" : "\(calendar.shortWeekdaySymbols[weekday - 1])",
+                        isSelected: (model.longDay ?? 0) == weekday,
+                        accessibilityName: weekday == 0 ? "Any day" : "\(calendar.weekdaySymbols[weekday - 1])"
+                    ) { model.longDay = weekday == 0 ? nil : weekday }
+                }
+                Text("The week's longest session goes here.")
+                    .font(.footnote)
+                    .foregroundStyle(KestaColor.inkMuted)
             }
         }
         .onChange(of: model.weekdays) { _, days in
@@ -420,8 +557,9 @@ private struct HealthStep: View {
             Text("Kesta isn't a medical device and doesn't give medical advice. Stop and get help if you have chest pain, unusual breathlessness, dizziness or palpitations.")
                 .font(.footnote)
                 .foregroundStyle(KestaColor.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .animation(.snappy, value: model.health.hasFlag)
+        .animation(.kesta, value: model.health.hasFlag)
     }
 }
 

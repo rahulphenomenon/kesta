@@ -62,6 +62,17 @@ Work durations can be time-based or distance-based (e.g. 4 × 800 m). The interv
 - **The athlete's schedule:** onboarding asks how many days a week (kept within the level's range), which days are ruled out, the long day and the longest session. The long day holds the week's `long_aerobic` session and never a hard one.
 - **Machines:** every machine the athlete chose is used. Hard sessions rotate through the machines suited to intervals (bike, rower, treadmill, air bike, SkiErg, outdoor ride and run, elliptical); swimming and walking take hard sessions only when they're the only choice. Easy sessions rotate through all of them, and the long session prefers the outdoors.
 
+### Changing the plan
+
+The athlete can change machines, days, days a week, the long day and the longest session, or ask in words to swap a session's machine, move a session, or skip days away. The rules apply each change from today:
+- Finished sessions, the block's start, starting fitness and target never change.
+- A session already stepped back after a rating keeps its step back, and a session keeps its machine while that machine is still one of the athlete's.
+- No hard session moves next to another, across the edit too.
+- Intervals never go to swimming or walking, and a fitness test stays on a machine its protocol allows.
+- Missed days are skipped, never stacked later (§4, missed sessions).
+
+The model only proposes one of these edits; the rules decide, and the athlete sees the change before it applies, with Undo.
+
 ## 4. Progression and adaptation
 
 **Block structure:** 6–12 weeks, in three phases: base (more L2–L3, introduce intervals), build (raise hard minutes), peak (quality over volume). A lighter week every 3rd or 4th week reduces volume by 30–40%.

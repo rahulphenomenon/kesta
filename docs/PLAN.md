@@ -52,6 +52,27 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - Restoring from the account shows onboarding for a moment before the plan appears.
   - Benchmarks are mentioned in onboarding copy ("a fitness test later") and land on Nov 27.
 
+### Nov 26 notes (later)
+
+- **Done:**
+  - **Plan editing.** On the Plan tab:
+    - "Tell Kesta what changed" (on-device, two small steps: kind, then details; code resolves days; free eval 9 of 9).
+    - "Edit machines, days and session length".
+    - A before-and-after preview, then Undo.
+    - The rules (`Replan.swift`, `PlanEdit.swift`):
+      - keep everything done, plus the block's start, fitness and target;
+      - keep rating step-backs and still-allowed machines;
+      - give a new machine its share of sessions;
+      - never put hard days back to back across the edit;
+      - refuse intervals on swim or walk, tests on the wrong machine, taken days and the past, with a reason.
+  - **Progress tab:**
+    - VO2 max chart: real estimates only, target line, next test marked, nothing projected.
+    - Best efforts from GPS routes: 1 km to half marathon, and ride distances, from timed routes; `BestEfforts.swift` has tests.
+    - Sessions done vs due, hard minutes a week, best sessions, by machine.
+  - The first test no longer drops the starting estimate from the history.
+- **Verified in the Simulator:** away days, a refused swap (intervals in the pool), a machine change with only the affected sessions moving, Undo, and the Progress tab.
+- **Not verified:** a real ride's best efforts (unit-tested only), imperial units.
+
 ### Nov 26 notes
 
 - **Done: dark-only redesign around the session shape** (`DESIGN.md`), every screen.

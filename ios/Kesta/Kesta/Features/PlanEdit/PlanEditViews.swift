@@ -45,6 +45,13 @@ struct AskThePlan: View {
                     .focused($focused)
                     .submitLabel(.send)
                     .onSubmit(submit)
+                    // A vertical field takes Return as a new line; here Return sends.
+                    .onChange(of: text) { _, typed in
+                        if typed.hasSuffix("\n") {
+                            text = String(typed.dropLast()).trimmingCharacters(in: .whitespaces)
+                            submit()
+                        }
+                    }
                     .disabled(state == .reading)
                 Button(action: submit) {
                     Group {

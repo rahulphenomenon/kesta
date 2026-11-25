@@ -71,6 +71,13 @@
       "skillPath": "skills/plan-lens/SKILL.md",
       "computedHash": "757347a719a7bbe28def311d04b30ee307fc4ca79c7ccf20053079a599988bfe"
     },
+    "swiftui-animation": {
+      "source": "dpearson2699/swift-ios-skills",
+      "commit": "8d90fd121a263355a4fb44fd082af1416a5c1c2a",
+      "sourceType": "github",
+      "skillPath": "skills/swiftui-animation/SKILL.md",
+      "computedHash": "87e71d0a0ab7217cfe900b7a16ec88e6c7e9a75a0f854af5df82b986cd6338a2"
+    },
     "swiftui-expert-skill": {
       "source": "AvdLee/SwiftUI-Agent-Skill",
       "commit": "62bd760f005093d1e2e4de5db156e456a5f96400",
@@ -91,6 +98,13 @@
       "sourceType": "well-known",
       "computedHash": "85da37a788dc4b5b63411e5681403d930b1077604a20497739fa05c8d21f01fc",
       "wellKnownDigest": "sha256:f26d607ceb3f3a6fa8c98f8dbcb2b1aeb0392de1953e826bb8893d9e49983bf9"
+    },
+    "unslop-ui": {
+      "source": "felipebasurto/unslop-ui",
+      "commit": "bf709166f91cf46f254b8acbe8dc75d4c83efa66",
+      "sourceType": "github",
+      "skillPath": "skills/unslop-ui/SKILL.md",
+      "computedHash": "53a6d9f277d375eb52b2c7422857c3d6a1894b7fb39e65f17d04492d80a6bdfc"
     }
   }
 }

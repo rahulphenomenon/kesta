@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The app after onboarding: Today and Plan as peer tabs, and a session full screen over both.
+/// The app after onboarding: Today, Progress and Plan as peer tabs, and a session full screen over both.
 struct MainView: View {
     let store: TrainingStore
     let systemCheck: SystemCheckModel
@@ -11,6 +11,9 @@ struct MainView: View {
         TabView {
             Tab("Today", systemImage: "sun.max") {
                 TodayView(store: store, systemCheck: systemCheck)
+            }
+            Tab("Progress", systemImage: "chart.line.uptrend.xyaxis") {
+                AnalyticsView(store: store)
             }
             Tab("Plan", systemImage: "calendar") {
                 PlanView(store: store)

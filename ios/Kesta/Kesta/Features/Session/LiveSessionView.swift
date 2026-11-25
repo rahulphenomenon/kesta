@@ -16,7 +16,7 @@ struct SessionFlowView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppEnvironment.self) private var environment
 
-    init(launch: SessionLaunch, profile: AthleteProfile, store: TrainingStore, coach: any Coach, health: HealthService, voice: CueVoice?, developer: DeveloperSettings) {
+    init(launch: SessionLaunch, profile: AthleteProfile, store: TrainingStore, coach: any Coach, health: HealthService, voice: CueVoice?, preferences: Preferences, developer: DeveloperSettings) {
         let session = launch.session
         self.launch = launch
         _restoring = State(initialValue: launch.journal != nil)
@@ -33,6 +33,9 @@ struct SessionFlowView: View {
             coach: coach,
             health: health,
             voice: voice,
+            audio: preferences.audio,
+            heartAlerts: preferences.heartRateAlerts,
+            context: store.scriptContext(for: session),
             simulatedHeartRate: developer.simulatedHeartRate,
             speed: speed,
             heartRunsHigh: developer.demoHeartRunsHigh
@@ -197,6 +200,7 @@ struct LiveSessionView: View {
 /// Before the start: what's coming, and one button.
 private struct ReadyView: View {
     @Bindable var model: LiveSessionModel
+    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
@@ -216,11 +220,17 @@ private struct ReadyView: View {
             }
             StructureStrip(structure: model.session.structure)
                 .frame(height: 64)
-            VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                Toggle("Voice cues", isOn: $model.cuesEnabled)
-                    .font(.body)
-                    .tint(KestaColor.signal)
-                if model.cuesEnabled, let voice = model.voice {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                Picker("Audio", selection: $model.audio) {
+                    ForEach(AudioGuidance.allCases) { Text($0.name).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: model.audio) { _, audio in environment.preferences.audio = audio }
+                Text(model.audio.summary)
+                    .font(.footnote)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                if model.audio != .off, let voice = model.voice {
                     VoiceStatus(state: voice.state)
                 }
             }
@@ -323,6 +333,7 @@ private struct HeartSourceNote: View {
 private struct RunningView: View {
     let model: LiveSessionModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
         let engine = model.engine
@@ -407,6 +418,21 @@ private struct RunningView: View {
                         .id(announcement.id)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                         .padding(.bottom, Spacing.large)
+                } else if let alert = model.heartAlert {
+                    HeartAlertCard(line: alert.line) { model.muteHeartAlerts(); environment.preferences.heartRateAlerts = false }
+                        .id(alert.id)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        .padding(.bottom, Spacing.large)
+                } else if let line = model.transcript {
+                    Text(line.line)
+                        .font(.callout)
+                        .foregroundStyle(KestaColor.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .id(line.id)
+                        .transition(.opacity)
+                        .padding(.bottom, Spacing.large)
+                        .accessibilityLabel(Text("Coach said: \(line.line)"))
                 }
 
                 if let route = model.route, route.status != .denied {
@@ -426,6 +452,8 @@ private struct RunningView: View {
         }
         .padding(.horizontal, Spacing.page)
         .animation(reduceMotion ? nil : .kesta, value: model.announcement)
+        .animation(reduceMotion ? nil : .kestaFade, value: model.transcript)
+        .animation(reduceMotion ? nil : .kesta, value: model.heartAlert)
     }
 }
 
@@ -472,6 +500,31 @@ private struct RouteReadout: View {
                 .font(.unit)
                 .foregroundStyle(KestaColor.inkMuted)
         }
+    }
+}
+
+/// A heart-rate nudge, with a way to stop them for good.
+private struct HeartAlertCard: View {
+    let line: String
+    let mute: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Spacing.medium) {
+            Image(systemName: "heart.fill")
+                .foregroundStyle(KestaColor.signal)
+                .accessibilityHidden(true)
+            Text(line)
+                .font(.headline)
+                .foregroundStyle(KestaColor.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Mute", action: mute)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(KestaColor.inkMuted)
+                .frame(minHeight: HitTarget.standard)
+                .accessibilityLabel(Text("Mute heart rate alerts"))
+        }
+        .card()
     }
 }
 

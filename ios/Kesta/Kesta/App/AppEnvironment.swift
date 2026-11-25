@@ -18,6 +18,7 @@ final class AppEnvironment {
     let training: TrainingStore
     let planSync: PlanSync
     let health = HealthService()
+    let preferences = Preferences()
     let coach: any Coach
     /// A session that was running when Kesta last closed, to pick up or save.
     var interruptedSession = SessionJournal.load()

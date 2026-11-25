@@ -120,6 +120,16 @@ final class TrainingStore {
         save(snapshot)
     }
 
+    /// Where a session sits in the athlete's training, for its opening line.
+    func scriptContext(for session: PlannedSession) -> SessionScript.Context {
+        guard let snapshot else { return .none }
+        let sessions = snapshot.block.sessions
+        let number = (sessions.firstIndex { $0.id == session.id } ?? 0) + 1
+        let last = snapshot.sessions.map(\.record.endedAt).max()
+        let days = last.map { Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: $0), to: Calendar.current.startOfDay(for: .now)).day ?? 0 }
+        return SessionScript.Context(number: number, total: sessions.count, daysSinceLast: days, isTest: session.benchmark != nil)
+    }
+
     func completed(for plannedID: UUID) -> CompletedSession? {
         snapshot?.sessions.first { $0.record.plannedSessionID == plannedID }
     }

@@ -48,8 +48,22 @@ final class LiveSessionModel {
     private(set) var stepTick = 0
     private(set) var countdownTick = 0
     private(set) var adaptationTick = 0
-    var cuesEnabled = true {
-        didSet { speaker.isEnabled = cuesEnabled }
+    /// How much Kesta says: off, minimal or guided.
+    var audio: AudioGuidance {
+        didSet { speaker.isEnabled = audio != .off }
+    }
+    /// Heart-rate nudges, spoken and shown, at most one a minute.
+    var heartAlertsOn: Bool
+    /// What Kesta last said in guided mode, shown as a card so nothing is missed.
+    private(set) var transcript: Transcript?
+    /// A heart-rate nudge, shown with a way to mute them.
+    private(set) var heartAlert: Transcript?
+    /// Where this session sits in the athlete's training, for the opening line.
+    let context: SessionScript.Context
+
+    struct Transcript: Equatable {
+        var line: String
+        var id = UUID()
     }
 
     private(set) var heartSource: HeartSource
@@ -95,12 +109,23 @@ final class LiveSessionModel {
     private var stepStartDistance: Double = 0
     /// Seconds since the session was last written to the journal.
     @ObservationIgnored private var sinceJournal: TimeInterval = 0
+    /// The step's time left at the last tick, to catch "ten seconds to the rep" and "one minute left".
+    @ObservationIgnored private var lastRemaining: TimeInterval?
+    /// Seconds the heart rate has been outside the zone this step, and when the last nudge came.
+    @ObservationIgnored private var secondsAbove: TimeInterval = 0
+    @ObservationIgnored private var secondsBelow: TimeInterval = 0
+    @ObservationIgnored private var lastNudgeAt: TimeInterval?
+    /// The step last announced, so catching up after a gap doesn't repeat it.
+    @ObservationIgnored private var lastAnnounced: Int?
     /// The last measured reading and when it arrived. Older than `measuredFreshness`, it's stale.
     private var measured: (bpm: Int, at: ContinuousClock.Instant)?
     private static let measuredFreshness: Duration = .seconds(15)
 
-    init(session: PlannedSession, profile: AthleteProfile, coach: any Coach, health: HealthService? = nil, voice: CueVoice? = nil, simulatedHeartRate: Bool = false, speed: Double = 1, heartRunsHigh: Bool = false) {
+    init(session: PlannedSession, profile: AthleteProfile, coach: any Coach, health: HealthService? = nil, voice: CueVoice? = nil, audio: AudioGuidance = .guided, heartAlerts: Bool = true, context: SessionScript.Context = .none, simulatedHeartRate: Bool = false, speed: Double = 1, heartRunsHigh: Bool = false) {
         self.session = session
+        self.audio = audio
+        self.heartAlertsOn = heartAlerts
+        self.context = context
         self.coach = coach
         self.voice = voice
         self.speed = speed
@@ -124,9 +149,43 @@ final class LiveSessionModel {
     /// Prepares the coach's voice for this session's cues while the athlete reads the start
     /// screen. Lines not ready in time use the iPhone's voice.
     func prepareVoice() async {
-        guard let voice else { return }
-        await voice.prepare(SessionCues.allLines(for: engine.steps))
-        speaker.prepared = voice.files
+        guard let voice, audio != .off else { return }
+        await voice.prepare(spokenLines)
+    }
+
+    /// Every line this session may say in the chosen audio mode, so the voice can be prepared.
+    var spokenLines: [String] {
+        var lines = SessionCues.fixedLines
+        let shortened = TrainingRules.apply(.shortenReps(percent: TrainingRules.shortenRepsPercent), to: engine.steps, after: 0)
+        for steps in [engine.steps, shortened] {
+            for index in steps.indices {
+                let line = audio == .guided ? SessionScript.stepStarts(at: index, in: steps) : SessionCues.spoken(at: index, in: steps)
+                if let line { lines.append(line) }
+                if audio == .guided, steps[index].role == .work {
+                    lines.append(SessionScript.repComing(steps[index], rep: Self.rep(at: index, in: steps)))
+                }
+            }
+        }
+        if audio == .guided {
+            let reps = engine.steps.filter { $0.role == .work }.count
+            lines += [SessionScript.opening(context, steps: engine.steps, structure: session.structure), SessionScript.halfway, SessionScript.oneMinuteLeft]
+            lines += (0...reps).map { SessionScript.finished(completed: $0, planned: reps) }
+            lines += [SessionScript.Nudge.aboveZone, .aboveEasy, .belowZone].map(\.line)
+        }
+        var seen = Set<String>()
+        return lines.filter { seen.insert($0).inserted }
+    }
+
+    private static func rep(at index: Int, in steps: [SessionStep]) -> (number: Int, total: Int)? {
+        let work = steps.indices.filter { steps[$0].role == .work }
+        guard work.count > 1, let position = work.firstIndex(of: index) else { return nil }
+        return (position + 1, work.count)
+    }
+
+    /// Says a line; in guided mode it also shows as a card.
+    private func cue(_ line: String, urgent: Bool = false) {
+        speaker.say(line, urgent: urgent)
+        if audio == .guided { transcript = Transcript(line: line) }
     }
 
     /// Starts finding a GPS fix on the start screen of an outdoor session, and asks Apple Health
@@ -141,8 +200,8 @@ final class LiveSessionModel {
 
     func begin() {
         guard phase == .ready else { return }
-        speaker.isEnabled = cuesEnabled
-        if let voice { speaker.prepared = voice.files }
+        speaker.isEnabled = audio != .off
+        if let voice { speaker.use(coachVoice: voice.files, lines: spokenLines) }
         speaker.activate()
         // Load the on-device model now, so a mid-session line comes back quickly.
         Task { [coach] in await coach.prewarm() }
@@ -334,7 +393,10 @@ final class LiveSessionModel {
         liveActivity.start(session: session, engine: engine)
         stepTick += 1
         playStepHaptic()
-        announce(step: 0)
+        if audio == .guided {
+            cue(SessionScript.opening(context, steps: engine.steps, structure: session.structure), urgent: true)
+        }
+        announce(step: 0, urgent: audio != .guided)
         saveJournal()
         await tickLoop()
     }
@@ -354,7 +416,7 @@ final class LiveSessionModel {
             tick(by: elapsed * speed)
             if catchingUp {
                 quiet = false
-                if phase == .running { announce(step: engine.index) }
+                if phase == .running, lastAnnounced != engine.index { announce(step: engine.index) }
             }
             sinceJournal += elapsed
             if sinceJournal >= 10, phase == .running { saveJournal() }
@@ -378,6 +440,8 @@ final class LiveSessionModel {
                 }
                 if let trigger = monitor.observe(bpm: reading, seconds: chunk, step: step, index: index) {
                     adapt(trigger, change: AdaptationMonitor.change(for: trigger))
+                } else if !quiet {
+                    checkHeartRate(reading, step: step, chunk: chunk)
                 }
             } else {
                 heartRate = nil
@@ -385,7 +449,60 @@ final class LiveSessionModel {
             }
             handle(engine.advance(by: chunk), finishing: step)
             completeDistanceStep()
+            if !quiet { guidedMoments() }
         }
+    }
+
+    /// Guided lines tied to the clock: ten seconds before a long rep, and a minute left in one.
+    private func guidedMoments() {
+        guard audio == .guided, phase == .running, let step = engine.current, let remaining = engine.remaining else {
+            lastRemaining = nil
+            return
+        }
+        defer { lastRemaining = remaining }
+        guard let before = lastRemaining, before > remaining else { return }
+        if before > 10, remaining <= 10, step.seconds >= 30, let next = engine.next, next.role == .work, next.seconds >= SessionCues.shortStep {
+            cue(SessionScript.repComing(next, rep: engine.rep(at: engine.index + 1)))
+        }
+        if before > 60, remaining <= 60, step.role == .work, step.seconds >= 180 {
+            cue(SessionScript.oneMinuteLeft)
+        }
+    }
+
+    /// A nudge when heart rate stays out of the step's zone: above it in hard work, above easy in
+    /// an easy step, or below it well into a long rep. At most one a minute.
+    private func checkHeartRate(_ bpm: Int, step: SessionStep, chunk: TimeInterval) {
+        guard heartAlertsOn else { return }
+        let zone = step.effort.heartRateRange(hrMax: hrMax)
+        let nudge: SessionScript.Nudge?
+        if step.role == .work, step.effort.isHard {
+            secondsAbove = bpm > zone.upperBound + 3 ? secondsAbove + chunk : 0
+            secondsBelow = bpm < zone.lowerBound && engine.stepElapsed >= 90 ? secondsBelow + chunk : 0
+            nudge = secondsAbove >= 20 ? .aboveZone : (secondsBelow >= 30 && step.seconds >= 180 ? .belowZone : nil)
+        } else if step.role == .warmUp || (step.role == .work && !step.effort.isHard) {
+            secondsAbove = bpm > zone.upperBound + 5 && engine.stepElapsed >= 120 ? secondsAbove + chunk : 0
+            nudge = secondsAbove >= 30 ? .aboveEasy : nil
+        } else {
+            nudge = nil
+        }
+        guard let nudge, lastNudgeAt.map({ engine.elapsed - $0 >= 60 }) ?? true else { return }
+        lastNudgeAt = engine.elapsed
+        secondsAbove = 0
+        secondsBelow = 0
+        haptics.play(.alert)
+        let shown = Transcript(line: nudge.line)
+        heartAlert = shown
+        if audio != .off { speaker.say(nudge.line, urgent: true) }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(15))
+            if self?.heartAlert == shown { self?.heartAlert = nil }
+        }
+    }
+
+    /// Stops heart-rate nudges for this session.
+    func muteHeartAlerts() {
+        heartAlertsOn = false
+        heartAlert = nil
     }
 
     /// Metres covered in the current step so far.
@@ -450,7 +567,7 @@ final class LiveSessionModel {
             case .halfway:
                 if !quiet {
                     haptics.play(.halfway)
-                    speaker.say(String(localized: "Halfway."))
+                    cue(audio == .guided ? SessionScript.halfway : String(localized: "Halfway."))
                 }
             case .finished:
                 finish()
@@ -474,7 +591,9 @@ final class LiveSessionModel {
         if let recorder, let endedAt { stopping = Task { await recorder.stop(at: endedAt, distanceMeters: distance) } }
         if !quiet {
             haptics.play(.finished)
-            speaker.say(String(localized: "That's the session done."), urgent: true)
+            let reps = engine.steps.indices.filter { engine.steps[$0].role == .work }
+            let done = reps.filter { $0 <= engine.index && !engine.skipped[$0] && engine.spent[$0] > 0 }.count
+            cue(audio == .guided ? SessionScript.finished(completed: done, planned: reps.count) : String(localized: "That's the session done."), urgent: true)
         }
         Task { [speaker] in
             try? await Task.sleep(for: .seconds(3))
@@ -505,7 +624,9 @@ final class LiveSessionModel {
             self.adaptations[recordIndex].line = result.value
             let shown = Announcement(line: result.value, source: result.source)
             self.announcement = shown
-            self.speaker.say(result.value)
+            // The coach's words are written in the moment, so they can't be in the prepared
+            // coach voice; with that voice on, the card and haptic carry the change instead.
+            if !self.speaker.usesCoachVoice { self.speaker.say(result.value) }
             // The line stays long enough to read at a glance, then gives the screen back.
             try? await Task.sleep(for: .seconds(20))
             if self.announcement == shown { self.announcement = nil }
@@ -571,8 +692,8 @@ final class LiveSessionModel {
             return
         }
         if !engine.isPaused { engine.pause() }
-        speaker.isEnabled = cuesEnabled
-        if let voice { speaker.prepared = voice.files }
+        speaker.isEnabled = audio != .off
+        if let voice { speaker.use(coachVoice: voice.files, lines: spokenLines) }
         speaker.activate()
         startRecording(recovered: recovered)
         recorder?.pause()
@@ -587,9 +708,14 @@ final class LiveSessionModel {
 
     // MARK: - Spoken cues
 
-    private func announce(step index: Int) {
-        guard let line = SessionCues.spoken(at: index, in: engine.steps) else { return }
-        speaker.say(line, urgent: true)
+    private func announce(step index: Int, urgent: Bool = true) {
+        lastAnnounced = index
+        secondsAbove = 0
+        secondsBelow = 0
+        lastRemaining = nil
+        let line = audio == .guided ? SessionScript.stepStarts(at: index, in: engine.steps) : SessionCues.spoken(at: index, in: engine.steps)
+        guard let line else { return }
+        cue(line, urgent: urgent)
     }
 }
 
@@ -668,7 +794,10 @@ enum SessionCues {
             return seconds == 60 ? String(localized: "One minute") : String(localized: "\(seconds / 60) minutes")
         }
         if seconds > 60 {
-            return String(localized: "\(seconds / 60) minutes \(seconds % 60) seconds")
+            let minutes = seconds / 60
+            return minutes == 1
+                ? String(localized: "One minute \(seconds % 60) seconds")
+                : String(localized: "\(minutes) minutes \(seconds % 60) seconds")
         }
         return String(localized: "\(seconds) seconds")
     }
@@ -685,8 +814,3 @@ enum SessionCues {
     }
 }
 
-private extension Array {
-    subscript(safe index: Int) -> Element? {
-        indices.contains(index) ? self[index] : nil
-    }
-}

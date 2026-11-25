@@ -9,10 +9,17 @@ struct SessionFlowView: View {
     let coach: any Coach
     @State private var model: LiveSessionModel
     @State private var record: SessionRecord?
+    /// Waiting for a session picked up from its journal to be restored.
+    @State private var restoring: Bool
+    private let launch: SessionLaunch
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppEnvironment.self) private var environment
 
-    init(session: PlannedSession, profile: AthleteProfile, store: TrainingStore, coach: any Coach, health: HealthService, voice: CueVoice?, developer: DeveloperSettings) {
+    init(launch: SessionLaunch, profile: AthleteProfile, store: TrainingStore, coach: any Coach, health: HealthService, voice: CueVoice?, developer: DeveloperSettings) {
+        let session = launch.session
+        self.launch = launch
+        _restoring = State(initialValue: launch.journal != nil)
         self.store = store
         self.coach = coach
         #if DEBUG
@@ -44,20 +51,32 @@ struct SessionFlowView: View {
                     onKeep: {
                         model.keepRoute(for: record)
                         model.saveWorkout()
+                        model.clearJournal()
                     },
-                    onDiscard: { model.discardWorkout() },
+                    onDiscard: {
+                        model.discardWorkout()
+                        model.clearJournal()
+                    },
                     onDone: { dismiss() }
                 )
                     .transition(.opacity)
+            } else if restoring {
+                KestaColor.ground.ignoresSafeArea()
             } else {
                 LiveSessionView(model: model, onClose: { dismiss() })
                     .transition(.opacity)
             }
         }
+        .task {
+            guard let journal = launch.journal, restoring else { return }
+            environment.interruptedSession = nil
+            await model.restore(journal, resume: launch.resume)
+            restoring = false
+        }
         // The session is its own mode: dark, high contrast, through to the debrief.
         .preferredColorScheme(.dark)
         .animation(reduceMotion ? nil : .kestaFade, value: record == nil)
-        .onChange(of: model.phase) { _, phase in
+        .onChange(of: model.phase, initial: true) { _, phase in
             if phase == .finished { record = model.makeRecord() }
         }
         .interactiveDismissDisabled()

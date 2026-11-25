@@ -77,6 +77,12 @@ final class RouteTracker {
         background = CLBackgroundActivitySession()
     }
 
+    /// Carries on from a session saved before Kesta was closed.
+    func restore(_ route: [CLLocation], distance: CLLocationDistance) {
+        self.route = route
+        self.distance = distance
+    }
+
     /// Stops location entirely.
     func stop() {
         isRecording = false

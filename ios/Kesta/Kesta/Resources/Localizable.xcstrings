@@ -125,6 +125,16 @@
     "%@ · ended early" : {
 
     },
+    "%@, %@ done. Kesta closed at %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@ done. Kesta closed at %3$@."
+          }
+        }
+      }
+    },
     "%@, %@%@" : {
       "localizations" : {
         "en" : {
@@ -581,6 +591,12 @@
     "Discard" : {
 
     },
+    "Discard session" : {
+
+    },
+    "Discard this session?" : {
+
+    },
     "Distance" : {
 
     },
@@ -840,6 +856,9 @@
     "Keep going" : {
 
     },
+    "Keep it" : {
+
+    },
     "Kesta is for adults 18 and over." : {
 
     },
@@ -1029,6 +1048,9 @@
         }
       }
     },
+    "Pick up where you stopped" : {
+
+    },
     "Pickup" : {
 
     },
@@ -1180,6 +1202,9 @@
 
     },
     "Save result" : {
+
+    },
+    "Save what you did" : {
 
     },
     "Save without rating" : {
@@ -1469,6 +1494,9 @@
     "What do you want to train on?" : {
 
     },
+    "What you did won't be saved here or in Apple Health." : {
+
+    },
     "What you've done so far is saved." : {
 
     },
@@ -1512,6 +1540,12 @@
 
     },
     "Your result" : {
+
+    },
+    "Your session isn't saved yet" : {
+
+    },
+    "Your session stopped" : {
 
     },
     "Your week's long session builds endurance. Easy enough to talk the whole way." : {

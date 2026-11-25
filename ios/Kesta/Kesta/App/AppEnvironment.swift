@@ -19,8 +19,17 @@ final class AppEnvironment {
     let planSync: PlanSync
     let health = HealthService()
     let coach: any Coach
+    /// A session that was running when Kesta last closed, to pick up or save.
+    var interruptedSession = SessionJournal.load()
 
     @ObservationIgnored private var started = false
+
+    /// Throws away the interrupted session and the workout it was recording.
+    func discardInterruptedSession() {
+        SessionJournal.clear()
+        interruptedSession = nil
+        Task { await health.endAbandonedWorkout() }
+    }
 
     init() {
         let remoteConfig = RemoteConfigService()
@@ -58,7 +67,8 @@ final class AppEnvironment {
         guard !started else { return }
         started = true
         connectivity.start()
-        await health.endAbandonedWorkout()
+        // A workout left running belongs to the interrupted session, if there is one.
+        if interruptedSession == nil { await health.endAbandonedWorkout() }
         await SessionActivityController.endLeftovers()
 
         async let appCheckVerified: Void = appCheck.verify()

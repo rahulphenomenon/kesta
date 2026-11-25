@@ -1,3 +1,4 @@
+import SessionKit
 import SwiftUI
 import TrainingKit
 
@@ -8,6 +9,7 @@ struct TodayView: View {
     @State private var selectedDay = Calendar.current.startOfDay(for: .now)
     @State private var showingSettings = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
         NavigationStack {
@@ -16,6 +18,11 @@ struct TodayView: View {
                     let block = snapshot.block
                     VStack(alignment: .leading, spacing: Spacing.xxLarge) {
                         WeekStrip(days: Self.calendarWeek(containing: .now), sessions: block.sessions, selection: $selectedDay)
+
+                        if let interrupted = environment.interruptedSession {
+                            InterruptedSessionCard(journal: interrupted)
+                                .transition(.opacity)
+                        }
 
                         Group {
                             if let session = block.sessions.first(where: { Calendar.current.isDate($0.date, inSameDayAs: selectedDay) }) {
@@ -254,6 +261,52 @@ private struct DoneCard: View {
     }
 }
 
+/// A session that stopped when Kesta closed: pick it up paused where it stopped, save what was
+/// done, or throw it away.
+private struct InterruptedSessionCard: View {
+    let journal: SessionJournal
+    @State private var confirmingDiscard = false
+    @Environment(SessionLauncher.self) private var launcher
+    @Environment(AppEnvironment.self) private var environment
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.medium) {
+            VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                Text(journal.isFinished ? "Your session isn't saved yet" : "Your session stopped")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(KestaColor.ink)
+                Text("\(Text(SessionCopy.name(for: journal.session)).foregroundStyle(KestaColor.ink)), \(Text(Duration.seconds(journal.engine.elapsed), format: .time(pattern: .minuteSecond))) done. Kesta closed at \(Text(journal.savedAt, format: .dateTime.hour().minute())).")
+                    .font(.subheadline)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if journal.canResume {
+                Button("Pick up where you stopped") {
+                    launcher.running = SessionLaunch(session: journal.session, journal: journal, resume: true)
+                }
+                .buttonStyle(.primary)
+            }
+            Button("Save what you did") {
+                launcher.running = SessionLaunch(session: journal.session, journal: journal, resume: false)
+            }
+            .buttonStyle(.secondary)
+            Button("Discard", role: .destructive) { confirmingDiscard = true }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(KestaColor.inkMuted)
+                .frame(maxWidth: .infinity, minHeight: HitTarget.standard)
+        }
+        .card()
+        .confirmationDialog("Discard this session?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
+            Button("Discard session", role: .destructive) {
+                withAnimation(.kestaFade) { environment.discardInterruptedSession() }
+            }
+            Button("Keep it", role: .cancel) {}
+        } message: {
+            Text("What you did won't be saved here or in Apple Health.")
+        }
+    }
+}
+
 private struct RestCard: View {
     let next: PlannedSession?
 
@@ -307,7 +360,7 @@ struct StartSessionButton: View {
 
     var body: some View {
         Button {
-            launcher.running = session
+            launcher.running = SessionLaunch(session: session)
         } label: {
             Text(title)
         }
@@ -319,5 +372,14 @@ struct StartSessionButton: View {
 @MainActor
 @Observable
 final class SessionLauncher {
-    var running: PlannedSession?
+    var running: SessionLaunch?
+}
+
+/// A session to run: a fresh start, or one picked up from its journal.
+struct SessionLaunch: Identifiable {
+    let id = UUID()
+    let session: PlannedSession
+    var journal: SessionJournal?
+    /// With a journal: carry on where it stopped, or end it there for the debrief.
+    var resume = false
 }

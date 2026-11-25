@@ -129,8 +129,14 @@ final class HealthService {
         return result
     }
 
-    /// Ends a workout left running when Kesta was closed mid-session, without saving it: the
-    /// session record that would explain it was lost with the app.
+    /// The workout left running when Kesta was closed mid-session, to carry on recording it.
+    func recoverWorkout() async -> HKWorkoutSession? {
+        guard isAvailable, access == .asked else { return nil }
+        return try? await store.recoverActiveWorkoutSession()
+    }
+
+    /// Ends a workout left running when Kesta was closed mid-session, without saving it, when
+    /// there's no session to pick up.
     func endAbandonedWorkout() async {
         await refreshAccess()
         guard isAvailable, access == .asked,
@@ -166,6 +172,18 @@ nonisolated final class WorkoutRecorder: NSObject, HKWorkoutSessionDelegate, HKL
     private let mode: CardioMode
     /// Heart rate in beats per minute, each time a new reading arrives.
     let heartRates: AsyncStream<Int>
+
+    /// Carries on with a workout recovered after Kesta was closed mid-session.
+    init(recovering session: HKWorkoutSession, store: HKHealthStore, mode: CardioMode) {
+        self.store = store
+        self.mode = mode
+        self.session = session
+        builder = session.associatedWorkoutBuilder()
+        (heartRates, continuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+        super.init()
+        session.delegate = self
+        builder.delegate = self
+    }
 
     init(store: HKHealthStore, mode: CardioMode) throws {
         let configuration = HKWorkoutConfiguration()

@@ -31,6 +31,21 @@ struct SessionEngineTests {
         #expect(events == [.halfway, .countdown(3), .countdown(2), .countdown(1), .stepStarted(index: 1)])
     }
 
+    @Test("A saved session picks up exactly where it stopped")
+    func savedAndRestored() throws {
+        var engine = SessionEngine(structure: Self.fourByFour)
+        _ = engine.advance(by: 900)
+        _ = engine.skip()
+        let restored = try JSONDecoder().decode(SessionEngine.self, from: JSONEncoder().encode(engine))
+        #expect(restored.index == engine.index)
+        #expect(restored.elapsed == engine.elapsed)
+        #expect(restored.skipped == engine.skipped)
+        var original = engine
+        var copy = restored
+        #expect(original.advance(by: 600) == copy.advance(by: 600))
+        #expect(original.elapsed == copy.elapsed && original.index == copy.index)
+    }
+
     @Test("Pausing stops the clock; skipping marks a cut rep")
     func pauseAndSkip() {
         var engine = SessionEngine(structure: Self.fourByFour)

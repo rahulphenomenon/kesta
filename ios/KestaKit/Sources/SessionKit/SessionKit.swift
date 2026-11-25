@@ -16,7 +16,8 @@ public enum SessionEvent: Hashable, Sendable {
 }
 
 /// The live session: which step, how far in, paused or not. Advance it with elapsed time.
-public struct SessionEngine: Sendable {
+/// `Codable`, so a session can be saved as it runs and picked up after the app is closed.
+public struct SessionEngine: Codable, Sendable {
     public private(set) var steps: [SessionStep]
     public private(set) var index = 0
     /// Active seconds in the current step.
@@ -210,7 +211,7 @@ public struct DemoHeartRate: Sendable {
 
 /// Watches heart rate against the rules' triggers (docs/TRAINING.md §4) and says when the
 /// remaining session should change. It never changes intensity upward.
-public struct AdaptationMonitor: Sendable {
+public struct AdaptationMonitor: Codable, Sendable {
     public let hrMax: Int
     private var secondsAboveCeiling: TimeInterval = 0
     private var watchedStep = -1

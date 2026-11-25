@@ -1,6 +1,7 @@
 import CoachKit
 import CoreLocation
 import Foundation
+import HealthKit
 import Observation
 import SessionKit
 import TrainingKit
@@ -91,6 +92,8 @@ final class LiveSessionModel {
     /// Metres covered in each step, by GPS.
     private var stepDistances: [Double]
     private var stepStartDistance: Double = 0
+    /// Seconds since the session was last written to the journal.
+    @ObservationIgnored private var sinceJournal: TimeInterval = 0
     /// The last measured reading and when it arrived. Older than `measuredFreshness`, it's stale.
     private var measured: (bpm: Int, at: ContinuousClock.Instant)?
     private static let measuredFreshness: Duration = .seconds(15)
@@ -175,16 +178,18 @@ final class LiveSessionModel {
     /// Starts an Apple Health workout: it supplies measured heart rate when a Watch or AirPods
     /// are connected, keeps the session running with the phone locked, and saves the workout.
     /// Demo heart rate is never written to Health.
-    private func startRecording() {
+    private func startRecording(recovered: HKWorkoutSession? = nil) {
         // Only real sessions at real speed are recorded: a demo never reaches Apple Health.
         guard heartSource == .health, speed == 1, let health, health.canSaveWorkouts || health.access == .asked, recorder == nil,
-              let recorder = try? WorkoutRecorder(store: health.store, mode: session.mode)
+              let recorder = recovered.map({ WorkoutRecorder(recovering: $0, store: health.store, mode: session.mode) })
+                ?? (try? WorkoutRecorder(store: health.store, mode: session.mode))
         else { return }
         self.recorder = recorder
         healthWorkout = .recording
         Task { [weak self] in
             do {
-                try await recorder.start()
+                // A recovered workout is already collecting.
+                if recovered == nil { try await recorder.start() }
             } catch {
                 recorder.discard()
                 // Only touch state if this is still the session's recorder.
@@ -237,12 +242,14 @@ final class LiveSessionModel {
             recorder?.resume()
             route?.isPaused = false
             liveActivity.update(engine)
+            saveJournal()
             speaker.say(String(localized: "Resumed"), urgent: true)
         } else {
             engine.pause()
             recorder?.pause()
             route?.isPaused = true
             liveActivity.update(engine)
+            saveJournal()
             speaker.say(String(localized: "Paused"), urgent: true)
         }
     }
@@ -325,6 +332,11 @@ final class LiveSessionModel {
         liveActivity.start(session: session, engine: engine)
         stepTick += 1
         announce(step: 0)
+        saveJournal()
+        await tickLoop()
+    }
+
+    private func tickLoop() async {
         let clock = ContinuousClock()
         var last = clock.now
         while !Task.isCancelled, phase == .running {
@@ -341,6 +353,8 @@ final class LiveSessionModel {
                 quiet = false
                 if phase == .running { announce(step: engine.index) }
             }
+            sinceJournal += elapsed
+            if sinceJournal >= 10, phase == .running { saveJournal() }
         }
     }
 
@@ -414,6 +428,7 @@ final class LiveSessionModel {
             case .stepStarted(let index):
                 closeStepDistance(index - 1)
                 liveActivity.update(engine)
+                saveJournal()
                 stepTick += 1
                 if let step, let trigger = monitor.recoveryEnded(step) {
                     adapt(trigger, change: AdaptationMonitor.change(for: trigger))
@@ -433,20 +448,21 @@ final class LiveSessionModel {
         }
     }
 
-    private func finish() {
+    private func finish(at end: Date = .now) {
         guard phase != .finished else { return }
         loop?.cancel()
         phrasing?.cancel()
         listening?.cancel()
         phase = .finished
         stepTick += 1
-        endedAt = .now
+        endedAt = end
         closeStepDistance(min(engine.index, stepDistances.count - 1))
         route?.stop()
         liveActivity.end(engine)
+        saveJournal(finished: true)
         let distance = measuredDistance ? route?.distance : nil
         if let recorder, let endedAt { stopping = Task { await recorder.stop(at: endedAt, distanceMeters: distance) } }
-        speaker.say(String(localized: "That's the session done."), urgent: true)
+        if !quiet { speaker.say(String(localized: "That's the session done."), urgent: true) }
         Task { [speaker] in
             try? await Task.sleep(for: .seconds(3))
             speaker.deactivate()
@@ -458,6 +474,7 @@ final class LiveSessionModel {
         engine.replaceRemaining(with: TrainingRules.apply(change, to: engine.steps, after: engine.index))
         liveActivity.update(engine)
         monitor.didAdapt()
+        saveJournal()
         adaptationTick += 1
         let at = Int(engine.elapsed)
         let repsLeft = engine.steps.indices.filter { $0 > engine.index && engine.steps[$0].role == .work }.count
@@ -479,6 +496,73 @@ final class LiveSessionModel {
             try? await Task.sleep(for: .seconds(20))
             if self.announcement == shown { self.announcement = nil }
         }
+    }
+
+    // MARK: - Picking up after Kesta was closed
+
+    private func saveJournal(finished: Bool = false) {
+        guard let startedAt else { return }
+        sinceJournal = 0
+        let source: SessionJournal.HeartSource = switch heartSource { case .demo: .demo; case .health: .health; case .none: .none }
+        SessionJournal(
+            session: session,
+            engine: engine,
+            monitor: monitor,
+            samples: samples,
+            series: series,
+            adaptations: adaptations,
+            stepDistances: stepDistances,
+            route: route?.route.map(SessionJournal.RoutePoint.init) ?? [],
+            distance: route?.distance ?? 0,
+            heartSource: source,
+            startedAt: startedAt,
+            savedAt: .now,
+            isFinished: finished
+        ).save()
+    }
+
+    /// The session is kept or thrown away: nothing is left to pick up.
+    func clearJournal() {
+        SessionJournal.clear()
+    }
+
+    /// Restores a session from its journal. `resume` picks it up paused where it stopped;
+    /// otherwise it ends where it stopped, for the debrief.
+    func restore(_ journal: SessionJournal, resume: Bool) async {
+        engine = journal.engine
+        monitor = journal.monitor
+        samples = journal.samples
+        series = journal.series
+        adaptations = journal.adaptations
+        stepDistances = journal.stepDistances
+        startedAt = journal.startedAt
+        heartSource = switch journal.heartSource { case .demo: .demo; case .health: .health; case .none: .none }
+        route?.restore(journal.route.map(\.location), distance: journal.distance)
+        stepStartDistance = journal.distance - (stepDistances[safe: engine.index] ?? 0)
+        let recovered = await health?.recoverWorkout()
+        guard resume, !journal.isFinished else {
+            // The workout Kesta was recording ends where the session did.
+            if let recovered { startRecording(recovered: recovered) }
+            quiet = true
+            if !engine.isFinished { _ = engine.finish() }
+            phase = .running
+            finish(at: journal.savedAt)
+            quiet = false
+            return
+        }
+        if !engine.isPaused { engine.pause() }
+        speaker.isEnabled = cuesEnabled
+        if let voice { speaker.prepared = voice.files }
+        speaker.activate()
+        startRecording(recovered: recovered)
+        recorder?.pause()
+        route?.startRecording()
+        route?.isPaused = true
+        phase = .running
+        liveActivity.start(session: session, engine: engine)
+        stepTick += 1
+        saveJournal()
+        loop = Task { [weak self] in await self?.tickLoop() }
     }
 
     // MARK: - Spoken cues

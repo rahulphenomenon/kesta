@@ -2,12 +2,13 @@ import SessionKit
 import SwiftUI
 import TrainingKit
 
-/// The daily screen: the week at a glance, and what to do today.
+/// The daily screen: the week as seven small shapes, and the selected day's session drawn large.
 struct TodayView: View {
     let store: TrainingStore
     let systemCheck: SystemCheckModel
     @State private var selectedDay = Calendar.current.startOfDay(for: .now)
     @State private var showingSettings = false
+    @Namespace private var zoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppEnvironment.self) private var environment
 
@@ -15,70 +16,33 @@ struct TodayView: View {
         NavigationStack {
             ScrollView {
                 if let snapshot = store.snapshot {
-                    let block = snapshot.block
-                    VStack(alignment: .leading, spacing: Spacing.xxLarge) {
-                        WeekStrip(days: Self.calendarWeek(containing: .now), sessions: block.sessions, selection: $selectedDay)
-
-                        if let interrupted = environment.interruptedSession {
-                            InterruptedSessionCard(journal: interrupted)
-                                .transition(.opacity)
-                        }
-
-                        Group {
-                            if let session = block.sessions.first(where: { Calendar.current.isDate($0.date, inSameDayAs: selectedDay) }) {
-                                if session.status == .completed {
-                                    DoneCard(session: session, completed: store.completed(for: session.id))
-                                } else {
-                                    SessionCard(session: session, store: store)
-                                }
-                            } else {
-                                RestCard(next: block.sessions.first { $0.date > selectedDay && $0.status == .planned })
-                            }
-                        }
-                        .id(selectedDay)
-                        .transition(.opacity)
-
-                        if let adjustment = snapshot.lastAdjustment, let line = adjustment.summary,
-                           adjustment.sessionDate >= Calendar.current.startOfDay(for: .now) {
-                            AdjustmentNote(line: line)
-                        }
-
-                        let upcoming = block.sessions.filter { $0.status == .planned && $0.date > max(selectedDay, Calendar.current.startOfDay(for: .now)) }.prefix(4)
-                        if !upcoming.isEmpty {
-                            VStack(alignment: .leading, spacing: Spacing.small) {
-                                Text("Coming up")
-                                    .font(.headline)
-                                    .foregroundStyle(KestaColor.ink)
-                                    .accessibilityAddTraits(.isHeader)
-                                VStack(spacing: 0) {
-                                    ForEach(Array(upcoming.enumerated()), id: \.element.id) { index, session in
-                                        if index > 0 { Divider().overlay(KestaColor.hairline) }
-                                        NavigationLink(value: session) { SessionRow(session: session) }
-                                            .buttonStyle(.plain)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .padding(.horizontal, Spacing.page)
-                    .padding(.top, Spacing.small)
-                    .padding(.bottom, Spacing.huge)
-                    .animation(reduceMotion ? nil : .kestaFade, value: selectedDay)
+                    content(snapshot)
                 }
             }
             .background(KestaColor.ground)
             .navigationTitle(Text(Date.now, format: .dateTime.weekday(.wide).day().month(.wide)))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: PlannedSession.self) { session in
-                if let completed = store.completed(for: session.id) {
-                    CompletedSessionView(completed: completed)
-                } else {
-                    SessionDetailView(session: session, store: store)
+                Group {
+                    if let completed = store.completed(for: session.id) {
+                        CompletedSessionView(completed: completed)
+                    } else {
+                        SessionDetailView(session: session, store: store)
+                    }
                 }
+                .zoomDestination(session.id, in: zoom)
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                }
+            }
+            .safeAreaBar(edge: .bottom) {
+                // A missed session is never made up later (docs/TRAINING.md §4), so only today's starts.
+                if let session = startable {
+                    StartSessionButton(session: session, store: store)
+                        .padding(.horizontal, Spacing.page)
+                        .padding(.bottom, Spacing.small)
                 }
             }
             .tint(KestaColor.ink)
@@ -86,6 +50,74 @@ struct TodayView: View {
                 SettingsView(store: store, systemCheck: systemCheck)
             }
         }
+    }
+
+    private func content(_ snapshot: TrainingStore.Snapshot) -> some View {
+        let block = snapshot.block
+        let today = Calendar.current.startOfDay(for: .now)
+        let session = block.sessions.first { Calendar.current.isDate($0.date, inSameDayAs: selectedDay) }
+        let next = block.sessions.first { $0.date > selectedDay && $0.status == .planned }
+        // On a rest day the next session is drawn above, so the list starts after it.
+        let upcoming = block.sessions.filter { $0.status == .planned && $0.date > max(selectedDay, today) && (session != nil || $0.id != next?.id) }.prefix(3)
+        return VStack(alignment: .leading, spacing: Spacing.xxLarge) {
+            WeekStrip(days: Self.calendarWeek(containing: .now), sessions: block.sessions, selection: $selectedDay)
+
+            if let interrupted = environment.interruptedSession {
+                InterruptedSessionCard(journal: interrupted)
+                    .transition(.opacity)
+            }
+
+            Group {
+                if let session {
+                    if session.status == .completed {
+                        DoneSummary(session: session, completed: store.completed(for: session.id), zoom: zoom)
+                    } else {
+                        SessionHero(session: session, store: store, zoom: zoom)
+                    }
+                } else {
+                    RestDay(day: selectedDay, next: next, zoom: zoom)
+                }
+            }
+            // Planned days share one hero, so its shape morphs and its minutes count from one
+            // session to the next; a change of kind crossfades.
+            .id(session.map { $0.status == .completed ? "done" : "planned" } ?? "rest")
+            .transition(.opacity)
+
+            if let adjustment = snapshot.lastAdjustment, let line = adjustment.summary,
+               adjustment.sessionDate >= today {
+                PlanChangeNote(line: line, rating: adjustment.rating)
+            }
+
+            if !upcoming.isEmpty {
+                VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                    GroupLabel("coming up")
+                    VStack(spacing: 0) {
+                        ForEach(Array(upcoming.enumerated()), id: \.element.id) { index, session in
+                            if index > 0 { Hairline() }
+                            NavigationLink(value: session) { SessionRow(session: session) }
+                                .buttonStyle(.plain)
+                                .zoomSource(session.id, in: zoom)
+                                .transition(.opacity)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, Spacing.page)
+        .padding(.top, Spacing.small)
+        .padding(.bottom, Spacing.huge)
+        .animation(reduceMotion ? nil : .kesta, value: selectedDay)
+    }
+
+
+    /// The session the bottom bar starts: the selected day's, when it is today and still to do.
+    private var startable: PlannedSession? {
+        guard environment.interruptedSession == nil,
+              Calendar.current.isDateInToday(selectedDay),
+              let session = store.snapshot?.block.sessions.first(where: { Calendar.current.isDateInToday($0.date) }),
+              session.status == .planned
+        else { return nil }
+        return session
     }
 
     /// The plan week containing `day`, or the nearest one.
@@ -106,20 +138,22 @@ struct TodayView: View {
 
 // MARK: - Week strip
 
-/// Seven days. A filled dot is a session done, an open dot one to come; no dot is rest.
+/// Seven days, each with a tiny shape of its session. Rest days stay empty; today's date is in
+/// the signal colour; the selected day sits on a raised tile.
 private struct WeekStrip: View {
     let days: [Date]
     let sessions: [PlannedSession]
     @Binding var selection: Date
+    @Namespace private var tile
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: Spacing.xSmall) {
             ForEach(days, id: \.self) { day in
                 let session = sessions.first { Calendar.current.isDate($0.date, inSameDayAs: day) }
                 let isSelected = Calendar.current.isDate(day, inSameDayAs: selection)
                 let isToday = Calendar.current.isDateInToday(day)
                 Button {
-                    selection = day
+                    selection = Calendar.current.startOfDay(for: day)
                 } label: {
                     VStack(spacing: Spacing.small) {
                         Text(day, format: .dateTime.weekday(.narrow))
@@ -127,20 +161,20 @@ private struct WeekStrip: View {
                             .foregroundStyle(KestaColor.inkMuted)
                         Text(day, format: .dateTime.day())
                             .font(.numeral(.body, weight: isToday ? .semibold : .regular))
-                            .foregroundStyle(isSelected ? KestaColor.ground : (isToday ? KestaColor.signal : KestaColor.ink))
-                            .frame(width: 36, height: 36)
-                            .background(Circle().fill(isSelected ? KestaColor.ink : .clear))
-                        Group {
-                            switch session?.status {
-                            case .completed?: Circle().fill(KestaColor.ink)
-                            case .planned?: Circle().strokeBorder(KestaColor.ink, lineWidth: 1.25)
-                            case .skipped?: Circle().strokeBorder(KestaColor.inkFaint, lineWidth: 1.25)
-                            case nil: Color.clear
-                            }
-                        }
-                        .frame(width: 6, height: 6)
+                            .foregroundStyle(isToday ? KestaColor.signal : KestaColor.ink)
+                        DayShape(session: session)
+                            .frame(height: 14)
+                            .padding(.horizontal, Spacing.xSmall)
                     }
+                    .padding(.vertical, Spacing.small)
                     .frame(maxWidth: .infinity, minHeight: HitTarget.standard)
+                    .background {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: Radius.small)
+                                .fill(KestaColor.raised)
+                                .matchedGeometryEffect(id: "selection", in: tile)
+                        }
+                    }
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -159,105 +193,250 @@ private struct WeekStrip: View {
         let date = Text(day, format: .dateTime.weekday(.wide).day().month(.wide))
         let prefix = isToday ? Text("Today, \(date)") : date
         guard let session else { return Text("\(prefix), rest day") }
-        let status: Text = session.status == .completed ? Text(", done") : Text(verbatim: "")
-        return Text("\(prefix), \(Text(SessionCopy.name(for: session)))\(status)")
+        let status: Text = switch session.status {
+        case .completed: Text(", done")
+        case .skipped: Text(", skipped")
+        case .planned: Text(verbatim: "")
+        }
+        return Text("\(prefix), \(Text(SessionCopy.name(for: session))), \(session.displayMinutes) minutes\(status)")
     }
 }
 
-// MARK: - Cards
-
-/// A planned session: what it is, why, its shape, and Start.
-private struct SessionCard: View {
-    let session: PlannedSession
-    let store: TrainingStore
+/// A day's session as a tiny shape: full grey to come, faded when done, faint when skipped.
+private struct DayShape: View {
+    let session: PlannedSession?
 
     var body: some View {
-        let isToday = DayLabel.isToday(session.date)
+        if let session {
+            StructureStrip(structure: session.structure)
+                .opacity(session.status == .planned ? 1 : (session.status == .completed ? 0.45 : 0.2))
+                .accessibilityHidden(true)
+        } else {
+            Color.clear
+        }
+    }
+}
+
+// MARK: - The day's session
+
+/// A planned session, drawn large: its shape, its minutes, its parts, and for a fitness test,
+/// the test to do.
+private struct SessionHero: View {
+    let session: PlannedSession
+    let store: TrainingStore
+    let zoom: Namespace.ID
+
+    var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
             VStack(alignment: .leading, spacing: Spacing.small) {
-                Text("\(DayLabel.text(for: session.date)) · \(Text(session.mode.name))")
-                    .font(.numeral(.subheadline))
-                    .foregroundStyle(KestaColor.inkMuted)
+                SessionKicker(session: session)
                 Text(SessionCopy.name(for: session))
                     .font(.largeTitle.weight(.semibold))
                     .foregroundStyle(KestaColor.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(SessionCopy.purpose(of: session.archetype))
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            VStack(alignment: .leading, spacing: Spacing.medium) {
+                MorphingShape(structure: session.structure)
+                    .frame(height: 120)
+                MinutesAndPeak(minutes: session.displayMinutes, peak: session.structure.peakEffort)
+            }
+
+            if session.benchmark != nil {
+                TestChooser(session: session, store: store)
+            } else {
+                StepBreakdown(structure: session.structure)
+            }
+
+            NavigationLink(value: session) {
+                HStack {
+                    Text(session.benchmark != nil ? "How the test runs" : "Every step, and how it should feel")
+                        .font(.body)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(KestaColor.inkMuted)
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(KestaColor.ink)
+                .frame(minHeight: HitTarget.standard)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .zoomSource(session.id, in: zoom)
+        }
+    }
+}
+
+/// A session already done, as a short receipt with the shape you ran. Its record may be missing
+/// if it was finished on another iPhone before history synced.
+private struct DoneSummary: View {
+    let session: PlannedSession
+    let completed: CompletedSession?
+    let zoom: Namespace.ID
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.large) {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                SessionKicker(session: session)
+                Text(SessionCopy.name(for: session))
+                    .font(.largeTitle.weight(.semibold))
+                    .foregroundStyle(KestaColor.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            if let record = completed?.record {
+                NavigationLink(value: session) {
+                    receipt(record)
+                }
+                .buttonStyle(ReceiptPress())
+                .zoomSource(session.id, in: zoom)
+                .accessibilityHint(Text("Opens the full receipt"))
+            } else {
+                VStack(alignment: .leading, spacing: Spacing.small) {
+                    StructureStrip(structure: session.structure)
+                        .frame(height: 64)
+                        .opacity(0.45)
+                    Text("Done. The details are on the iPhone you trained with.")
+                        .font(.subheadline)
+                        .foregroundStyle(KestaColor.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private func receipt(_ record: SessionRecord) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.medium) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(record.endedEarly ? "ended early" : "done")
+                Spacer()
+                Text(record.endedAt, format: .dateTime.hour().minute())
+            }
+            .font(.unit)
+            .foregroundStyle(KestaColor.inkMuted)
+
+            StructureStrip(steps: record.steps.map { SessionStep($0.role, .time(seconds: max($0.actualSeconds, 1)), $0.effort) }, current: nil, currentProgress: 0)
+                .frame(height: 48)
+                .accessibilityHidden(true)
+
+            PerforatedRule()
+            VStack(spacing: Spacing.small) {
+                line("time", Duration.seconds(record.activeSeconds).formatted(.time(pattern: .minuteSecond)))
+                if record.plannedWorkReps > 1 {
+                    line("reps", "\(record.completedWorkReps)/\(record.plannedWorkReps)")
+                }
+                if let average = record.averageWorkHeartRate {
+                    line(record.heartRateUnit, "\(average)")
+                }
+                if let rating = record.rating {
+                    line("felt", String(localized: rating.name).lowercased())
+                }
+            }
+            PerforatedRule()
+            HStack {
+                Text("See the receipt")
+                    .font(.subheadline.weight(.medium))
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(KestaColor.ink)
+            .frame(minHeight: HitTarget.standard)
+        }
+        .padding(.horizontal, Spacing.large)
+        .padding(.top, Spacing.large)
+        .padding(.bottom, Spacing.small + Spacing.small)
+        .background(KestaColor.surface, in: ReceiptPaper.receipt)
+        .contentShape(ReceiptPaper.receipt)
+    }
+
+    private func line(_ label: LocalizedStringResource, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label)
+                .foregroundStyle(KestaColor.inkMuted)
+            Spacer(minLength: Spacing.small)
+            Text(value)
+                .foregroundStyle(KestaColor.ink)
+        }
+        .font(.numeral(.subheadline))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A day without a session: why rest matters, and what's next.
+private struct RestDay: View {
+    let day: Date
+    let next: PlannedSession?
+    let zoom: Namespace.ID
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xLarge) {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                DayLabel.text(for: day)
+                    .font(.numeral(.subheadline))
+                    .foregroundStyle(KestaColor.inkMuted)
+                Text("Rest")
+                    .font(.largeTitle.weight(.semibold))
+                    .foregroundStyle(KestaColor.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Your body adapts to training on rest days. An easy walk is fine.")
                     .font(.body)
                     .foregroundStyle(KestaColor.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-
-            StructureStrip(structure: session.structure)
-                .frame(height: 64)
-
-            if session.benchmark != nil {
-                TestChooser(session: session, store: store)
-            }
-
-            StatRow {
-                Stat(value: "\(session.displayMinutes)", unit: "min")
-                Stat(value: String(localized: session.structure.peakEffort.name).lowercased(), unit: "peak effort")
-                Stat(value: "\(session.structure.peakEffort.rpe.lowerBound)–\(session.structure.peakEffort.rpe.upperBound)", unit: "rpe")
-            }
-
-            VStack(spacing: Spacing.small) {
-                // A missed session is never made up later (docs/TRAINING.md §4), so only today's starts.
-                if isToday {
-                    StartSessionButton(session: session, store: store)
+            if let next {
+                let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: day), to: next.date).day ?? 0
+                BigFigure(value: "\(days)", unit: days == 1 ? "day to your next session" : "days to your next session")
+                VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                    GroupLabel("next")
+                    NavigationLink(value: next) { SessionRow(session: next) }
+                        .buttonStyle(.plain)
+                        .zoomSource(next.id, in: zoom)
                 }
-                NavigationLink(value: session) {
-                    Text("See every step")
-                }
-                .buttonStyle(.secondary)
+            } else {
+                // An empty baseline where the shape would be: nothing to do.
+                Hairline()
             }
         }
     }
 }
 
-/// A session already done. Its record may be missing if it was finished on another iPhone
-/// before history synced.
-private struct DoneCard: View {
-    let session: PlannedSession
-    let completed: CompletedSession?
+/// What the rules changed after the last session.
+private struct PlanChangeNote: View {
+    let line: LocalizedStringResource
+    let rating: EffortRating?
+    @State private var appeared = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xLarge) {
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                Text(completed?.record.endedEarly == true ? "\(DayLabel.text(for: session.date)) · ended early" : "\(DayLabel.text(for: session.date)) · done")
-                    .font(.numeral(.subheadline))
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.subheadline)
+                .symbolEffect(.rotate.byLayer, options: .nonRepeating, value: appeared)
+                .foregroundStyle(KestaColor.ink)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                Text("plan changed")
+                    .font(.unit)
                     .foregroundStyle(KestaColor.inkMuted)
-                Text(SessionCopy.name(for: session))
-                    .font(.largeTitle.weight(.semibold))
+                Text(line)
+                    .font(.numeral(.subheadline))
                     .foregroundStyle(KestaColor.ink)
-            }
-            if let record = completed?.record {
-                StructureStrip(steps: record.steps.map { SessionStep($0.role, .time(seconds: max($0.actualSeconds, 1)), $0.effort) }, current: nil, currentProgress: 0)
-                    .frame(height: 64)
-                StatRow {
-                    Stat(value: Duration.seconds(record.activeSeconds).formatted(.time(pattern: .minuteSecond)), unit: "time")
-                    if record.plannedWorkReps > 1 {
-                        Stat(value: "\(record.completedWorkReps)/\(record.plannedWorkReps)", unit: "reps")
-                    }
-                    if let rating = record.rating {
-                        Stat(value: String(localized: rating.name).lowercased(), unit: "felt")
-                    }
-                }
-                if let note = completed?.note {
-                    Text(note)
-                        .font(.body)
-                        .foregroundStyle(KestaColor.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let rating {
+                    Text("After a session you rated \(Text(String(localized: rating.name).lowercased()).foregroundStyle(KestaColor.ink)).")
+                        .font(.subheadline)
+                        .foregroundStyle(KestaColor.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                NavigationLink(value: session) {
-                    Text("See the session")
-                }
-                .buttonStyle(.secondary)
-            } else {
-                StructureStrip(structure: session.structure)
-                    .frame(height: 64)
             }
+            Spacer(minLength: 0)
         }
+        .card()
+        .accessibilityElement(children: .combine)
+        .onAppear { appeared = true }
     }
 }
 
@@ -270,30 +449,47 @@ private struct InterruptedSessionCard: View {
     @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
-            VStack(alignment: .leading, spacing: Spacing.xSmall) {
+        VStack(alignment: .leading, spacing: Spacing.large) {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(journal.isFinished ? "not saved" : "stopped")
+                    Spacer()
+                    Text("closed \(Text(journal.savedAt, format: .dateTime.hour().minute()))")
+                }
+                .font(.unit)
+                .foregroundStyle(KestaColor.inkMuted)
                 Text(journal.isFinished ? "Your session isn't saved yet" : "Your session stopped")
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(KestaColor.ink)
-                Text("\(Text(SessionCopy.name(for: journal.session)).foregroundStyle(KestaColor.ink)), \(Text(Duration.seconds(journal.engine.elapsed), format: .time(pattern: .minuteSecond))) done. Kesta closed at \(Text(journal.savedAt, format: .dateTime.hour().minute())).")
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("\(Text(SessionCopy.name(for: journal.session)).foregroundStyle(KestaColor.ink)), \(Text(Duration.seconds(journal.engine.elapsed), format: .time(pattern: .minuteSecond))) done.")
                     .font(.subheadline)
                     .foregroundStyle(KestaColor.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if journal.canResume {
-                Button("Pick up where you stopped") {
-                    launcher.running = SessionLaunch(session: journal.session, journal: journal, resume: true)
+            .accessibilityElement(children: .combine)
+
+            StructureStrip(steps: journal.engine.steps, current: journal.isFinished ? nil : journal.engine.index, currentProgress: journal.engine.stepProgress)
+                .frame(height: 40)
+                .accessibilityHidden(true)
+
+            VStack(spacing: Spacing.small) {
+                if journal.canResume {
+                    Button("Pick up where you stopped") {
+                        launcher.running = SessionLaunch(session: journal.session, journal: journal, resume: true)
+                    }
+                    .buttonStyle(.primary)
                 }
-                .buttonStyle(.primary)
+                Button("Save what you did") {
+                    launcher.running = SessionLaunch(session: journal.session, journal: journal, resume: false)
+                }
+                .buttonStyle(.secondary)
+                Button("Discard", role: .destructive) { confirmingDiscard = true }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .frame(maxWidth: .infinity, minHeight: HitTarget.standard)
+                    .contentShape(.rect)
             }
-            Button("Save what you did") {
-                launcher.running = SessionLaunch(session: journal.session, journal: journal, resume: false)
-            }
-            .buttonStyle(.secondary)
-            Button("Discard", role: .destructive) { confirmingDiscard = true }
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(KestaColor.inkMuted)
-                .frame(maxWidth: .infinity, minHeight: HitTarget.standard)
         }
         .card()
         .confirmationDialog("Discard this session?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
@@ -304,49 +500,6 @@ private struct InterruptedSessionCard: View {
         } message: {
             Text("What you did won't be saved here or in Apple Health.")
         }
-    }
-}
-
-private struct RestCard: View {
-    let next: PlannedSession?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            Text("Rest")
-                .font(.largeTitle.weight(.semibold))
-                .foregroundStyle(KestaColor.ink)
-            Text("Your body adapts to training on rest days. An easy walk is fine.")
-                .font(.body)
-                .foregroundStyle(KestaColor.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
-            if let next {
-                Text("Next: \(DayLabel.text(for: next.date)), \(Text(SessionCopy.name(for: next)))")
-                    .font(.numeral(.subheadline))
-                    .foregroundStyle(KestaColor.ink)
-                    .padding(.top, Spacing.small)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// What the rules changed after the last session.
-private struct AdjustmentNote: View {
-    let line: LocalizedStringResource
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
-            Image(systemName: "arrow.triangle.2.circlepath")
-                .font(.subheadline)
-                .foregroundStyle(KestaColor.signal)
-                .accessibilityHidden(true)
-            Text("Adjusted \(Text(line).foregroundStyle(KestaColor.ink))")
-                .font(.numeral(.subheadline))
-                .foregroundStyle(KestaColor.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -365,6 +518,7 @@ struct StartSessionButton: View {
             Text(title)
         }
         .buttonStyle(.primary)
+        .accessibilityHint(Text("\(Text(SessionCopy.name(for: session))), \(session.displayMinutes) minutes"))
     }
 }
 
@@ -382,4 +536,22 @@ struct SessionLaunch: Identifiable {
     var journal: SessionJournal?
     /// With a journal: carry on where it stopped, or end it there for the debrief.
     var resume = false
+}
+
+#Preview("Week shapes") {
+    let structure = SessionBuilder.norwegian4x4(reps: 4)
+    HStack {
+        ForEach(0..<7, id: \.self) { index in
+            DayShape(session: index.isMultiple(of: 2) ? PlannedSession(date: .now, archetype: .norwegian4x4, mode: .indoorBike, structure: structure) : nil)
+                .frame(height: 14)
+        }
+    }
+    .padding()
+    .background(KestaColor.ground)
+}
+
+#Preview("Plan change") {
+    PlanChangeNote(line: "Thu 26 Nov: 4 reps → 3", rating: nil)
+        .padding()
+        .background(KestaColor.ground)
 }

@@ -1,27 +1,41 @@
 import SwiftUI
 import TrainingKit
 
-/// The whole block, week by week.
+/// The whole block: where your fitness is going, the block as a score of session shapes, and
+/// every week's sessions.
 struct PlanView: View {
     let store: TrainingStore
+    @Namespace private var zoom
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
-                    if let block = store.snapshot?.block {
-                        let current = currentWeekIndex(in: block)
-                        VStack(alignment: .leading, spacing: Spacing.xLarge) {
-                            BlockSummary(block: block, fitness: store.snapshot?.currentFitness ?? block.startingFitness, currentWeek: current)
+                    if let snapshot = store.snapshot {
+                        let block = snapshot.block
+                        let current = TodayView.week(containing: .now, in: block)?.index ?? 0
+                        VStack(alignment: .leading, spacing: Spacing.xxLarge) {
+                            FitnessHeadline(fitness: snapshot.currentFitness, target: block.targetVO2Max)
+
+                            BlockScore(block: block, currentWeek: current) { week in
+                                withAnimation(reduceMotion ? nil : .kesta) { proxy.scrollTo(week, anchor: .top) }
+                            }
+
                             // Spacing goes after each week: a stack's spacing would also part a header from its rows.
                             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                                 ForEach(block.weeks) { week in
                                     Section {
                                         VStack(spacing: 0) {
                                             ForEach(Array(week.sessions.enumerated()), id: \.element.id) { index, session in
-                                                if index > 0 { Divider().overlay(KestaColor.hairline) }
+                                                if index > 0 { Hairline() }
                                                 NavigationLink(value: session) { SessionRow(session: session) }
                                                     .buttonStyle(.plain)
+                                                    .zoomSource(session.id, in: zoom)
+                                                    .scrollTransition(.interactive, axis: .vertical) { [reduceMotion] content, phase in
+                                                        // Rows settle in as they scroll onto the page.
+                                                        content.opacity(reduceMotion || phase.isIdentity ? 1 : 0.35)
+                                                    }
                                             }
                                         }
                                         .padding(.bottom, Spacing.xxLarge)
@@ -33,81 +47,163 @@ struct PlanView: View {
                             }
                         }
                         .padding(.horizontal, Spacing.page)
+                        .padding(.top, Spacing.small)
                         .padding(.bottom, Spacing.huge)
-                        .onAppear { proxy.scrollTo(current, anchor: .top) }
                     }
                 }
                 .background(KestaColor.ground)
                 .navigationTitle("Plan")
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationDestination(for: PlannedSession.self) { session in
-                    if let completed = store.completed(for: session.id) {
-                        CompletedSessionView(completed: completed)
-                    } else {
-                        SessionDetailView(session: session, store: store)
+                    Group {
+                        if let completed = store.completed(for: session.id) {
+                            CompletedSessionView(completed: completed)
+                        } else {
+                            SessionDetailView(session: session, store: store)
+                        }
                     }
+                    .zoomDestination(session.id, in: zoom)
                 }
                 .tint(KestaColor.ink)
             }
         }
     }
+}
 
-    private func currentWeekIndex(in block: TrainingBlock) -> Int {
-        TodayView.week(containing: .now, in: block)?.index ?? 0
+/// The one big number: VO2 max now, the target, and where the number came from.
+private struct FitnessHeadline: View {
+    let fitness: FitnessEstimate
+    let target: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.small) {
+            Text("vo2 max")
+                .font(.unit)
+                .foregroundStyle(KestaColor.inkMuted)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) { figures }
+                VStack(alignment: .leading, spacing: Spacing.xSmall) { figures }
+            }
+            Text("\(Text(fitness.source.planSource)), \(Text(fitness.measuredAt, format: .dateTime.day().month(.abbreviated))). The target is what this block aims for.")
+                .font(.footnote)
+                .foregroundStyle(KestaColor.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("VO2 max \(fitness.vo2Max.formatted(.number.precision(.fractionLength(1)))), target \(target.formatted(.number.precision(.fractionLength(1)))). \(Text(fitness.source.planSource))."))
+    }
+
+    @ViewBuilder private var figures: some View {
+        Text(fitness.vo2Max.formatted(.number.precision(.fractionLength(1))))
+            .font(.display(size: 80))
+            .foregroundStyle(KestaColor.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .contentTransition(.numericText())
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+            Text(verbatim: "→")
+                .foregroundStyle(KestaColor.inkFaint)
+            Text(target.formatted(.number.precision(.fractionLength(1))))
+                .foregroundStyle(KestaColor.inkMuted)
+            Text("target")
+                .font(.unit)
+                .foregroundStyle(KestaColor.inkMuted)
+        }
+        .font(.figure(.title))
     }
 }
 
-/// Where the block is going: fitness now, the target, and how far through.
-private struct BlockSummary: View {
+/// The block at a glance: one line per week, a tiny shape on each training day, like a score.
+/// Tapping a week scrolls to its sessions.
+private struct BlockScore: View {
     let block: TrainingBlock
-    let fitness: FitnessEstimate
     let currentWeek: Int
+    let select: (Int) -> Void
 
     var body: some View {
         let done = block.sessions.filter { $0.status == .completed }.count
-        VStack(alignment: .leading, spacing: Spacing.large) {
-            StatRow {
-                Stat(value: fitness.vo2Max.formatted(.number.precision(.fractionLength(1))), unit: "vo2 max now", style: .title)
-                Stat(value: block.targetVO2Max.formatted(.number.precision(.fractionLength(1))), unit: "target", style: .title)
-            }
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                ProgressLine(progress: Double(done) / Double(max(block.sessions.count, 1)))
-                Text("Week \(currentWeek + 1) of \(block.weeks.count) · \(done) of \(block.sessions.count) sessions done")
-                    .font(.numeral(.footnote))
-                    .foregroundStyle(KestaColor.inkMuted)
+        VStack(alignment: .leading, spacing: Spacing.small) {
+            GroupLabel("week \(currentWeek + 1) of \(block.weeks.count) · \(String(localized: block.weeks[safe: currentWeek]?.phase.name ?? "").lowercased())", trailing: "\(done)/\(block.sessions.count) done")
+            VStack(spacing: Spacing.xxSmall) {
+                ForEach(block.weeks) { week in
+                    Button {
+                        select(week.index)
+                    } label: {
+                        ScoreLine(week: week, start: weekStart(week.index), isCurrent: week.index == currentWeek)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Week \(week.index + 1), \(Text(week.phase.name)), \(week.sessions.count) sessions\(week.index == currentWeek ? Text(", this week") : Text(verbatim: ""))"))
+                    .accessibilityHint(Text("Shows this week's sessions"))
+                }
             }
         }
-        .padding(.top, Spacing.small)
-        .accessibilityElement(children: .combine)
+    }
+
+    private func weekStart(_ index: Int) -> Date {
+        Calendar.current.date(byAdding: .day, value: index * 7, to: block.startDate) ?? block.startDate
+    }
+}
+
+private struct ScoreLine: View {
+    let week: PlanWeek
+    let start: Date
+    let isCurrent: Bool
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: Spacing.small) {
+            Text("w\(week.index + 1)")
+                .font(.numeral(.caption, weight: isCurrent ? .semibold : .regular))
+                .foregroundStyle(isCurrent ? KestaColor.ink : KestaColor.inkMuted)
+                .frame(minWidth: 28, alignment: .leading)
+            HStack(alignment: .bottom, spacing: Spacing.xSmall) {
+                ForEach(0..<7, id: \.self) { offset in
+                    let day = Calendar.current.date(byAdding: .day, value: offset, to: start) ?? start
+                    let session = week.sessions.first { Calendar.current.isDate($0.date, inSameDayAs: day) }
+                    ZStack(alignment: .bottom) {
+                        Rectangle().fill(KestaColor.hairline).frame(height: 1)
+                        if let session {
+                            StructureStrip(structure: session.structure)
+                                .opacity(session.status == .planned ? 1 : (session.status == .completed ? 0.45 : 0.2))
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 16)
+                }
+            }
+        }
+        .padding(.vertical, Spacing.xSmall)
+        .padding(.horizontal, Spacing.xSmall)
+        .frame(minHeight: 28)
+        .background(isCurrent ? KestaColor.surface : .clear, in: .rect(cornerRadius: Radius.small))
+        .contentShape(.rect)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 
 private struct WeekHeader: View {
     let week: PlanWeek
     let isCurrent: Bool
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xxSmall))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Spacing.small))
-        layout {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
             Text("Week \(week.index + 1)")
                 .font(.headline)
                 .foregroundStyle(KestaColor.ink)
-            Text(week.isLighter ? "\(Text(week.phase.name)), lighter" : "\(Text(week.phase.name))")
+            Text(String(localized: week.isLighter ? "\(String(localized: week.phase.name).lowercased()), lighter" : "\(String(localized: week.phase.name).lowercased())"))
                 .font(.numeral(.subheadline))
                 .foregroundStyle(KestaColor.inkMuted)
-            if !dynamicTypeSize.isAccessibilitySize { Spacer() }
+            Spacer(minLength: Spacing.small)
             if isCurrent {
-                Text("now")
-                    .font(.numeral(.subheadline))
-                    .foregroundStyle(KestaColor.signal)
+                Text("this week")
+                    .font(.unit)
+                    .foregroundStyle(KestaColor.ink)
             }
         }
-        .padding(.vertical, Spacing.small)
+        .padding(.top, Spacing.medium)
+        .padding(.bottom, Spacing.small)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(KestaColor.ground)
+        .overlay(alignment: .bottom) { Hairline() }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
@@ -119,6 +215,19 @@ extension Phase {
         case .base: "Base"
         case .build: "Build"
         case .peak: "Peak"
+        }
+    }
+}
+
+private extension VO2Source {
+    /// Where the number came from, in a few words.
+    var planSource: LocalizedStringResource {
+        switch self {
+        case .lab: "From your lab test"
+        case .benchmark(let test): "From your \(String(localized: test.title).lowercased())"
+        case .appleHealth: "From Apple Health"
+        case .heartRateRatio: "Estimated from your heart rates"
+        case .nonExercise: "Estimated from your answers"
         }
     }
 }

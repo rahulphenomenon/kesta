@@ -532,33 +532,6 @@ private struct ReceiptShape: View {
     }
 }
 
-/// Receipt paper: square at the top, torn in a zigzag along the bottom.
-nonisolated struct ReceiptPaper: Shape {
-    static let toothDepth: CGFloat = 6
-    static let toothWidth: CGFloat = 12
-
-    nonisolated func path(in rect: CGRect) -> Path {
-        Path { path in
-            let depth = Self.toothDepth
-            let bottom = rect.maxY - depth
-            path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-            path.addLine(to: CGPoint(x: rect.maxX, y: bottom))
-            // Whole teeth across the width, so both corners end at the same height.
-            let teeth = max(Int((rect.width / Self.toothWidth).rounded()), 1)
-            let step = rect.width / CGFloat(teeth)
-            for tooth in 0..<teeth {
-                let right = rect.maxX - CGFloat(tooth) * step
-                path.addLine(to: CGPoint(x: right - step / 2, y: rect.maxY))
-                path.addLine(to: CGPoint(x: right - step, y: bottom))
-            }
-            path.closeSubpath()
-        }
-    }
-}
-
-
-
 private struct RepRow: View {
     let number: Int
     let rep: StepResult

@@ -113,13 +113,17 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
 | Nov 17–18 | Plan | The user runs `plan-lens`; `devpost/design-brief.md` is approved | done |
 | Nov 18–19 | First build | CLAD builds the brief; LEAF tests for each done criterion run in the preview | done Nov 17: all 5 LEAF scenarios pass in preview (225 checks); open design question on HR color at interval starts |
 | Nov 20–Dec 2 | Iterate | Review in the preview against the brief's "After the build" checks; design notes, then fixes; align the session format with iOS | |
-| Nov 18–21 | Three stations (brief Amendment 1) | Cross trainer (Zone 2) and treadmill (fartlek) stations with their own panels; one workout at a time; treadmill capture (DEMO); Link Kesta + workouts from the app + Save to Kesta (Amendment 2); LEAF tests for done criteria 6–10 | in progress: three stations built in the scene (stand-ins, panels, treadmill console) and running; linking, app workouts and Save to Kesta written and running in "not set up" mode. Next: live link test (needs the Firebase values in `Assets/Scripts/KestaFirebaseConfig.ts` and the rules deployed), visual pass on new screens, LEAF tests for criteria 6–10, re-run 1–5 |
+| Nov 18–21 | Three stations (brief Amendment 1) | Cross trainer (Zone 2) and treadmill (fartlek) stations with their own panels; one workout at a time; treadmill capture (DEMO); Link Kesta + workouts from the app + Save to Kesta (Amendment 2); LEAF tests for done criteria 6–10 | in progress: three stations built in the scene (stand-ins, panels, treadmill console) and running; linking, app workouts and Save to Kesta written and running in "not set up" mode. Live link test passed Nov 25 in the preview against the dev project (a script played the app): code shown, claimed, all three stations linked, a sent treadmill workout shown as From Kesta, Save to Kesta read back with sources kesta/demo. Fixed the same day: one pinch on Pause also ended the workout (End sat under Pause); Resume now takes Pause's spot, End is smaller below it, and pinches in the 0.6 s after the swap are ignored (C5 passes). Next: the iPhone side, visual pass on new screens, LEAF tests for criteria 6–10, re-run 1–5 |
 | Dec 3 | Live review | Submit for the live project review; apply the feedback | |
 | Dec 4–5 | Polish and video | Preview recording, design-process segment, edit | |
 | Dec 6 | Ship | Devpost form submitted by 6 PM ET | |
 | Dec 7 | Buffer | Fixes only, before 5 PM ET | |
 
 ## Decisions log
+
+- **2026-11-25:**
+  - App Check enforcement turned off for Firestore (now "unenforced"); AI Logic stays enforced. The Lens talks to Firestore over REST and can't attest, so enforcement would refuse every link request. Rules still guard all data. A Snap Cloud relay was considered and rejected for this round (alpha access needed, a second backend, and a Firebase admin key outside Firebase).
+  - Lens link set up locally: `KestaFirebaseConfig.ts` filled (not committed; it uses the iOS app's API key, which Firebase Auth and Firestore accept from the Lens), rules confirmed deployed, and the round trip verified in the preview. The iPhone side (Settings → Link glasses, sending workouts, importing results) is still not built.
 
 - **2026-11-18:**
   - Lens Amendment 1: bike, cross trainer and treadmill stations. Cross trainer runs Zone 2 (`easy_aerobic`), treadmill runs fartlek (new `fartlek` archetype in TRAINING.md). Each demo workout is 5:00.

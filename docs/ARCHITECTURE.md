@@ -241,6 +241,7 @@ lenses/{lensUid}/results/{id}       LensResult: a finished workout waiting for i
 - **Security rules** (`firebase/firestore.rules`): owner-only read and write, field-shape validation on writes, and no client-writable privileged fields.
 - **Auth:** anonymous at first launch. "Keep your progress" links Sign in with Apple to the anonymous account.
 - **App Check:** required for AI Logic. Use the debug provider in DEBUG Simulator builds and App Attest on devices. Debug tokens are never committed.
+  - Enforced for AI Logic only. Firestore is **unenforced** (requests are counted, not refused) because the SPECS Lens can't get an App Check token. Firestore data stays protected by the security rules (each document readable and writable only by its owner; link codes readable only by exact code, for 10 minutes).
 - **Remote Config** (template in `firebase/remoteconfig.template.json`): `ai_cloud_model`, `ai_cloud_model_fast`, `ai_routing` (JSON task → mode), `ai_adapt_budget_ms` (clamped to 0.5–5 s in the app), and `feature_*` flags as features land. Defaults are bundled in-app, so the app works on first launch offline.
 
 ## 7. Shared session format (`shared/`)

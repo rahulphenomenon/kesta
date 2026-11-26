@@ -177,10 +177,34 @@ final class LensSync {
             "linkCode": code,
             "linkedAt": FieldValue.serverTimestamp(),
         ], forDocument: database.collection("lenses").document(lensUid))
-        do {
-            try await batch.commit()
+        // The server confirms in a second or two. If the network drops mid-link, Firestore
+        // keeps the write and sends it when it can, and the link shows from the local copy, so
+        // the screen stops waiting after 15 s instead of spinning until the network is back.
+        let commit = Task { try await batch.commit() }
+        let outcome = await withTaskGroup(of: Result<Bool, any Error>.self) { group in
+            group.addTask {
+                do {
+                    try await commit.value
+                    return .success(true)
+                } catch {
+                    return .failure(error)
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(15))
+                return .success(false)
+            }
+            let first = await group.next() ?? .success(false)
+            // Stops the wait only; the write itself carries on.
+            group.cancelAll()
+            return first
+        }
+        switch outcome {
+        case .success(true):
             logger.info("Linked glasses")
-        } catch {
+        case .success(false):
+            logger.notice("Link waiting for the network")
+        case .failure(let error):
             throw Self.linkError(error)
         }
     }
@@ -222,7 +246,6 @@ final class LensSync {
     func planChanged(_ snapshot: TrainingStore.Snapshot?) {
         stations = Self.stations(for: snapshot)
         sendWorkouts(snapshot)
-        if snapshot == nil { deleteImportedSessions() }
     }
 
     /// The workout each station runs for `snapshot`, checked by the rules.
@@ -338,19 +361,30 @@ final class LensSync {
         data["importedAt"] = FieldValue.serverTimestamp()
         if let planned { data["plannedSessionId"] = planned.uuidString }
 
+        let imported = database.collection("users").document(uid).collection("sessions").document(document.documentID)
         let batch = database.batch()
-        batch.setData(data, forDocument: database.collection("users").document(uid).collection("sessions").document(document.documentID))
+        batch.setData(data, forDocument: imported)
         batch.deleteDocument(document.reference)
-        if let planned {
-            training.updateSession(planned) { $0.status = .completed }
-        }
         Task {
             defer { importing.remove(document.documentID) }
             do {
                 try await batch.commit()
                 logger.info("Imported a workout from the glasses")
             } catch {
-                log(error, "Result import failed")
+                // Imported already (an earlier try reached the server): only the copy on the
+                // glasses is left to remove. Anything else retries with the next snapshot.
+                guard UserStore.map(error) == .permissionDenied,
+                      (try? await imported.getDocument(source: .server).exists) == true
+                else {
+                    log(error, "Result import failed")
+                    return
+                }
+                try? await document.reference.delete()
+            }
+            // The plan changes only once the workout is safely in the account, and only if the
+            // session is still waiting to be done.
+            if let planned, training.snapshot?.block.sessions.contains(where: { $0.id == planned && $0.status == .planned }) == true {
+                training.updateSession(planned) { $0.status = .completed }
             }
         }
     }
@@ -365,20 +399,18 @@ final class LensSync {
               let title = session["workout"] as? String,
               let finished = (data["createdAt"] as? Timestamp)?.dateValue(),
               case .success(let workout)? = Self.workouts(for: training.snapshot, on: finished)[machine],
-              workout.title == title
+              workout.title == title,
+              let block = training.snapshot?.block,
+              let planned = block.sessions.first(where: { $0.id == workout.plannedSessionID })
         else { return nil }
-        return workout.plannedSessionID
-    }
-
-    /// Start over: the imported sessions leave the account with the plan.
-    private func deleteImportedSessions() {
-        guard let uid, !sessions.isEmpty else { return }
-        let collection = database.collection("users").document(uid).collection("sessions")
-        let batch = database.batch()
-        for session in sessions { batch.deleteDocument(collection.document(session.id)) }
-        Task {
-            do { try await batch.commit() } catch { log(error, "Couldn't remove imported sessions") }
+        // When that day's session on this machine was already done on the iPhone, the glasses
+        // ran it too: the next session with the same name stays planned.
+        let calendar = Calendar.current
+        let doneHereThatDay = block.sessions.contains { other in
+            other.status == .completed && LensMachine(mode: other.mode) == machine && calendar.isDate(other.date, inSameDayAs: finished)
         }
+        if doneHereThatDay, !calendar.isDate(planned.date, inSameDayAs: finished) { return nil }
+        return workout.plannedSessionID
     }
 
     /// The imported session that finished a planned session, if any.

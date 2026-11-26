@@ -40,12 +40,18 @@ private struct ReadyRoot: View {
                     .ignoresSafeArea()
                     .overlay { ProgressView().opacity(0.6) }
                     .task {
-                        // Restoring finishes within a second or two online. Offline, or with a
-                        // new account, onboarding follows soon after.
-                        for _ in 0..<30 {
-                            if case .synced = environment.planSync.state { break }
-                            if case .failed = environment.planSync.state { break }
-                            try? await Task.sleep(for: .milliseconds(100))
+                        // Restoring finishes within a second or two online. Offline, onboarding
+                        // follows after a moment; online, it waits up to 10 s for the account,
+                        // so a slow network never shows onboarding over a plan the account has.
+                        waiting: for tick in 0..<100 {
+                            if environment.training.hasPlan { break waiting }
+                            switch environment.planSync.state {
+                            case .synced, .failed, .conflict:
+                                break waiting
+                            case .idle, .syncing:
+                                if tick >= 15, !environment.connectivity.isOnline { break waiting }
+                                try? await Task.sleep(for: .milliseconds(100))
+                            }
                         }
                         waitingForAccount = false
                     }
@@ -65,6 +71,9 @@ private struct ReadyRoot: View {
             // Inactive (Control Center, a call banner, the app switcher) still counts as
             // foreground; only a backgrounded scene limits the on-device model.
             environment.activity.isForeground = phase != .background
+            if phase == .active {
+                Task { await environment.resume() }
+            }
         }
     }
 }

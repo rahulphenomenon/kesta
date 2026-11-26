@@ -42,8 +42,9 @@ final class AppEnvironment {
         let training = TrainingStore()
         let planSync = PlanSync(training: training)
         let lens = LensSync(training: training, connectivity: connectivity)
-        training.onChange = { [planSync, lens] snapshot in
-            planSync.push(snapshot)
+        training.onChange = { [planSync, lens] snapshot, origin in
+            // A change that came from the account isn't sent back to it.
+            if origin == .local { planSync.push(snapshot) }
             lens.planChanged(snapshot)
         }
         self.training = training
@@ -99,6 +100,14 @@ final class AppEnvironment {
         }
     }
 
+    /// Back in the foreground: read a plan file that was locked, and retry whatever stopped
+    /// for a reason other than the network (a refused listener, say).
+    func resume() async {
+        if training.isUnreadable { training.reload() }
+        guard started else { return }
+        await recoverAfterReconnect()
+    }
+
     private func recoverAfterReconnect() async {
         if case .failed = account.state {
             await account.signInIfNeeded()
@@ -111,7 +120,7 @@ final class AppEnvironment {
             switch planSync.state {
             case .idle, .failed:
                 if case .ready = store.state { await planSync.start(uid: uid) }
-            case .syncing, .synced: break
+            case .syncing, .synced, .conflict: break
             }
             if case .ready = store.state { lens.start(uid: uid) }
         }

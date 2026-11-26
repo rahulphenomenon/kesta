@@ -4,15 +4,20 @@ import Observation
 import os
 import TrainingKit
 
-/// Keeps the athlete's profile and current plan in Firestore (docs/ARCHITECTURE.md §6).
+/// Keeps the athlete's plan, finished sessions, fitness and built workouts in the account, so
+/// they survive a new iPhone and stay the same on every device (docs/ARCHITECTURE.md §6).
 ///
 /// The iPhone's copy (`TrainingStore`) is the one the app runs on, so the core loop never waits
-/// on the network. Every local change is written through to Firestore; Firestore queues writes
-/// while offline. On launch, an empty iPhone restores the plan from the account, and a plan the
-/// account doesn't have yet is uploaded.
+/// on the network; Firestore queues writes while offline.
 ///
-/// Layout: `users/{uid}` holds `profile` and `currentBlockId`;
-/// `users/{uid}/blocks/{blockId}` holds the block, its notes and its authorship.
+/// - **Plan:** `users/{uid}/blocks/{blockId}` holds the block with its `revision`, and
+///   `users/{uid}` points at the current one. The newer revision wins: a phone that was offline
+///   takes the account's plan rather than overwriting it, and the rules refuse a lower revision.
+///   A plan made on this iPhone while the account already had a different one is never
+///   overwritten either way: the athlete chooses (`State.conflict`). Old blocks stay as history.
+/// - **Finished sessions, fitness and built workouts:** one document each, under
+///   `users/{uid}/history`, `fitness` and `workouts`. They merge by ID, so two devices never lose
+///   or double a session.
 @MainActor
 @Observable
 final class PlanSync {
@@ -22,132 +27,432 @@ final class PlanSync {
         /// The account matches this iPhone. `pendingWrites` is true while Firestore still has
         /// local changes to send.
         case synced(pendingWrites: Bool)
+        /// This iPhone made a plan while the account had another. Nothing is sent until the
+        /// athlete picks one.
+        case conflict(RemotePlan)
         case failed(UserStore.StoreError)
     }
 
-    /// Bumped when a block document's shape changes. Must match firestore.rules.
-    static let blockSchemaVersion = 1
+    /// A plan as the account holds it.
+    struct RemotePlan: Equatable {
+        var profile: AthleteProfile
+        var block: TrainingBlock
+        var notes: [PlanNote]
+        var authorship: PlanAuthorship?
+        var lastAdjustment: PlanAdjustment?
+        /// When the account's copy last changed.
+        var updatedAt: Date?
+    }
+
+    /// Bumped when a document's shape changes. Must match firestore.rules.
+    static let blockSchemaVersion = 2
+    static let itemSchemaVersion = 1
 
     private(set) var state: State = .idle
     private let database: Firestore
     private let training: TrainingStore
     private let logger = Logger(subsystem: "app.kesta", category: "PlanSync")
     @ObservationIgnored private var uid: String?
-    /// The block the account points at, as far as this iPhone knows.
-    @ObservationIgnored private var remoteBlockID: String?
-    @ObservationIgnored private var isRestoring = false
+    @ObservationIgnored private var listeners: [Task<Void, Never>] = []
+    /// What the account holds, by document ID, as last seen or written. Only what differs is
+    /// written, so a change sends one small document, not the whole history.
+    @ObservationIgnored private var remoteHistory: [String: CompletedSession] = [:]
+    @ObservationIgnored private var remoteFitness: [String: FitnessEstimate] = [:]
+    @ObservationIgnored private var remoteWorkouts: [String: CustomWorkout] = [:]
+    @ObservationIgnored private var workoutsLoaded = false
+    /// Counts block writes, so an older write finishing late can't mark a newer one sent.
+    @ObservationIgnored private var generation = 0
 
     init(training: TrainingStore, database: Firestore = Firestore.firestore()) {
         self.training = training
         self.database = database
     }
 
-    /// Reconciles this iPhone with the account. Call after the account document exists.
+    private func user(_ uid: String) -> DocumentReference { database.collection("users").document(uid) }
+
+    // MARK: - Start
+
+    /// Reconciles this iPhone with the account, then keeps listening for other devices'
+    /// changes. Call after the account document exists. Safe to call again after a failure.
     func start(uid: String) async {
+        if case .syncing = state, self.uid == uid { return }
+        if self.uid != uid { stopListening() }
         self.uid = uid
+        // A locked plan file isn't "no plan": wait until it can be read.
+        guard !training.isUnreadable else {
+            state = .idle
+            return
+        }
         state = .syncing
-        let user = database.collection("users").document(uid)
         do {
-            let snapshot = try await fetch(user)
-            remoteBlockID = snapshot.data()?["currentBlockId"] as? String
-            if let local = training.snapshot {
-                // Write the local plan through on every start. It's one small write, and it
-                // catches changes made before sign-in finished or a write that failed.
-                push(local)
-            } else if let remoteBlockID, let profileData = snapshot.data()?["profile"] {
-                try await restore(blockID: remoteBlockID, profileData: profileData, user: user)
-            } else {
-                state = .synced(pendingWrites: false)
-            }
+            let account = try await fetch(user(uid))
+            let pointer = (account.data()?["currentBlockId"] as? String).flatMap(UUID.init(uuidString:))
+            var remote: RemotePlan?
+            if let pointer { remote = try await fetchPlan(blockID: pointer, uid: uid) }
+            try await loadItems(uid: uid)
+            reconcile(with: remote)
+            // Sessions, fitness and workouts only this iPhone has go up too.
+            if let local = training.snapshot { pushItems(local, uid: uid) }
+            listen(uid: uid)
         } catch {
             fail(error, "Plan sync start failed")
         }
     }
 
-    /// Writes a local change to the account: the new plan, or its removal after Start over.
+    /// Decides between this iPhone's plan and the account's.
+    private func reconcile(with remote: RemotePlan?) {
+        guard let remote else {
+            // Nothing in the account yet: this iPhone's plan goes up.
+            if let local = training.snapshot { pushPlan(local) } else { state = .synced(pendingWrites: false) }
+            return
+        }
+        guard let local = training.snapshot else {
+            training.adoptFromAccount(remote)
+            logger.info("Restored the plan from the account")
+            state = .synced(pendingWrites: false)
+            return
+        }
+        if local.block.id == remote.block.id {
+            if remote.block.revision > local.block.revision {
+                training.adoptFromAccount(remote)
+                logger.info("Took the account's newer plan")
+                state = .synced(pendingWrites: false)
+            } else {
+                // The same plan, as new or newer here: send it, which also catches a write that
+                // failed or happened before sign-in.
+                pushPlan(local)
+            }
+        } else if local.syncedBlockID == local.block.id {
+            // This iPhone's plan was the account's, and another device has started a new plan
+            // since: the account moved on, so this iPhone follows.
+            training.adoptFromAccount(remote)
+            logger.info("Took the plan another device started")
+            state = .synced(pendingWrites: false)
+        } else {
+            // This iPhone made a plan the account has never had (onboarding offline, or before
+            // a restore finished), and the account has another: the athlete chooses.
+            state = .conflict(remote)
+            logger.notice("This iPhone and the account have different plans")
+        }
+    }
+
+    // MARK: - Two plans
+
+    /// Keeps this iPhone's plan. The account's plan stays in the account's history.
+    func keepThisPlan() {
+        guard case .conflict = state, let local = training.snapshot else { return }
+        state = .syncing
+        pushPlan(local)
+    }
+
+    /// Takes the account's plan. Sessions finished on this iPhone stay in history.
+    func useAccountPlan() {
+        guard case .conflict(let remote) = state else { return }
+        training.adoptFromAccount(remote)
+        state = .synced(pendingWrites: false)
+    }
+
+    // MARK: - Writing
+
+    /// Writes a local change to the account. Called after every change on this iPhone.
     func push(_ snapshot: TrainingStore.Snapshot?) {
-        guard let uid, !isRestoring else { return }
-        let user = database.collection("users").document(uid)
-        let blocks = user.collection("blocks")
+        guard let uid else { return }
+        if let snapshot {
+            pushItems(snapshot, uid: uid)
+            switch state {
+            case .conflict, .idle, .syncing: return
+            case .synced, .failed: pushPlan(snapshot)
+            }
+        } else {
+            // Start over: the plan leaves the account; finished sessions, fitness and built
+            // workouts stay with the athlete.
+            let batch = database.batch()
+            batch.updateData([
+                "profile": FieldValue.delete(),
+                "currentBlockId": FieldValue.delete(),
+                "updatedAt": FieldValue.serverTimestamp(),
+            ], forDocument: user(uid))
+            commit(batch, "Start over sync failed")
+        }
+    }
+
+    private func pushPlan(_ snapshot: TrainingStore.Snapshot) {
+        guard let uid else { return }
+        let blockID = snapshot.block.id
         let batch = database.batch()
         do {
-            if let snapshot {
-                let blockID = snapshot.block.id.uuidString
-                var blockData: [String: Any] = [
-                    "schemaVersion": Self.blockSchemaVersion,
-                    "updatedAt": FieldValue.serverTimestamp(),
-                    "block": try Firestore.Encoder().encode(snapshot.block),
-                    "notes": try snapshot.notes.map { try Firestore.Encoder().encode(NoteBox(note: $0))["note"] as Any },
-                ]
-                if let authorship = snapshot.authorship {
-                    blockData["authorship"] = try Firestore.Encoder().encode(authorship)
-                }
-                if !snapshot.sessions.isEmpty {
-                    blockData["history"] = try snapshot.sessions.map { try Firestore.Encoder().encode($0) }
-                }
-                if let adjustment = snapshot.lastAdjustment {
-                    blockData["lastAdjustment"] = try Firestore.Encoder().encode(adjustment)
-                }
-                if let fitness = snapshot.fitnessHistory, !fitness.isEmpty {
-                    blockData["fitnessHistory"] = try fitness.map { try Firestore.Encoder().encode($0) }
-                }
-                batch.setData(blockData, forDocument: blocks.document(blockID))
-                batch.updateData([
-                    "profile": try Firestore.Encoder().encode(snapshot.profile),
-                    "currentBlockId": blockID,
-                    "updatedAt": FieldValue.serverTimestamp(),
-                ], forDocument: user)
-                if let old = remoteBlockID, old != blockID { batch.deleteDocument(blocks.document(old)) }
-                remoteBlockID = blockID
-            } else {
-                // Start over: the old plan and profile leave the account too.
-                if let old = remoteBlockID { batch.deleteDocument(blocks.document(old)) }
-                batch.updateData([
-                    "profile": FieldValue.delete(),
-                    "currentBlockId": FieldValue.delete(),
-                    "updatedAt": FieldValue.serverTimestamp(),
-                ], forDocument: user)
-                remoteBlockID = nil
+            var blockData: [String: Any] = [
+                "schemaVersion": Self.blockSchemaVersion,
+                "updatedAt": FieldValue.serverTimestamp(),
+                "revision": snapshot.block.revision,
+                "block": try Firestore.Encoder().encode(snapshot.block),
+                "profile": try Firestore.Encoder().encode(snapshot.profile),
+                "notes": try snapshot.notes.map { try Firestore.Encoder().encode(NoteBox(note: $0))["note"] as Any },
+            ]
+            if let authorship = snapshot.authorship {
+                blockData["authorship"] = try Firestore.Encoder().encode(authorship)
             }
+            if let adjustment = snapshot.lastAdjustment {
+                blockData["lastAdjustment"] = try Firestore.Encoder().encode(adjustment)
+            }
+            batch.setData(blockData, forDocument: user(uid).collection("blocks").document(blockID.uuidString))
+            batch.updateData([
+                "profile": try Firestore.Encoder().encode(snapshot.profile),
+                "currentBlockId": blockID.uuidString,
+                "updatedAt": FieldValue.serverTimestamp(),
+            ], forDocument: user(uid))
         } catch {
             logger.error("Couldn't encode the plan: \(String(describing: type(of: error)), privacy: .public)")
             state = .failed(.unexpected(code: -1))
             return
         }
+        generation += 1
+        let current = generation
         // Firestore applies the batch to its cache at once; the await returns when the server
         // confirms it, which may be much later when offline.
         state = .synced(pendingWrites: true)
+        training.markSynced(blockID: blockID)
         Task {
             do {
                 try await batch.commit()
+                guard current == generation else { return }
                 state = .synced(pendingWrites: false)
                 logger.info("Plan synced")
             } catch {
+                // Refused: most likely another device wrote a newer revision. Take it.
+                if UserStore.map(error) == .permissionDenied, let remote = try? await fetchPlan(blockID: blockID, uid: uid),
+                   remote.block.revision > (training.snapshot?.block.revision ?? 0) {
+                    training.adoptFromAccount(remote)
+                    state = .synced(pendingWrites: false)
+                    logger.notice("Took a newer plan the account already had")
+                    return
+                }
+                guard current == generation else { return }
                 fail(error, "Plan sync write failed")
             }
         }
     }
 
-    private func restore(blockID: String, profileData: Any, user: DocumentReference) async throws {
-        let blockSnapshot = try await fetch(user.collection("blocks").document(blockID))
-        guard let data = blockSnapshot.data(), let blockData = data["block"] else {
-            state = .synced(pendingWrites: false)
-            return
+    /// Writes the finished sessions, fitness and built workouts the account doesn't have yet,
+    /// one document each.
+    private func pushItems(_ snapshot: TrainingStore.Snapshot, uid: String) {
+        // Firestore takes at most 500 writes a batch.
+        var batches: [WriteBatch] = []
+        var writes = 0
+        func next() -> WriteBatch {
+            if writes % 400 == 0 { batches.append(database.batch()) }
+            writes += 1
+            return batches[batches.count - 1]
         }
+        let root = user(uid)
+        for session in snapshot.sessions where remoteHistory[session.id.uuidString] != session {
+            guard let data = try? Firestore.Encoder().encode(session) else { continue }
+            next().setData(item("session", data), forDocument: root.collection("history").document(session.id.uuidString))
+            remoteHistory[session.id.uuidString] = session
+        }
+        for estimate in snapshot.fitnessHistory ?? [] where remoteFitness[Self.id(for: estimate)] != estimate {
+            guard let data = try? Firestore.Encoder().encode(estimate) else { continue }
+            next().setData(item("estimate", data), forDocument: root.collection("fitness").document(Self.id(for: estimate)))
+            remoteFitness[Self.id(for: estimate)] = estimate
+        }
+        // The library mirrors this iPhone once the account's copy has loaded, so a workout
+        // deleted here goes from the account too.
+        if workoutsLoaded {
+            let local = Dictionary(snapshot.library.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
+            for (id, workout) in local where remoteWorkouts[id] != workout {
+                guard let data = try? Firestore.Encoder().encode(workout) else { continue }
+                next().setData(item("workout", data), forDocument: root.collection("workouts").document(id))
+                remoteWorkouts[id] = workout
+            }
+            for id in remoteWorkouts.keys where local[id] == nil {
+                next().deleteDocument(root.collection("workouts").document(id))
+                remoteWorkouts[id] = nil
+            }
+        }
+        for batch in batches { commit(batch, "History sync failed") }
+    }
+
+    private func item(_ key: String, _ value: [String: Any]) -> [String: Any] {
+        ["schemaVersion": Self.itemSchemaVersion, "updatedAt": FieldValue.serverTimestamp(), key: value]
+    }
+
+    private func commit(_ batch: WriteBatch, _ message: StaticString) {
+        Task {
+            do {
+                try await batch.commit()
+            } catch {
+                logger.error("\(message): \(String(describing: UserStore.map(error)), privacy: .public)")
+                // Sent again with the next change, or the next start.
+                remoteHistory = [:]
+                remoteFitness = [:]
+            }
+        }
+    }
+
+    /// A stable ID for a fitness estimate: when, and from what.
+    static func id(for estimate: FitnessEstimate) -> String {
+        let source: String = switch estimate.source {
+        case .lab: "lab"
+        case .benchmark(let test): "test-\(test.rawValue)"
+        case .appleHealth: "health"
+        case .heartRateRatio: "hr-ratio"
+        case .nonExercise: "answers"
+        }
+        return "\(Int((estimate.measuredAt.timeIntervalSince1970 * 1000).rounded()))-\(source)"
+    }
+
+    // MARK: - Listening
+
+    /// Other devices' changes: the newest plan, and every finished session, estimate and
+    /// built workout.
+    private func listen(uid: String) {
+        guard listeners.isEmpty else { return }
+        let root = user(uid)
+        let latestBlock = root.collection("blocks").order(by: "updatedAt", descending: true).limit(to: 1)
+        listeners.append(Task { [weak self] in
+            do {
+                for try await snapshot in latestBlock.snapshots {
+                    guard let document = snapshot.documents.first, !document.metadata.hasPendingWrites else { continue }
+                    self?.remoteBlockChanged(document.data())
+                }
+            } catch {
+                self?.listenerStopped(error)
+            }
+        })
+        listeners.append(Task { [weak self] in
+            do {
+                for try await snapshot in root.collection("history").snapshots {
+                    self?.itemsChanged(history: snapshot.documents)
+                }
+            } catch {
+                self?.listenerStopped(error)
+            }
+        })
+        listeners.append(Task { [weak self] in
+            do {
+                for try await snapshot in root.collection("fitness").snapshots {
+                    self?.itemsChanged(fitness: snapshot.documents)
+                }
+            } catch {
+                self?.listenerStopped(error)
+            }
+        })
+        listeners.append(Task { [weak self] in
+            do {
+                for try await snapshot in root.collection("workouts").snapshots {
+                    self?.itemsChanged(workouts: snapshot.documents)
+                }
+            } catch {
+                self?.listenerStopped(error)
+            }
+        })
+    }
+
+    private func stopListening() {
+        listeners.forEach { $0.cancel() }
+        listeners = []
+        remoteHistory = [:]
+        remoteFitness = [:]
+        remoteWorkouts = [:]
+        workoutsLoaded = false
+    }
+
+    private func listenerStopped(_ error: any Error) {
+        stopListening()
+        fail(error, "Plan listener stopped")
+    }
+
+    private func remoteBlockChanged(_ data: [String: Any]) {
+        guard let remote = try? Self.plan(from: data) else { return }
+        switch state {
+        case .conflict:
+            state = .conflict(remote)
+        case .synced, .failed:
+            guard let local = training.snapshot else { return }
+            if remote.block.id == local.block.id {
+                if remote.block.revision > local.block.revision { training.adoptFromAccount(remote) }
+            } else if local.syncedBlockID == local.block.id {
+                // Another device started a new plan.
+                training.adoptFromAccount(remote)
+            }
+        case .idle, .syncing:
+            break
+        }
+    }
+
+    private func itemsChanged(history documents: [QueryDocumentSnapshot]) {
         let decoder = Firestore.Decoder()
-        let profile = try decoder.decode(AthleteProfile.self, from: profileData)
-        let block = try decoder.decode(TrainingBlock.self, from: blockData)
-        let notes = try (data["notes"] as? [Any] ?? []).map { try decoder.decode(NoteBox.self, from: ["note": $0]).note }
-        let authorship = try data["authorship"].map { try decoder.decode(PlanAuthorship.self, from: $0) }
-        // Finished sessions are a bonus: if they can't be read, the plan still restores.
-        let history = (data["history"] as? [Any])?.compactMap { try? decoder.decode(CompletedSession.self, from: $0) }
-        let lastAdjustment = data["lastAdjustment"].flatMap { try? decoder.decode(PlanAdjustment.self, from: $0) }
-        let fitnessHistory = (data["fitnessHistory"] as? [Any])?.compactMap { try? decoder.decode(FitnessEstimate.self, from: $0) }
-        isRestoring = true
-        defer { isRestoring = false }
-        training.save(TrainingStore.Snapshot(profile: profile, block: block, notes: notes, authorship: authorship, history: history, lastAdjustment: lastAdjustment, fitnessHistory: fitnessHistory))
-        state = .synced(pendingWrites: false)
-        logger.info("Restored the plan from the account")
+        var sessions: [CompletedSession] = []
+        for document in documents {
+            guard let value = document.data()["session"], let session = try? decoder.decode(CompletedSession.self, from: value) else { continue }
+            remoteHistory[document.documentID] = session
+            sessions.append(session)
+        }
+        training.mergeFromAccount(history: sessions, fitness: [], workouts: nil)
+    }
+
+    private func itemsChanged(fitness documents: [QueryDocumentSnapshot]) {
+        let decoder = Firestore.Decoder()
+        var estimates: [FitnessEstimate] = []
+        for document in documents {
+            guard let value = document.data()["estimate"], let estimate = try? decoder.decode(FitnessEstimate.self, from: value) else { continue }
+            remoteFitness[document.documentID] = estimate
+            estimates.append(estimate)
+        }
+        training.mergeFromAccount(history: [], fitness: estimates, workouts: nil)
+    }
+
+    private func itemsChanged(workouts documents: [QueryDocumentSnapshot]) {
+        let decoder = Firestore.Decoder()
+        var workouts: [String: CustomWorkout] = [:]
+        for document in documents {
+            guard let value = document.data()["workout"], let workout = try? decoder.decode(CustomWorkout.self, from: value) else { continue }
+            workouts[document.documentID] = workout
+        }
+        let firstLoad = !workoutsLoaded
+        remoteWorkouts = workouts
+        workoutsLoaded = true
+        if firstLoad, let local = training.snapshot {
+            // Workouts built here before the account's copy loaded join it.
+            let merged = Dictionary(local.library.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first }).merging(workouts) { mine, theirs in
+                mine.updatedAt >= theirs.updatedAt ? mine : theirs
+            }
+            training.mergeFromAccount(history: [], fitness: [], workouts: Array(merged.values))
+            if let updated = training.snapshot, let uid { pushItems(updated, uid: uid) }
+        } else {
+            training.mergeFromAccount(history: [], fitness: [], workouts: Array(workouts.values))
+        }
+    }
+
+    // MARK: - Reading
+
+    /// Finished sessions, fitness and built workouts already in the account, before deciding
+    /// between plans, so a restore arrives whole.
+    private func loadItems(uid: String) async throws {
+        let root = user(uid)
+        let history = try await fetch(root.collection("history"))
+        let fitness = try await fetch(root.collection("fitness"))
+        itemsChanged(history: history.documents)
+        itemsChanged(fitness: fitness.documents)
+    }
+
+    private func fetchPlan(blockID: UUID, uid: String) async throws -> RemotePlan? {
+        let document = try await fetch(user(uid).collection("blocks").document(blockID.uuidString))
+        guard let data = document.data() else { return nil }
+        return try Self.plan(from: data)
+    }
+
+    private static func plan(from data: [String: Any]) throws -> RemotePlan? {
+        guard data["schemaVersion"] as? Int == blockSchemaVersion, let blockData = data["block"], let profileData = data["profile"] else { return nil }
+        let decoder = Firestore.Decoder()
+        return RemotePlan(
+            profile: try decoder.decode(AthleteProfile.self, from: profileData),
+            block: try decoder.decode(TrainingBlock.self, from: blockData),
+            notes: try (data["notes"] as? [Any] ?? []).map { try decoder.decode(NoteBox.self, from: ["note": $0]).note },
+            authorship: try data["authorship"].map { try decoder.decode(PlanAuthorship.self, from: $0) },
+            lastAdjustment: data["lastAdjustment"].flatMap { try? decoder.decode(PlanAdjustment.self, from: $0) },
+            updatedAt: (data["updatedAt"] as? Timestamp)?.dateValue()
+        )
     }
 
     /// The server's copy, or the offline cache when the server can't be reached.
@@ -156,6 +461,14 @@ final class PlanSync {
             return try await document.getDocument()
         } catch where UserStore.map(error) == .unavailable {
             return try await document.getDocument(source: .cache)
+        }
+    }
+
+    private func fetch(_ query: Query) async throws -> QuerySnapshot {
+        do {
+            return try await query.getDocuments()
+        } catch where UserStore.map(error) == .unavailable {
+            return try await query.getDocuments(source: .cache)
         }
     }
 

@@ -46,6 +46,12 @@ final class HealthService {
         HKQuantityType(.heartRate),
         HKQuantityType(.vo2Max),
         HKQuantityType(.restingHeartRate),
+        HKQuantityType(.heartRateRecoveryOneMinute),
+        HKQuantityType(.distanceWalkingRunning),
+        HKQuantityType(.distanceCycling),
+        HKQuantityType(.distanceSwimming),
+        HKQuantityType(.distanceRowing),
+        HKQuantityType(.distanceCrossCountrySkiing),
         HKQuantityType(.height),
         HKQuantityType(.bodyMass),
         HKCharacteristicType(.dateOfBirth),
@@ -64,6 +70,9 @@ final class HealthService {
 
     /// Whether Kesta may save workouts. The one permission Kesta can check directly.
     private(set) var canSaveWorkouts = false
+    /// Whether some of what Kesta reads hasn't been asked for yet (records and trends were
+    /// added after the first ask), so the system sheet would show.
+    private(set) var hasNewReadTypes = false
     /// Whether Kesta asked before it saved routes, so asking again would add them.
     private(set) var needsRouteAccess = false
 
@@ -85,6 +94,8 @@ final class HealthService {
         if workouts != .notDetermined { access = .asked }
         canSaveWorkouts = workouts == .sharingAuthorized
         needsRouteAccess = access == .asked && routes == .notDetermined
+        let request = try? await store.statusForAuthorizationRequest(toShare: Self.shareTypes, read: Self.readTypes)
+        hasNewReadTypes = access == .asked && request == .shouldRequest
     }
 
     /// Shows the system permission sheet the first time; later calls return at once.
@@ -127,6 +138,74 @@ final class HealthService {
         default: break
         }
         return result
+    }
+
+    // MARK: - Progress
+
+    /// What Apple Health knows that shows progress. Every value is measured, with its date.
+    struct Progress: Equatable, Sendable {
+        /// VO2 max estimates (on Apple Watch, "Cardio Fitness"), oldest first.
+        var vo2Max: [FitnessEstimate] = []
+        var restingHeartRate: [MeasuredTrend.Sample] = []
+        /// How far heart rate drops in the minute after a workout, in beats per minute.
+        var heartRateRecovery: [MeasuredTrend.Sample] = []
+        /// Workouts recorded by other apps and devices, mapped to Kesta's machines.
+        var workouts: [Activity] = []
+
+        var isEmpty: Bool { vo2Max.isEmpty && restingHeartRate.isEmpty && heartRateRecovery.isEmpty && workouts.isEmpty }
+    }
+
+    /// The last year of VO2 max, resting heart rate, heart-rate recovery and workouts. Kesta's
+    /// own workouts are left out: they're already in Kesta's history. Empty without access.
+    func progress(since start: Date) async -> Progress {
+        guard isAvailable, access == .asked else { return Progress() }
+        let perMinute = HKUnit.count().unitDivided(by: .minute())
+        async let vo2 = samples(.vo2Max, unit: HKUnit(from: "ml/kg*min"), since: start)
+        async let resting = samples(.restingHeartRate, unit: perMinute, since: start)
+        async let recovery = samples(.heartRateRecoveryOneMinute, unit: perMinute, since: start)
+        async let others = workouts(since: start)
+        var result = Progress()
+        result.vo2Max = await vo2
+            .filter { (15...90).contains($0.value) }
+            .map { FitnessEstimate(vo2Max: $0.value, source: .appleHealth, measuredAt: $0.date) }
+        result.restingHeartRate = await resting.filter { (30...120).contains($0.value) }
+        result.heartRateRecovery = await recovery.filter { (1...100).contains($0.value) }
+        result.workouts = await others
+        return result
+    }
+
+    private func samples(_ identifier: HKQuantityTypeIdentifier, unit: HKUnit, since start: Date) async -> [MeasuredTrend.Sample] {
+        let descriptor = HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: HKQuantityType(identifier), predicate: HKQuery.predicateForSamples(withStart: start, end: nil))],
+            sortDescriptors: [SortDescriptor(\.endDate)],
+            limit: nil
+        )
+        guard let samples = try? await descriptor.result(for: store) else { return [] }
+        return samples.map { MeasuredTrend.Sample(date: $0.endDate, value: $0.quantity.doubleValue(for: unit)) }
+    }
+
+    private func workouts(since start: Date) async -> [Activity] {
+        let descriptor = HKSampleQueryDescriptor(
+            predicates: [.workout(HKQuery.predicateForSamples(withStart: start, end: nil))],
+            sortDescriptors: [SortDescriptor(\.endDate, order: .reverse)],
+            limit: 1_000
+        )
+        guard let workouts = try? await descriptor.result(for: store) else { return [] }
+        let own = HKSource.default()
+        return workouts.compactMap { workout -> Activity? in
+            guard workout.sourceRevision.source != own, let mode = CardioMode(workout) else { return nil }
+            let meters = mode.healthDistanceType
+                .flatMap { workout.statistics(for: $0)?.sumQuantity()?.doubleValue(for: .meter()) }
+                .flatMap { $0 > 0 ? $0 : nil }
+            return Activity(
+                id: workout.uuid.uuidString,
+                mode: mode,
+                start: workout.startDate,
+                seconds: workout.duration,
+                meters: meters,
+                origin: .appleHealth(source: workout.sourceRevision.source.name)
+            )
+        }
     }
 
     /// The workout left running when Kesta was closed mid-session, to carry on recording it.
@@ -269,6 +348,36 @@ nonisolated final class WorkoutRecorder: NSObject, HKWorkoutSessionDelegate, HKL
 }
 
 extension CardioMode {
+    /// The machine an Apple Health workout was done on, or `nil` for kinds Kesta doesn't plan
+    /// (strength, yoga, outdoor skiing and so on).
+    nonisolated init?(_ workout: HKWorkout) {
+        let indoor = workout.metadata?[HKMetadataKeyIndoorWorkout] as? Bool ?? false
+        switch workout.workoutActivityType {
+        case .running: self = indoor ? .treadmill : .outdoorRun
+        case .cycling: self = indoor ? .indoorBike : .outdoorRide
+        case .rowing: self = .rower
+        case .crossCountrySkiing:
+            guard indoor else { return nil }
+            self = .skiErg
+        case .elliptical: self = .elliptical
+        case .walking, .hiking: self = .walkHike
+        case .swimming: self = .swim
+        default: return nil
+        }
+    }
+
+    /// Where Apple Health keeps distance for workouts on this machine.
+    nonisolated var healthDistanceType: HKQuantityType? {
+        switch self {
+        case .outdoorRun, .treadmill, .walkHike: HKQuantityType(.distanceWalkingRunning)
+        case .outdoorRide, .indoorBike: HKQuantityType(.distanceCycling)
+        case .swim: HKQuantityType(.distanceSwimming)
+        case .rower: HKQuantityType(.distanceRowing)
+        case .skiErg: HKQuantityType(.distanceCrossCountrySkiing)
+        case .elliptical, .airBike: nil
+        }
+    }
+
     /// Where Apple Health keeps this mode's distance, for modes GPS measures.
     nonisolated var distanceType: HKQuantityType? {
         switch self {

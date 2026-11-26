@@ -22,14 +22,32 @@ final class TrainingStore {
         var lastAdjustment: PlanAdjustment?
         /// Fitness measured since the plan started, oldest first.
         var fitnessHistory: [FitnessEstimate]?
+        /// Workouts the athlete built, newest first.
+        var workouts: [CustomWorkout]?
+        /// The block this iPhone last saw in the account, so sync can tell a plan made here from
+        /// one the account already had (`PlanSync`).
+        var syncedBlockID: UUID?
 
         var sessions: [CompletedSession] { history ?? [] }
+        var library: [CustomWorkout] { workouts ?? [] }
 
         /// The latest fitness: the newest test, or where the plan started.
         var currentFitness: FitnessEstimate { fitnessHistory?.last ?? block.startingFitness }
     }
 
+    /// Where a change came from: this iPhone, or the account (another device).
+    enum ChangeOrigin {
+        case local
+        case remote
+    }
+
     private(set) var snapshot: Snapshot?
+    /// The plan file exists but couldn't be read (the phone hasn't been unlocked since it
+    /// started). Sync waits rather than treating it as "no plan".
+    private(set) var isUnreadable = false
+    /// What a plan keeps when it's replaced: finished sessions, fitness and built workouts
+    /// belong to the athlete, not to one plan.
+    @ObservationIgnored private var carried: (history: [CompletedSession], fitness: [FitnessEstimate], workouts: [CustomWorkout]) = ([], [], [])
     private let fileURL: URL
     private let logger = Logger(subsystem: "app.kesta", category: "TrainingStore")
 
@@ -37,24 +55,48 @@ final class TrainingStore {
 
     init(fileURL: URL = TrainingStore.defaultURL) {
         self.fileURL = fileURL
-        snapshot = Self.load(from: fileURL)
+        reload()
     }
 
-    /// Saves a new plan. Returns false if it couldn't be written; the plan stays in memory.
+    /// Reads the plan file. Safe to call again once the phone is unlocked.
+    func reload() {
+        switch Self.load(from: fileURL, logger: logger) {
+        case .loaded(let loaded):
+            snapshot = loaded
+            isUnreadable = false
+        case .missing:
+            isUnreadable = false
+        case .unreadable:
+            isUnreadable = true
+        }
+    }
+
+    /// Saves a new plan, keeping the athlete's finished sessions, fitness and built workouts.
+    /// Returns false if it couldn't be written; the plan stays in memory.
     @discardableResult
     func save(profile: AthleteProfile, result: PlanResult, authorship: PlanAuthorship?) -> Bool {
-        save(Snapshot(profile: profile, block: result.block, notes: result.notes, authorship: authorship))
+        let history = snapshot?.history ?? carried.history
+        let fitness = snapshot?.fitnessHistory ?? carried.fitness
+        let workouts = snapshot?.workouts ?? carried.workouts
+        var fresh = Snapshot(profile: profile, block: result.block, notes: result.notes, authorship: authorship)
+        fresh.history = history.isEmpty ? nil : history
+        fresh.fitnessHistory = fitness.isEmpty ? nil : fitness
+        fresh.workouts = workouts.isEmpty ? nil : workouts
+        return save(fresh)
     }
 
     /// Saves a snapshot as the current plan, replacing any other.
     @discardableResult
-    func save(_ snapshot: Snapshot) -> Bool {
+    func save(_ snapshot: Snapshot, origin: ChangeOrigin = .local) -> Bool {
         self.snapshot = snapshot
-        onChange?(snapshot)
+        isUnreadable = false
+        onChange?(snapshot, origin)
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             let data = try JSONEncoder().encode(snapshot)
-            try data.write(to: fileURL, options: [.atomic, .completeFileProtection])
+            // Readable once the phone has been unlocked since it started, so a session that
+            // saves while the phone is locked (a glasses import, a crash recovery) still lands.
+            try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             return true
         } catch {
             logger.error("Couldn't save the plan: \(String(describing: type(of: error)), privacy: .public)")
@@ -62,17 +104,15 @@ final class TrainingStore {
         }
     }
 
-    /// Rebuilds the plan from today after a profile change, keeping the starting fitness and the
-    /// coach's choices. The rules check those choices again against the new profile.
+    /// Fits the rest of the plan to a changed profile (a health clearance, say), from today.
+    /// What already happened, the block's start, fitness and target, and history all stay.
     func replan(with profile: AthleteProfile, calendar: Calendar = .current) {
-        guard let snapshot else { return }
-        let result = RuleBasedPlanner(calendar: calendar).makeBlock(
-            for: profile,
-            fitness: snapshot.block.startingFitness,
-            startingOn: .now,
-            guidance: snapshot.authorship?.guidance
-        )
-        save(profile: profile, result: result, authorship: snapshot.authorship)
+        guard var snapshot else { return }
+        let revision = RuleBasedPlanner(calendar: calendar).replan(snapshot.block, for: profile, from: .now, guidance: snapshot.authorship?.guidance)
+        snapshot.block = revision.block
+        snapshot.profile = profile
+        if !revision.notes.isEmpty { snapshot.notes = revision.notes }
+        save(snapshot)
     }
 
     // MARK: - Editing the plan
@@ -110,13 +150,17 @@ final class TrainingStore {
     }
 
     func undoLastEdit() {
-        guard let lastEdit, var restored = snapshot else { return }
-        // Sessions finished since the edit stay finished.
+        guard let lastEdit, let current = snapshot else { return }
+        var restored = current
+        // Sessions finished since the edit stay finished, wherever they were done (here, on
+        // the glasses, or on another iPhone).
         restored.block = lastEdit.before.block
         restored.profile = lastEdit.before.profile
         restored.notes = lastEdit.before.notes
-        for done in restored.sessions.compactMap(\.record.plannedSessionID) {
-            restored.block.mutateSession(done) { $0.status = .completed }
+        let done = Set(current.block.sessions.filter { $0.status == .completed }.map(\.id))
+            .union(current.sessions.compactMap(\.record.plannedSessionID))
+        for id in done {
+            restored.block.mutateSession(id) { $0.status = .completed }
         }
         restored.block.revision = (snapshot?.block.revision ?? 0) + 1
         self.lastEdit = nil
@@ -130,7 +174,19 @@ final class TrainingStore {
     @discardableResult
     func complete(_ record: SessionRecord) -> PlanAdjustment? {
         guard var snapshot else { return nil }
-        let (block, adjustment) = TrainingRules.adjust(snapshot.block, after: record)
+        var record = record
+        // A session recovered after the plan changed (Start over, a new block) belongs to no
+        // session in this plan, so it can't move one.
+        var orphan = false
+        if let planned = record.plannedSessionID, !snapshot.block.sessions.contains(where: { $0.id == planned }) {
+            record.plannedSessionID = nil
+            orphan = true
+        }
+        var block = snapshot.block
+        var adjustment: PlanAdjustment?
+        if !orphan {
+            (block, adjustment) = TrainingRules.adjust(snapshot.block, after: record)
+        }
         snapshot.block = block
         snapshot.history = [CompletedSession(record: record, adjustment: adjustment)] + snapshot.sessions.filter { $0.id != record.id }
         // "As planned" changes nothing, so it doesn't hide a change still to come.
@@ -190,25 +246,128 @@ final class TrainingStore {
         snapshot?.sessions.first { $0.record.plannedSessionID == plannedID }
     }
 
-    /// Clears the plan so onboarding runs again.
+    /// Clears the plan so onboarding runs again. Finished sessions, fitness and built workouts
+    /// stay with the athlete and join the next plan.
     func reset() {
+        if let snapshot { carried = (snapshot.sessions, snapshot.fitnessHistory ?? [], snapshot.library) }
         snapshot = nil
+        lastEdit = nil
         try? FileManager.default.removeItem(at: fileURL)
-        onChange?(nil)
+        onChange?(nil, .local)
     }
 
-    /// Called after every local change, so the plan can be synced. Set by the app environment.
-    @ObservationIgnored var onChange: ((Snapshot?) -> Void)?
+    // MARK: - Built workouts
 
-    private static func load(from url: URL) -> Snapshot? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        if let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) { return snapshot }
+    /// Adds a workout to the library, or updates it.
+    func saveWorkout(_ workout: CustomWorkout) {
+        guard var snapshot else { return }
+        var library = snapshot.library.filter { $0.id != workout.id }
+        library.insert(workout, at: 0)
+        snapshot.workouts = library
+        save(snapshot)
+    }
+
+    func deleteWorkout(_ id: UUID) {
+        guard var snapshot else { return }
+        snapshot.workouts = snapshot.library.filter { $0.id != id }
+        save(snapshot)
+    }
+
+    // MARK: - From the account
+
+    /// Adds what another device recorded: finished sessions, fitness and built workouts, by ID.
+    /// Nothing local is lost; a session's note arrives if this iPhone had none. Planned sessions
+    /// finished elsewhere are marked done here. Doesn't echo back to the account.
+    func mergeFromAccount(history remoteHistory: [CompletedSession], fitness remoteFitness: [FitnessEstimate], workouts remoteWorkouts: [CustomWorkout]?) {
+        guard var merged = snapshot else {
+            // No plan yet: keep them for the plan onboarding makes.
+            carried.history = Self.union(carried.history, remoteHistory)
+            carried.fitness = Array(Set(carried.fitness).union(remoteFitness)).sorted { $0.measuredAt < $1.measuredAt }
+            if let remoteWorkouts { carried.workouts = remoteWorkouts }
+            return
+        }
+        merged.history = Self.union(merged.sessions, remoteHistory)
+        let fitness = Array(Set(merged.fitnessHistory ?? []).union(remoteFitness)).sorted { $0.measuredAt < $1.measuredAt }
+        merged.fitnessHistory = fitness.isEmpty ? nil : fitness
+        if let remoteWorkouts { merged.workouts = remoteWorkouts.sorted { $0.updatedAt > $1.updatedAt } }
+        for id in merged.sessions.compactMap(\.record.plannedSessionID) {
+            merged.block.mutateSession(id) { $0.status = .completed }
+        }
+        if merged.history?.isEmpty == true { merged.history = nil }
+        guard merged != snapshot else { return }
+        save(merged, origin: .remote)
+    }
+
+    /// Takes the account's plan in place of this iPhone's: another device changed it. History
+    /// stays the union of both.
+    func adoptFromAccount(_ remote: PlanSync.RemotePlan) {
+        var adopted = snapshot ?? Snapshot(profile: remote.profile, block: remote.block, notes: remote.notes, authorship: remote.authorship)
+        if snapshot == nil {
+            adopted.history = carried.history.isEmpty ? nil : carried.history
+            adopted.fitnessHistory = carried.fitness.isEmpty ? nil : carried.fitness
+            adopted.workouts = carried.workouts.isEmpty ? nil : carried.workouts
+        }
+        adopted.profile = remote.profile
+        adopted.block = remote.block
+        adopted.notes = remote.notes
+        adopted.authorship = remote.authorship
+        adopted.lastAdjustment = remote.lastAdjustment
+        adopted.syncedBlockID = remote.block.id
+        for id in adopted.sessions.compactMap(\.record.plannedSessionID) {
+            adopted.block.mutateSession(id) { $0.status = .completed }
+        }
+        lastEdit = nil
+        save(adopted, origin: .remote)
+    }
+
+    /// Records that the account now has this iPhone's block.
+    func markSynced(blockID: UUID) {
+        guard var marked = snapshot, marked.block.id == blockID, marked.syncedBlockID != blockID else { return }
+        marked.syncedBlockID = blockID
+        save(marked, origin: .remote)
+    }
+
+    /// Both lists, one entry per session. Where both have it, the one with a note wins.
+    private static func union(_ local: [CompletedSession], _ remote: [CompletedSession]) -> [CompletedSession] {
+        var byID: [UUID: CompletedSession] = [:]
+        for session in remote { byID[session.id] = session }
+        for session in local {
+            if let other = byID[session.id], session.note == nil, other.note != nil { continue }
+            byID[session.id] = session
+        }
+        return byID.values.sorted { $0.record.endedAt > $1.record.endedAt }
+    }
+
+    /// Called after every change, so the plan can be synced and sent to the glasses. Set by the
+    /// app environment.
+    @ObservationIgnored var onChange: ((Snapshot?, ChangeOrigin) -> Void)?
+
+    private enum Loaded {
+        case loaded(Snapshot)
+        case missing
+        /// The file is there but locked by data protection.
+        case unreadable
+    }
+
+    private static func load(from url: URL, logger: Logger) -> Loaded {
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return .missing }
+        guard let data = try? Data(contentsOf: url) else { return .unreadable }
+        if let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) { return .loaded(snapshot) }
         // History that can't be read must never cost the athlete their plan.
-        guard var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        object["history"] = nil
-        object["lastAdjustment"] = nil
-        guard let trimmed = try? JSONSerialization.data(withJSONObject: object) else { return nil }
-        return try? JSONDecoder().decode(Snapshot.self, from: trimmed)
+        if var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            object["history"] = nil
+            object["lastAdjustment"] = nil
+            if let trimmed = try? JSONSerialization.data(withJSONObject: object),
+               let snapshot = try? JSONDecoder().decode(Snapshot.self, from: trimmed) {
+                return .loaded(snapshot)
+            }
+        }
+        // Unreadable: keep it aside rather than let the next save overwrite it, and let the
+        // account restore the plan.
+        let aside = url.deletingLastPathComponent().appending(path: "training-unreadable-\(Int(Date.now.timeIntervalSince1970)).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        logger.error("The plan file couldn't be read and was set aside")
+        return .missing
     }
 
     static var defaultURL: URL {

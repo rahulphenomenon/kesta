@@ -101,7 +101,7 @@ struct TrainingMixSection: View {
             MixBar(split: split)
                 .frame(height: ShapeSize.row)
                 .accessibilityHidden(true)
-            Text("Easy is everything up to Steady, where you can still talk in short sentences: zone 2 and below. The plan aims for about 80% easy, 20% hard.")
+            Text("Easy counts Recovery, Easy and Steady, the efforts you can still talk through. Zone 2 is Easy. The plan aims for about 80% easy, 20% hard.")
                 .font(.footnote)
                 .foregroundStyle(KestaColor.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)

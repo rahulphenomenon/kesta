@@ -70,16 +70,10 @@ struct WorkoutBuilderView: View {
                 Stat(value: String(localized: checked.structure.peakEffort.name).lowercased(), unit: "peak · \(String(localized: checked.structure.peakEffort.rpeLabel).lowercased())")
             }
             ForEach(Array(checked.adjustments.enumerated()), id: \.offset) { _, adjustment in
-                Label {
-                    Text(adjustment.message)
-                        .font(.subheadline)
-                        .foregroundStyle(KestaColor.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "checkmark.shield")
-                        .foregroundStyle(KestaColor.inkMuted)
-                }
-                .accessibilityElement(children: .combine)
+                Text(adjustment.message)
+                    .font(.subheadline)
+                    .foregroundStyle(KestaColor.ink)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .card()
@@ -348,7 +342,7 @@ extension WorkoutAdjustment {
         case .warmUpLengthened(let minutes): "Warm-up set to \(minutes) min. Hard work needs at least that."
         case .coolDownLengthened(let minutes): "Cool-down set to \(minutes) min, the least after hard work."
         case .effortCapped(let level): "Capped at \(level.name) until a doctor clears you for harder work. You can change that in Settings."
-        case .veryHardEased: "Very hard reps eased to Hard. They're for athletes past the beginner stage."
+        case .veryHardEased: "Very hard reps eased to Hard. They open up after the beginner level."
         }
     }
 }

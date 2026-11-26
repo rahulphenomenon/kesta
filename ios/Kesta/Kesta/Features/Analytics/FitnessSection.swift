@@ -143,9 +143,9 @@ private struct ProjectionLine: View {
     private var basis: LocalizedStringResource {
         let change = ProgressCopy.change(projection.weeklyChange)
         if projection.limited {
-            return "A straight line through your last \(projection.pointsUsed) measured values, held to \(change) a week, about the fastest gain training studies report. A projection, not a promise."
+            return "From the trend of your last \(projection.pointsUsed) measured values, capped at \(change) a week, about the fastest gain studies report. A projection, not a promise."
         }
-        return "A straight line through your last \(projection.pointsUsed) measured values: \(change) a week. A projection, not a promise."
+        return "From the trend of your last \(projection.pointsUsed) measured values: \(change) a week. A projection, not a promise."
     }
 }
 

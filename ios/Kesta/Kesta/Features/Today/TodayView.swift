@@ -316,7 +316,7 @@ private struct SessionHero: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 if missed {
-                    Text("Missed. The plan carries on from today; nothing is stacked to make up for it.")
+                    Text("Missed. The plan carries on from today without making it up.")
                         .font(.subheadline)
                         .foregroundStyle(KestaColor.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -529,7 +529,7 @@ private struct BlockFinished: View {
                     .foregroundStyle(KestaColor.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                Text("Progress shows what changed. A new block starts from where your fitness is now, with your sessions, tests and records kept.")
+                Text("Progress shows what changed. The next block starts from your fitness now and keeps your sessions, tests and records.")
                     .font(.body)
                     .foregroundStyle(KestaColor.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)

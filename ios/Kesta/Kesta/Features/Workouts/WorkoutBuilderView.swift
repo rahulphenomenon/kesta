@@ -119,7 +119,7 @@ struct WorkoutBuilderView: View {
     /// The athlete's machines first, then the rest.
     private var machines: [CardioMode] {
         let mine = profile?.modes ?? []
-        return CardioMode.allCases.filter(mine.contains) + CardioMode.allCases.filter { !mine.contains($0) }
+        return CardioMode.allCases.filter { mine.contains($0) } + CardioMode.allCases.filter { !mine.contains($0) }
     }
 
     private var mainSet: some View {
@@ -133,13 +133,13 @@ struct WorkoutBuilderView: View {
             VStack(spacing: 0) {
                 switch workout.main {
                 case .continuous:
-                    StepperRow(title: "Duration", values: Self.durationMinutes, value: continuousMinutes, format: Self.minutes)
+                    StepperRow(title: "Duration", values: Self.durationMinutes, value: continuousMinutes, format: { Self.minutes($0) })
                     Hairline()
                     EffortRow(title: "Effort", options: EffortLevel.allCases, selection: continuousEffort)
                 case .intervals(let set):
                     StepperRow(title: "Reps", values: Array(CustomWorkout.Limits.reps), value: intervals(\.reps), format: { "\($0)" })
                     Hairline()
-                    StepperRow(title: "Each rep", values: Self.workSeconds, value: intervals(\.workSeconds), format: Self.duration)
+                    StepperRow(title: "Each rep", values: Self.workSeconds, value: intervals(\.workSeconds), format: { Self.duration($0) })
                     Hairline()
                     EffortRow(title: "Rep effort", options: EffortLevel.allCases, selection: intervals(\.workEffort))
                     Hairline()
@@ -152,7 +152,7 @@ struct WorkoutBuilderView: View {
                     StepperRow(title: "Sets", values: Array(CustomWorkout.Limits.sets), value: intervals(\.sets), format: { "\($0)" })
                     if set.sets > 1 {
                         Hairline()
-                        StepperRow(title: "Rest between sets", values: Self.setRestSeconds, value: intervals(\.setRestSeconds), format: Self.duration)
+                        StepperRow(title: "Rest between sets", values: Self.setRestSeconds, value: intervals(\.setRestSeconds), format: { Self.duration($0) })
                     }
                 }
             }
@@ -163,9 +163,9 @@ struct WorkoutBuilderView: View {
         VStack(alignment: .leading, spacing: Spacing.xSmall) {
             GroupLabel("before and after")
             VStack(spacing: 0) {
-                StepperRow(title: "Warm-up", values: Array(CustomWorkout.Limits.warmUpMinutes), value: $workout.warmUpMinutes, format: Self.minutes)
+                StepperRow(title: "Warm-up", values: Array(CustomWorkout.Limits.warmUpMinutes), value: $workout.warmUpMinutes, format: { Self.minutes($0) })
                 Hairline()
-                StepperRow(title: "Cool-down", values: Array(CustomWorkout.Limits.coolDownMinutes), value: $workout.coolDownMinutes, format: Self.minutes)
+                StepperRow(title: "Cool-down", values: Array(CustomWorkout.Limits.coolDownMinutes), value: $workout.coolDownMinutes, format: { Self.minutes($0) })
             }
             Text("Hard work gets at least an 8-minute warm-up and a 5-minute cool-down.")
                 .font(.footnote)
@@ -281,8 +281,9 @@ struct WorkoutBuilderView: View {
     }
 
     private var kindBinding: Binding<MainKind> {
-        Binding {
-            if case .intervals = workout.main { .intervals } else { .continuous }
+        Binding<MainKind> {
+            if case .intervals = workout.main { return MainKind.intervals }
+            return MainKind.continuous
         } set: { kind in
             switch (kind, workout.main) {
             case (.continuous, .intervals):
@@ -296,16 +297,18 @@ struct WorkoutBuilderView: View {
     }
 
     private var continuousMinutes: Binding<Int> {
-        Binding {
-            if case .continuous(let minutes, _) = workout.main { minutes } else { 40 }
+        Binding<Int> {
+            if case .continuous(let minutes, _) = workout.main { return minutes }
+            return 40
         } set: { minutes in
             if case .continuous(_, let effort) = workout.main { workout.main = .continuous(minutes: minutes, effort: effort) }
         }
     }
 
     private var continuousEffort: Binding<EffortLevel> {
-        Binding {
-            if case .continuous(_, let effort) = workout.main { effort } else { .easy }
+        Binding<EffortLevel> {
+            if case .continuous(_, let effort) = workout.main { return effort }
+            return EffortLevel.easy
         } set: { effort in
             if case .continuous(let minutes, _) = workout.main { workout.main = .continuous(minutes: minutes, effort: effort) }
         }

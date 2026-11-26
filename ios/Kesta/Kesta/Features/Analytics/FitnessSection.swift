@@ -296,7 +296,7 @@ struct FitnessChart: View {
 
     /// Room around the values and the target, so labels clear the edges.
     private var yDomain: ClosedRange<Double> {
-        let values = points.map(\.vo2Max) + [target] + (projection.map { [$0.low, $0.high] } ?? [])
+        let values: [Double] = points.map(\.vo2Max) + [target] + (projection.map { [$0.low, $0.high] } ?? [])
         let low = (values.min() ?? target) - 3
         let high = (values.max() ?? target) + 3
         return low.rounded(.down)...high.rounded(.up)

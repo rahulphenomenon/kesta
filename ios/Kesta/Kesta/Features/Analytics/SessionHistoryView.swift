@@ -12,7 +12,7 @@ struct SessionHistoryView: View {
             calendar.dateInterval(of: .month, for: session.record.startedAt)?.start ?? session.record.startedAt
         }
         return grouped.keys.sorted(by: >).map { month in
-            (month, (grouped[month] ?? []).sorted { $0.record.startedAt > $1.record.startedAt })
+            (month: month, sessions: (grouped[month] ?? []).sorted { $0.record.startedAt > $1.record.startedAt })
         }
     }
 

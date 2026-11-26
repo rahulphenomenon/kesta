@@ -159,10 +159,9 @@ final class HealthService {
     /// own workouts are left out: they're already in Kesta's history. Empty without access.
     func progress(since start: Date) async -> Progress {
         guard isAvailable, access == .asked else { return Progress() }
-        let perMinute = HKUnit.count().unitDivided(by: .minute())
         async let vo2 = samples(.vo2Max, unit: HKUnit(from: "ml/kg*min"), since: start)
-        async let resting = samples(.restingHeartRate, unit: perMinute, since: start)
-        async let recovery = samples(.heartRateRecoveryOneMinute, unit: perMinute, since: start)
+        async let resting = samples(.restingHeartRate, unit: .count().unitDivided(by: .minute()), since: start)
+        async let recovery = samples(.heartRateRecoveryOneMinute, unit: .count().unitDivided(by: .minute()), since: start)
         async let others = workouts(since: start)
         var result = Progress()
         result.vo2Max = await vo2

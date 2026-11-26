@@ -22,7 +22,7 @@ final class SessionActivityController {
 
     /// Ends activities left by a session the app didn't get to finish.
     nonisolated static func endLeftovers() async {
-        for activity in Activity<SessionActivityAttributes>.activities {
+        for activity in ActivityKit.Activity<SessionActivityAttributes>.activities {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
     }
@@ -38,7 +38,7 @@ final class SessionActivityController {
             mode: String(localized: session.mode.name)
         )
         do {
-            activityID = try Activity.request(attributes: attributes, content: content(engine)).id
+            activityID = try ActivityKit.Activity.request(attributes: attributes, content: content(engine)).id
             logger.notice("Live Activity started")
         } catch {
             logger.error("Couldn't start the Live Activity: \(String(describing: type(of: error)), privacy: .public)")
@@ -67,13 +67,13 @@ final class SessionActivityController {
     }
 
     private nonisolated static func update(_ id: String, to content: ActivityContent<SessionActivityAttributes.ContentState>) async {
-        for activity in Activity<SessionActivityAttributes>.activities where activity.id == id {
+        for activity in ActivityKit.Activity<SessionActivityAttributes>.activities where activity.id == id {
             await activity.update(content)
         }
     }
 
     private nonisolated static func end(_ id: String, with content: ActivityContent<SessionActivityAttributes.ContentState>?, dismissalPolicy: ActivityUIDismissalPolicy) async {
-        for activity in Activity<SessionActivityAttributes>.activities where activity.id == id {
+        for activity in ActivityKit.Activity<SessionActivityAttributes>.activities where activity.id == id {
             await activity.end(content, dismissalPolicy: dismissalPolicy)
         }
     }

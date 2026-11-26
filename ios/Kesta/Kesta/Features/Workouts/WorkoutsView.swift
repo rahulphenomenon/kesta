@@ -82,7 +82,7 @@ struct WorkoutsView: View {
     private var machine: CardioMode {
         let modes = store.snapshot?.profile.modes ?? []
         let order: [CardioMode] = [.indoorBike, .rower, .treadmill, .outdoorRun, .skiErg, .airBike, .elliptical, .outdoorRide, .walkHike, .swim]
-        return order.first(where: modes.contains) ?? .indoorBike
+        return order.first { modes.contains($0) } ?? .indoorBike
     }
 
     private var blank: CustomWorkout {

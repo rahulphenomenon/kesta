@@ -8,7 +8,11 @@ struct TodayView: View {
     let systemCheck: SystemCheckModel
     @State private var selectedDay = Calendar.current.startOfDay(for: .now)
     @State private var showingSettings = false
+    @State private var showingWorkouts = false
+    /// A workout to start once the workouts sheet has closed.
+    @State private var pendingStart: PlannedSession?
     @Namespace private var zoom
+    @Environment(SessionLauncher.self) private var launcher
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppEnvironment.self) private var environment
 
@@ -34,7 +38,15 @@ struct TodayView: View {
                 }
                 .zoomDestination(session.id, in: zoom)
             }
+            .navigationDestination(for: ReceiptLink.self) { link in
+                if let completed = store.snapshot?.sessions.first(where: { $0.id == link.id }) {
+                    CompletedSessionView(completed: completed)
+                }
+            }
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Workouts", systemImage: "plus") { showingWorkouts = true }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
                 }
@@ -51,7 +63,20 @@ struct TodayView: View {
             .sheet(isPresented: $showingSettings) {
                 SettingsView(store: store, systemCheck: systemCheck)
             }
+            .sheet(isPresented: $showingWorkouts, onDismiss: startPending) {
+                WorkoutsView(store: store) { session in
+                    pendingStart = session
+                    showingWorkouts = false
+                }
+            }
         }
+    }
+
+    /// Starts the workout chosen in the workouts sheet, once the sheet is gone.
+    private func startPending() {
+        guard let session = pendingStart else { return }
+        pendingStart = nil
+        launcher.running = SessionLaunch(session: session)
     }
 
     private func content(_ snapshot: TrainingStore.Snapshot) -> some View {
@@ -64,6 +89,11 @@ struct TodayView: View {
         return VStack(alignment: .leading, spacing: Spacing.xxLarge) {
             WeekStrip(days: Self.calendarWeek(containing: .now), sessions: block.sessions, selection: $selectedDay)
 
+            if case .conflict(let remote) = environment.planSync.state {
+                TwoPlansCard(local: block, remote: remote)
+                    .transition(.opacity)
+            }
+
             if let interrupted = environment.interruptedSession {
                 InterruptedSessionCard(journal: interrupted)
                     .transition(.opacity)
@@ -74,10 +104,10 @@ struct TodayView: View {
                     if session.status == .completed {
                         DoneSummary(session: session, completed: store.completed(for: session.id), glasses: environment.lens.session(finishing: session.id), testResult: Self.testResult(for: session, in: store), zoom: zoom)
                     } else {
-                        SessionHero(session: session, store: store, zoom: zoom)
+                        SessionHero(session: session, store: store, missed: session.status == .planned && session.date < today, zoom: zoom)
                     }
                 } else {
-                    RestDay(day: selectedDay, next: next, zoom: zoom)
+                    RestDay(day: selectedDay, next: next, blockEnd: block.endDate, zoom: zoom) { showingWorkouts = true }
                 }
             }
             // Planned days share one hero, so its shape morphs and its minutes count from one
@@ -96,6 +126,27 @@ struct TodayView: View {
                         ForEach(Array(glasses.enumerated()), id: \.element.id) { index, workout in
                             if index > 0 { Hairline() }
                             GlassesSessionRow(session: workout)
+                        }
+                    }
+                }
+                .transition(.opacity)
+            }
+
+            // Workouts that day outside the plan: built, quick, or a session from another block.
+            let planned = Set(block.sessions.map(\.id))
+            let extra = snapshot.sessions.filter {
+                Calendar.current.isDate($0.record.startedAt, inSameDayAs: selectedDay) && !($0.record.plannedSessionID.map { planned.contains($0) } ?? false)
+            }
+            if !extra.isEmpty {
+                VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                    GroupLabel("outside the plan")
+                    VStack(spacing: 0) {
+                        ForEach(Array(extra.enumerated()), id: \.element.id) { index, done in
+                            if index > 0 { Hairline() }
+                            NavigationLink(value: ReceiptLink(id: done.id)) {
+                                SessionRow(session: ProgressModel.planned(for: done, in: block))
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -251,6 +302,8 @@ private struct DayShape: View {
 private struct SessionHero: View {
     let session: PlannedSession
     let store: TrainingStore
+    /// A day that has passed without the session. It's never made up later (TRAINING.md §4).
+    var missed = false
     let zoom: Namespace.ID
 
     var body: some View {
@@ -259,9 +312,15 @@ private struct SessionHero: View {
                 SessionKicker(session: session)
                 Text(SessionCopy.name(for: session))
                     .font(.largeTitle.weight(.semibold))
-                    .foregroundStyle(KestaColor.ink)
+                    .foregroundStyle(missed ? KestaColor.inkMuted : KestaColor.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
+                if missed {
+                    Text("Missed. The plan carries on from today; nothing is stacked to make up for it.")
+                        .font(.subheadline)
+                        .foregroundStyle(KestaColor.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             VStack(alignment: .leading, spacing: Spacing.medium) {
@@ -406,9 +465,21 @@ private struct DoneSummary: View {
 private struct RestDay: View {
     let day: Date
     let next: PlannedSession?
+    /// The block's last session day, for the end-of-block state.
+    let blockEnd: Date?
     let zoom: Namespace.ID
+    /// Opens the workouts, for a session on a rest day.
+    let trainAnyway: () -> Void
 
     var body: some View {
+        if next == nil, let blockEnd, day > blockEnd {
+            BlockFinished()
+        } else {
+            rest
+        }
+    }
+
+    private var rest: some View {
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
             VStack(alignment: .leading, spacing: Spacing.small) {
                 DayLabel.text(for: day)
@@ -436,7 +507,72 @@ private struct RestDay: View {
                 // An empty baseline where the shape would be: nothing to do.
                 Hairline()
             }
+            if Calendar.current.isDateInToday(day) {
+                Button("Train anyway", action: trainAnyway)
+                    .buttonStyle(.secondary)
+                    .accessibilityHint(Text("Choose an easy session or one of your workouts. The plan stays as it is."))
+            }
         }
+    }
+}
+
+/// The block is over: what it added up to, and the next one.
+private struct BlockFinished: View {
+    @State private var confirming = false
+    @Environment(AppEnvironment.self) private var environment
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xLarge) {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                Text("This block is done")
+                    .font(.largeTitle.weight(.semibold))
+                    .foregroundStyle(KestaColor.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Progress shows what changed. A new block starts from where your fitness is now, with your sessions, tests and records kept.")
+                    .font(.body)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button("Plan the next block") { confirming = true }
+                .buttonStyle(.primary)
+        }
+        .confirmationDialog("Plan the next block?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Plan the next block") { environment.training.reset() }
+            Button("Not now", role: .cancel) {}
+        } message: {
+            Text("You'll answer a few questions again. Finished sessions, fitness and records stay.")
+        }
+    }
+}
+
+/// This iPhone made a plan while the account had another: the athlete picks one. Nothing is
+/// overwritten until they do, and finished sessions from both stay.
+private struct TwoPlansCard: View {
+    let local: TrainingBlock
+    let remote: PlanSync.RemotePlan
+    @Environment(AppEnvironment.self) private var environment
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.large) {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                Text("Two plans")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(KestaColor.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Your account has a plan that started \(Text(remote.block.startDate, format: .dateTime.day().month(.wide))). This iPhone has one that started \(Text(local.startDate, format: .dateTime.day().month(.wide))). Finished sessions from both stay either way.")
+                    .font(.subheadline)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(spacing: Spacing.small) {
+                Button("Keep this iPhone's plan") { environment.planSync.keepThisPlan() }
+                    .buttonStyle(.primary)
+                Button("Use the account's plan") { environment.planSync.useAccountPlan() }
+                    .buttonStyle(.secondary)
+            }
+        }
+        .card()
     }
 }
 

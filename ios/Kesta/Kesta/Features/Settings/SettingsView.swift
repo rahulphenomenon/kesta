@@ -60,7 +60,7 @@ struct SettingsView: View {
                     GlassesSettingsSection(lens: environment.lens)
 
                     if let profile = store.snapshot?.profile, profile.health.hasFlag {
-                        SettingsGroup("health", footer: "Turning this on rebuilds your plan from today with interval sessions. Turning it off keeps every session at Steady or easier.") {
+                        SettingsGroup("health", footer: "On, your plan adds interval sessions from today. Off, every session stays at Steady or easier. Finished sessions stay as they are.") {
                             ToggleRow(title: "My doctor has cleared me for hard exercise", isOn: clearanceBinding(for: profile))
                         }
                     }
@@ -85,8 +85,8 @@ struct SettingsView: View {
                         }
                     }
 
-                    SettingsGroup("plan", footer: "Go through the questions again and get a new plan.") {
-                        ActionRow(title: "Start over", destructive: true) { confirmingStartOver = true }
+                    SettingsGroup("plan", footer: "Answer the questions again for a new plan. Your history and records stay.") {
+                        ActionRow(title: "Start a new plan", destructive: true) { confirmingStartOver = true }
                     }
 
                     #if DEBUG
@@ -129,14 +129,14 @@ struct SettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .confirmationDialog("Start over?", isPresented: $confirmingStartOver, titleVisibility: .visible) {
-                Button("Start over", role: .destructive) {
+            .confirmationDialog("Start a new plan?", isPresented: $confirmingStartOver, titleVisibility: .visible) {
+                Button("Start a new plan", role: .destructive) {
                     dismiss()
                     store.reset()
                 }
                 Button("Keep my plan", role: .cancel) {}
             } message: {
-                Text("Your plan and finished sessions are removed from this iPhone and your account.")
+                Text("You'll build a new plan from a few questions. Finished sessions, fitness tests and records stay.")
             }
         }
         .presentationBackground(KestaColor.ground)

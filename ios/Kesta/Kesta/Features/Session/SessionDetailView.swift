@@ -17,6 +17,8 @@ struct SessionDetailView: View {
     }
 
     @State private var drawn = false
+    @State private var pending: PendingPlanEdit?
+    @State private var refusal: LocalizedStringResource?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -76,6 +78,25 @@ struct SessionDetailView: View {
                 StartSessionButton(session: session, store: store)
                     .padding(.horizontal, Spacing.page)
                     .padding(.bottom, Spacing.small)
+            } else if session.status == .planned, isLater {
+                VStack(spacing: Spacing.small) {
+                    if let refusal {
+                        Text(refusal)
+                            .font(.footnote)
+                            .foregroundStyle(KestaColor.inkMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Button("Do it today instead", action: moveToToday)
+                        .buttonStyle(.secondary)
+                }
+                .padding(.horizontal, Spacing.page)
+                .padding(.bottom, Spacing.small)
+            }
+        }
+        .sheet(item: $pending) { pending in
+            PlanChangeSheet(pending: pending) {
+                store.apply(pending.result, title: pending.title)
             }
         }
         .task {
@@ -88,14 +109,32 @@ struct SessionDetailView: View {
 }
 
 extension SessionDetailView {
-    /// Sessions start on their day or later. Debug builds can start any session, to review the
-    /// session screens without waiting for the day.
+    /// Sessions start on their day; a missed one is never made up later (TRAINING.md §4). Debug
+    /// builds can start any session, to review the session screens without waiting for the day.
     private var canStart: Bool {
         #if DEBUG
         true
         #else
-        session.date < Calendar.current.startOfDay(for: .now).addingTimeInterval(86_400)
+        Calendar.current.isDateInToday(session.date)
         #endif
+    }
+
+    /// A session still to come, which can be moved to today under the plan's rules.
+    private var isLater: Bool {
+        session.date > Calendar.current.startOfDay(for: .now).addingTimeInterval(86_399)
+    }
+
+    /// Moves the session to today, through the same rules and preview as any plan change: no
+    /// hard days back to back, and not onto a day that already has a session.
+    private func moveToToday() {
+        let edit = PlanEdit.move(session: session.date, to: .now)
+        switch store.preview(edit) {
+        case .success(let result):
+            refusal = nil
+            pending = PendingPlanEdit(title: edit.title, result: result)
+        case .failure(let reason):
+            refusal = reason.message
+        }
     }
 }
 
@@ -169,7 +208,7 @@ enum SessionSection {
     var detail: LocalizedStringResource {
         switch self {
         case .warmUp(_, let pickups):
-            pickups > 0 ? "Easy, ending with \(pickups) short pickups to steady." : "Easy, building gently."
+            pickups > 0 ? "Easy, ending with \(pickups) short pickups: 20 seconds a little faster." : "Easy, building gently."
         case .coolDown:
             "Recovery effort. Let your breathing settle."
         case .main(.step(let step)) where step.endsByAthlete:

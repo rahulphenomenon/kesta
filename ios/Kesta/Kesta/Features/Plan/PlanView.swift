@@ -10,6 +10,17 @@ struct PlanView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var pending: PendingPlanEdit?
     @State private var editingSetup = false
+    @State private var showingWorkouts = false
+    /// A workout to start once the workouts sheet has closed.
+    @State private var pendingStart: PlannedSession?
+    @Environment(SessionLauncher.self) private var launcher
+
+    /// Starts the workout chosen in the workouts sheet, once the sheet is gone.
+    private func startPending() {
+        guard let session = pendingStart else { return }
+        pendingStart = nil
+        launcher.running = SessionLaunch(session: session)
+    }
 
     var body: some View {
         NavigationStack {
@@ -87,6 +98,17 @@ struct PlanView: View {
                         }
                     }
                 }
+                .sheet(isPresented: $showingWorkouts, onDismiss: startPending) {
+                    WorkoutsView(store: store) { session in
+                        pendingStart = session
+                        showingWorkouts = false
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Workouts", systemImage: "plus") { showingWorkouts = true }
+                    }
+                }
                 .navigationTitle("Plan")
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationDestination(for: PlannedSession.self) { session in
@@ -132,7 +154,7 @@ private struct FitnessHeadline: View {
 
     @ViewBuilder private var figures: some View {
         Text(fitness.vo2Max.formatted(.number.precision(.fractionLength(1))))
-            .font(.display(size: 80))
+            .displayFont(size: 80)
             .foregroundStyle(KestaColor.ink)
             .lineLimit(1)
             .minimumScaleFactor(0.6)

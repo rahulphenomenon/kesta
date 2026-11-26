@@ -14,11 +14,13 @@ public enum Archetype: String, CaseIterable, Codable, Sendable {
     case hills
     case sprintIntervals
     case benchmark
+    /// A workout the athlete built (`CustomWorkout`). Never chosen by the planner or a model.
+    case custom
 
     /// The lowest level allowed to do this archetype.
     public var minimumLevel: TrainingLevel {
         switch self {
-        case .easyAerobic, .longAerobic, .tempo, .norwegian4x4, .benchmark: .beginner
+        case .easyAerobic, .longAerobic, .tempo, .norwegian4x4, .benchmark, .custom: .beginner
         case .longIntervals, .shortIntervals, .hills: .intermediate
         case .ronnestad30_15, .sprintIntervals: .advanced
         }
@@ -28,6 +30,8 @@ public enum Archetype: String, CaseIterable, Codable, Sendable {
     public var isHard: Bool {
         switch self {
         case .easyAerobic, .longAerobic, .tempo, .benchmark: false
+        // A built workout is as hard as its steps; see `PlannedSession.isHard`.
+        case .custom: false
         default: true
         }
     }

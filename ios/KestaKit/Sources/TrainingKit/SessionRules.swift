@@ -222,7 +222,7 @@ extension TrainingRules {
         case .hills: 6
         case .shortIntervals: 8
         case .ronnestad30_15: 10
-        case .easyAerobic, .longAerobic, .sprintIntervals, .benchmark: 1
+        case .easyAerobic, .longAerobic, .sprintIntervals, .benchmark, .custom: 1
         }
     }
 
@@ -235,8 +235,9 @@ extension TrainingRules {
         }
         let rating = record.rating
         // A cut session steps back whether or not it was rated (§4); otherwise a rating decides.
-        // A fitness test measures; it never moves the training load.
-        guard record.archetype != .benchmark,
+        // A fitness test measures; it never moves the training load. A workout the athlete
+        // built isn't part of the plan's progression, so it changes nothing ahead either.
+        guard record.archetype != .benchmark, record.archetype != .custom,
               rating != nil || record.cutShort,
               let next = block.sessions.first(where: { $0.status == .planned && $0.archetype == record.archetype && $0.date > record.startedAt && $0.id != record.plannedSessionID })
         else { return (block, nil) }

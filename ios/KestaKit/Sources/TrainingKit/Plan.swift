@@ -24,8 +24,11 @@ public struct PlannedSession: Identifiable, Hashable, Codable, Sendable {
     public var status: PlannedStatus
     /// For a fitness test, which test. The athlete can change it to suit the equipment they have.
     public var benchmark: BenchmarkTest?
+    /// For a workout the athlete built, the name they gave it.
+    public var customName: String?
 
-    public init(id: UUID = UUID(), date: Date, archetype: Archetype, mode: CardioMode, structure: SessionStructure, status: PlannedStatus = .planned, benchmark: BenchmarkTest? = nil) {
+    public init(id: UUID = UUID(), date: Date, archetype: Archetype, mode: CardioMode, structure: SessionStructure, status: PlannedStatus = .planned, benchmark: BenchmarkTest? = nil, customName: String? = nil) {
+        self.customName = customName
         self.id = id
         self.date = date
         self.archetype = archetype

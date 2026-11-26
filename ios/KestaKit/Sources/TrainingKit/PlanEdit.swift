@@ -17,6 +17,9 @@ public enum PlanEdit: Hashable, Codable, Sendable {
     case move(session: Date, to: Date)
     /// The athlete is away: these days' sessions are skipped, never stacked later.
     case skip(from: Date, through: Date)
+    /// Put a workout the athlete built on a day: in place of that day's session, or on a free
+    /// day inside the block.
+    case place(PlannedSession, on: Date)
 }
 
 /// Why the rules turned an edit down, said plainly to the athlete.
@@ -35,6 +38,10 @@ public enum PlanEditRefusal: Error, Hashable, Sendable {
     case noDays
     case tooShort(minimumMinutes: Int)
     case nothingToChange
+    /// A fitness test stays where it is; a built workout can't take its place.
+    case wouldReplaceTest
+    /// Hard work the day after a fitness test (§3).
+    case tooCloseToTest
 }
 
 /// The outcome of an edit: the revised plan and profile, for a preview the athlete confirms.
@@ -109,6 +116,8 @@ extension RuleBasedPlanner {
                 moved.weeks[week].sessions.append(copy)
                 moved.weeks[week].sessions.sort { $0.date < $1.date }
             }
+        case .place(let workout, let date):
+            return place(workout, on: date, in: block, today: today, profile: profile)
         case .skip(let from, let through):
             let start = max(calendar.startOfDay(for: from), today)
             let end = calendar.startOfDay(for: through)
@@ -119,6 +128,42 @@ extension RuleBasedPlanner {
             revised.revision += 1
             let changes = affected.map { PlanChange(kind: .removed, date: calendar.startOfDay(for: $0.date), before: $0, after: nil) }
             return .success(PlanEditResult(revision: PlanRevision(block: revised, changes: changes, notes: []), profile: profile))
+        }
+    }
+
+    /// A built workout on a day. It replaces a planned session that day (never a fitness test)
+    /// or fills a free day. Hard work keeps a clear day from every other hard session and from a
+    /// fitness test either side (§3: no hard days back to back, none the day after a test).
+    private func place(_ workout: PlannedSession, on date: Date, in block: TrainingBlock, today: Date, profile: AthleteProfile) -> Result<PlanEditResult, PlanEditRefusal> {
+        let day = calendar.startOfDay(for: date)
+        guard day >= today else { return .failure(.inThePast) }
+        guard let end = block.sessions.map(\.date).max(), day <= calendar.startOfDay(for: end), day >= calendar.startOfDay(for: block.startDate) else { return .failure(.outsideTheBlock) }
+        let sameDay = block.sessions.filter { calendar.isDate($0.date, inSameDayAs: day) }
+        if sameDay.contains(where: { $0.status == .completed }) { return .failure(.dayTaken) }
+        if sameDay.contains(where: { $0.status == .planned && $0.benchmark != nil }) { return .failure(.wouldReplaceTest) }
+        let replaced = sameDay.first { $0.status == .planned }
+
+        var session = workout
+        session.id = replaced?.id ?? workout.id
+        session.date = day
+        session.status = .planned
+        session.structure = TrainingRules.clamp(session.structure, to: TrainingRules.intensityCap(for: profile))
+        if session.isHard {
+            let others = block.sessions.filter { $0.id != replaced?.id && $0.status != .skipped }
+            func gap(_ other: PlannedSession) -> Int {
+                abs(calendar.dateComponents([.day], from: calendar.startOfDay(for: other.date), to: day).day ?? 7)
+            }
+            if others.contains(where: { $0.benchmark != nil && gap($0) < 2 }) { return .failure(.tooCloseToTest) }
+            if others.contains(where: { $0.isHard && gap($0) < 2 }) { return .failure(.hardDaysTooClose) }
+        }
+        return single(block, today: today, profile: profile) { revised in
+            for week in revised.weeks.indices {
+                revised.weeks[week].sessions.removeAll { $0.id == session.id }
+            }
+            let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: revised.startDate), to: day).day ?? 0
+            let week = min(max(days / 7, 0), revised.weeks.count - 1)
+            revised.weeks[week].sessions.append(session)
+            revised.weeks[week].sessions.sort { $0.date < $1.date }
         }
     }
 

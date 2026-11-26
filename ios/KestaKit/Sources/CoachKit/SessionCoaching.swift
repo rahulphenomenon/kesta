@@ -219,6 +219,7 @@ extension Archetype {
         case .hills: "hill repeats"
         case .sprintIntervals: "sprint intervals"
         case .benchmark: "fitness test"
+        case .custom: "workout the athlete built"
         }
     }
 }
@@ -233,6 +234,7 @@ extension Archetype {
         case .hills: "power on climbs"
         case .sprintIntervals: "top-end power"
         case .benchmark: "a measure of current fitness"
+        case .custom: "the workout the athlete chose"
         }
     }
 }

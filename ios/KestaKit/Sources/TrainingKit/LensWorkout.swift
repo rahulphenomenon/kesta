@@ -200,6 +200,7 @@ extension Archetype {
         case .hills: "hills"
         case .sprintIntervals: "sprint_intervals"
         case .benchmark: "benchmark"
+        case .custom: "custom"
         }
     }
 }

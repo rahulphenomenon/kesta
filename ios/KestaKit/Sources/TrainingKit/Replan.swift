@@ -28,7 +28,8 @@ extension RuleBasedPlanner {
     /// session) without touching what's already happened.
     ///
     /// - The block keeps its start, its starting fitness and its target, so progress still counts.
-    /// - Sessions before `date`, and every finished or skipped session, stay exactly as they were.
+    /// - Sessions before `date`, every finished or skipped session, and every workout the athlete
+    ///   placed themselves stay exactly as they were.
     /// - Sessions from `date` on come from the rules for the new profile, at the same point in the
     ///   block, so the phases and progression carry on rather than starting over.
     /// - A new hard session is never placed the day before or after a kept hard session.
@@ -37,7 +38,8 @@ extension RuleBasedPlanner {
         let startDay = calendar.startOfDay(for: block.startDate)
         let fresh = makeBlock(for: profile, fitness: block.startingFitness, startingOn: startDay, guidance: guidance)
 
-        let kept = block.sessions.filter { $0.date < cutoff || $0.status != .planned }
+        // A workout the athlete put in the plan themselves stays, like what already happened.
+        let kept = block.sessions.filter { $0.date < cutoff || $0.status != .planned || $0.archetype == .custom }
         let keptDays = Set(kept.map { calendar.startOfDay(for: $0.date) })
         let keptHard = kept.filter(\.isHard).map { calendar.startOfDay(for: $0.date) }
 
@@ -110,7 +112,7 @@ extension RuleBasedPlanner {
         return Set(before.keys).union(after.keys).sorted().compactMap { day in
             switch (before[day], after[day]) {
             case let (old?, new?):
-                let same = old.archetype == new.archetype && old.mode == new.mode && old.structure == new.structure && old.benchmark == new.benchmark
+                let same = old.archetype == new.archetype && old.mode == new.mode && old.structure == new.structure && old.benchmark == new.benchmark && old.customName == new.customName
                 return same ? nil : PlanChange(kind: .changed, date: day, before: old, after: new)
             case let (old?, nil):
                 return PlanChange(kind: .removed, date: day, before: old, after: nil)

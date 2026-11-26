@@ -10,6 +10,8 @@ struct FitnessSection: View {
     let target: Double
     let block: TrainingBlock
     let nextTest: PlannedSession?
+    /// Where the measured trend points by the block's end. `nil` until there are enough values.
+    var projection: FitnessTrend.Projection?
 
     private var current: FitnessEstimate { points.last ?? block.startingFitness }
     private var first: FitnessEstimate? { points.count > 1 ? points.first : nil }
@@ -19,7 +21,7 @@ struct FitnessSection: View {
             VStack(alignment: .leading, spacing: Spacing.large) {
                 VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                     Text(ProgressCopy.vo2(current.vo2Max))
-                        .font(.display(size: 88))
+                        .displayFont(size: 88)
                         .foregroundStyle(KestaColor.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
@@ -44,8 +46,11 @@ struct FitnessSection: View {
             .accessibilityValue(changeText)
 
             VStack(alignment: .leading, spacing: Spacing.medium) {
-                FitnessChart(points: points, target: target, start: chartStart, end: chartEnd, nextTest: nextTest?.date)
+                FitnessChart(points: points, target: target, start: chartStart, end: chartEnd, nextTest: nextTest?.date, projection: projection)
                     .frame(height: 200)
+                if let projection {
+                    ProjectionLine(projection: projection, target: target)
+                }
                 if let nextLine {
                     Text(nextLine)
                         .font(.subheadline)
@@ -116,6 +121,34 @@ struct FitnessSection: View {
     }
 }
 
+/// The projection in words: the value, its range, and what it rests on.
+private struct ProjectionLine: View {
+    let projection: FitnessTrend.Projection
+    let target: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xSmall) {
+            Text("On this trend, about \(ProgressCopy.vo2(projection.value)) by \(Text(projection.date, format: ProgressCopy.shortDate)), likely \(ProgressCopy.vo2(projection.low)) to \(ProgressCopy.vo2(projection.high)).")
+                .font(.subheadline)
+                .foregroundStyle(KestaColor.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(basis)
+                .font(.footnote)
+                .foregroundStyle(KestaColor.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var basis: LocalizedStringResource {
+        let change = ProgressCopy.change(projection.weeklyChange)
+        if projection.limited {
+            return "A straight line through your last \(projection.pointsUsed) measured values, held to \(change) a week, about the fastest gain training studies report. A projection, not a promise."
+        }
+        return "A straight line through your last \(projection.pointsUsed) measured values: \(change) a week. A projection, not a promise."
+    }
+}
+
 private struct EstimateRow: View {
     let estimate: FitnessEstimate
     let isCurrent: Bool
@@ -151,6 +184,7 @@ struct FitnessChart: View {
     let start: Date
     let end: Date
     let nextTest: Date?
+    var projection: FitnessTrend.Projection?
     @State private var drawn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -181,20 +215,44 @@ struct FitnessChart: View {
                     .accessibilityValue(Text(nextTest, format: ProgressCopy.shortDate))
             }
 
+            // The projection: a cone from the latest value to the range at the block's end, and
+            // a dashed line through its middle. Drawn only from measured values.
+            if let projection, let last = points.last {
+                AreaMark(x: .value("Date", last.measuredAt), yStart: .value("Low", last.vo2Max), yEnd: .value("High", last.vo2Max))
+                    .foregroundStyle(KestaColor.surface)
+                    .accessibilityHidden(true)
+                AreaMark(x: .value("Date", projection.date), yStart: .value("Low", projection.low), yEnd: .value("High", projection.high))
+                    .foregroundStyle(KestaColor.surface)
+                    .accessibilityHidden(true)
+                LineMark(x: .value("Date", last.measuredAt), y: .value("VO2 max", last.vo2Max), series: .value("Series", "projection"))
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    .accessibilityHidden(true)
+                LineMark(x: .value("Date", projection.date), y: .value("VO2 max", projection.value), series: .value("Series", "projection"))
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    .accessibilityLabel(Text("Projection"))
+                    .accessibilityValue(Text("\(ProgressCopy.vo2(projection.value)), from \(ProgressCopy.vo2(projection.low)) to \(ProgressCopy.vo2(projection.high)), \(Text(projection.date, format: ProgressCopy.shortDate))"))
+            }
+
             ForEach(Array(points.enumerated()), id: \.offset) { index, estimate in
-                LineMark(x: .value("Date", estimate.measuredAt), y: .value("VO2 max", estimate.vo2Max))
+                LineMark(x: .value("Date", estimate.measuredAt), y: .value("VO2 max", estimate.vo2Max), series: .value("Series", "measured"))
                     .foregroundStyle(KestaColor.inkMuted)
                     .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
                 let isCurrent = index == points.count - 1
+                // Apple Health's weekly values are small dots without labels, so tests stand out.
+                let labelled = isCurrent || estimate.source != .appleHealth || points.count <= 4
                 PointMark(x: .value("Date", estimate.measuredAt), y: .value("VO2 max", estimate.vo2Max))
-                    .symbolSize(isCurrent ? 90 : 40)
+                    .symbolSize(isCurrent ? 90 : (labelled ? 40 : 16))
                     .foregroundStyle(isCurrent ? KestaColor.ink : KestaColor.inkMuted)
                     // Labels lean inward at the ends, so the plot's edges never cut them.
                     .annotation(position: .top, alignment: index == 0 ? .leading : (isCurrent ? .trailing : .center), spacing: Spacing.xSmall) {
-                        Text(estimate.source.chartLabel)
-                            .font(.unit)
-                            .foregroundStyle(isCurrent ? KestaColor.ink : KestaColor.inkMuted)
-                            .fixedSize()
+                        if labelled {
+                            Text(estimate.source.chartLabel)
+                                .font(.unit)
+                                .foregroundStyle(isCurrent ? KestaColor.ink : KestaColor.inkMuted)
+                                .fixedSize()
+                        }
                     }
                     .accessibilityLabel(Text("\(Text(estimate.measuredAt, format: ProgressCopy.shortDate)), \(Text(estimate.source.rowLabel))"))
                     .accessibilityValue(Text(ProgressCopy.vo2(estimate.vo2Max)))
@@ -238,7 +296,7 @@ struct FitnessChart: View {
 
     /// Room around the values and the target, so labels clear the edges.
     private var yDomain: ClosedRange<Double> {
-        let values = points.map(\.vo2Max) + [target]
+        let values = points.map(\.vo2Max) + [target] + (projection.map { [$0.low, $0.high] } ?? [])
         let low = (values.min() ?? target) - 3
         let high = (values.max() ?? target) + 3
         return low.rounded(.down)...high.rounded(.up)

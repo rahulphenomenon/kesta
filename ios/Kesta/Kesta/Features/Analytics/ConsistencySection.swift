@@ -7,6 +7,8 @@ import TrainingKit
 struct ConsistencySection: View {
     let consistency: ProgressModel.Consistency
     let block: TrainingBlock
+    /// Per-machine totals, when the records section isn't showing them.
+    var showsMachines = true
 
     private var current: ProgressModel.WeekLoad? { consistency.weeks.first { $0.isCurrent } }
 
@@ -68,7 +70,7 @@ struct ConsistencySection: View {
                 }
             }
 
-            if !consistency.machines.isEmpty {
+            if showsMachines, !consistency.machines.isEmpty {
                 VStack(alignment: .leading, spacing: Spacing.xSmall) {
                     ProgressLabel(title: "by machine")
                     VStack(spacing: 0) {

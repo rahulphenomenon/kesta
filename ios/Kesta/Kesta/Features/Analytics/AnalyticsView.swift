@@ -6,23 +6,52 @@ import TrainingKit
 struct AnalyticsView: View {
     let store: TrainingStore
     @State private var model = ProgressModel()
+    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 if let snapshot = store.snapshot {
+                    let points = ProgressModel.fitnessPoints(for: snapshot, health: model.health.vo2Max)
+                    let records = PersonalRecords.records(for: ProgressModel.activities(for: snapshot, glasses: environment.lens.sessions, health: model.health.workouts))
+                    let bases = model.raceBases(for: snapshot)
+                    let predictions = RaceDistance.predicted.compactMap { RacePrediction.predict($0, from: bases) }
                     VStack(alignment: .leading, spacing: Spacing.huge) {
                         FitnessSection(
-                            points: ProgressModel.fitnessPoints(for: snapshot),
+                            points: points,
                             target: snapshot.block.targetVO2Max,
                             block: snapshot.block,
-                            nextTest: ProgressModel.nextTest(in: snapshot.block)
+                            nextTest: ProgressModel.nextTest(in: snapshot.block),
+                            projection: ProgressModel.projection(for: snapshot, points: points)
                         )
+                        if environment.health.isAvailable, environment.health.access == .notAsked || environment.health.hasNewReadTypes {
+                            HealthAccessRow(health: environment.health) {
+                                await model.loadHealth(from: environment.health)
+                            }
+                        }
+                        TrainingMixSection(split: ProgressModel.weekSplit(for: snapshot))
+                        if !records.isEmpty {
+                            RecordsSection(records: records, receipts: Set(snapshot.sessions.map(\.id)))
+                        }
                         let groups = model.effortGroups(for: snapshot)
                         if !groups.isEmpty {
                             BestEffortsSection(groups: groups, walksOnly: !snapshot.profile.modes.contains(.outdoorRun), block: snapshot.block)
                         }
-                        ConsistencySection(consistency: ProgressModel.consistency(for: snapshot), block: snapshot.block)
+                        if !predictions.isEmpty {
+                            RacePredictionsSection(predictions: predictions)
+                        }
+                        if !model.health.restingHeartRate.isEmpty || !model.health.heartRateRecovery.isEmpty {
+                            HealthTrendsSection(restingHeartRate: model.health.restingHeartRate, heartRateRecovery: model.health.heartRateRecovery)
+                        }
+                        ConsistencySection(consistency: ProgressModel.consistency(for: snapshot), block: snapshot.block, showsMachines: records.isEmpty)
+                        if !snapshot.sessions.isEmpty {
+                            NavigationLink {
+                                SessionHistoryView(sessions: snapshot.sessions, block: snapshot.block)
+                            } label: {
+                                ChevronRow(title: "All sessions · \(snapshot.sessions.count)")
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                     .padding(.horizontal, Spacing.page)
                     .padding(.top, Spacing.small)
@@ -39,6 +68,12 @@ struct AnalyticsView: View {
             }
             .task(id: store.snapshot?.sessions.map(\.id)) {
                 model.measure(store.snapshot?.sessions ?? [])
+            }
+            .task {
+                await model.loadHealth(from: environment.health)
+            }
+            .refreshable {
+                await model.loadHealth(from: environment.health)
             }
             .tint(KestaColor.ink)
         }

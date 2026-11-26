@@ -12,6 +12,14 @@ final class ProgressModel {
     /// (saved before times were kept) has none.
     private(set) var effortsBySession: [UUID: [BestEffortDistance: BestEfforts.Effort]] = [:]
     private var measured: Set<UUID> = []
+    /// What Apple Health adds: VO2 max history, heart trends and other apps' workouts.
+    private(set) var health = HealthService.Progress()
+
+    /// Reads the last year from Apple Health. Nothing changes without access.
+    func loadHealth(from service: HealthService) async {
+        let start = Calendar.current.date(byAdding: .year, value: -1, to: .now) ?? .now
+        health = await service.progress(since: start)
+    }
 
     /// Reads the routes of sessions not measured yet. Routes never change once saved.
     func measure(_ sessions: [CompletedSession]) {
@@ -85,13 +93,75 @@ final class ProgressModel {
     // MARK: - Fitness
 
     /// Every VO2 max the plan has recorded, oldest first: where the block started, then each
-    /// test since. A test that reset the start appears once.
-    static func fitnessPoints(for snapshot: TrainingStore.Snapshot) -> [FitnessEstimate] {
+    /// test since. A test that reset the start appears once. Apple Health's estimates from the
+    /// block's start on join them, the latest of each week, so a watch's daily values don't
+    /// crowd the chart.
+    static func fitnessPoints(for snapshot: TrainingStore.Snapshot, health: [FitnessEstimate] = [], calendar: Calendar = .current) -> [FitnessEstimate] {
         var points = [snapshot.block.startingFitness]
         for estimate in snapshot.fitnessHistory ?? [] where !points.contains(estimate) {
             points.append(estimate)
         }
+        let since = calendar.date(byAdding: .day, value: -14, to: snapshot.block.startDate) ?? snapshot.block.startDate
+        var weekly: [Date: FitnessEstimate] = [:]
+        for estimate in health where estimate.measuredAt >= since {
+            guard let week = calendar.dateInterval(of: .weekOfYear, for: estimate.measuredAt)?.start else { continue }
+            if weekly[week].map({ $0.measuredAt < estimate.measuredAt }) ?? true { weekly[week] = estimate }
+        }
+        for estimate in weekly.values where !points.contains(estimate) {
+            points.append(estimate)
+        }
         return points.sorted { $0.measuredAt < $1.measuredAt }
+    }
+
+    /// Where VO2 max is heading by the block's last day, from the measured values: tests and
+    /// Apple Health (`FitnessTrend`). `nil` until there are enough.
+    static func projection(for snapshot: TrainingStore.Snapshot, points: [FitnessEstimate], now: Date = .now) -> FitnessTrend.Projection? {
+        guard let end = snapshot.block.endDate, end > now else { return nil }
+        return FitnessTrend.projection(of: points, to: end, now: now)
+    }
+
+    // MARK: - Records
+
+    /// Every finished workout, from Kesta, the glasses and other apps through Apple Health.
+    /// Demo readings never count: a glasses workout keeps its time, never a simulated distance.
+    static func activities(for snapshot: TrainingStore.Snapshot, glasses: [GlassesSession], health: [Activity]) -> [Activity] {
+        var activities = snapshot.sessions.map { session in
+            Activity(id: session.id.uuidString, mode: session.record.mode, start: session.record.startedAt, seconds: Double(session.record.activeSeconds), meters: session.record.distanceMeters, origin: .kesta)
+        }
+        for session in glasses {
+            let mode: CardioMode = switch session.machine {
+            case .bike: .indoorBike
+            case .crossTrainer: .elliptical
+            case .treadmill: .treadmill
+            }
+            let meters = session.treadmill.flatMap { $0.source == .demo || $0.distanceM <= 0 ? nil : Double($0.distanceM) }
+            activities.append(Activity(id: session.id, mode: mode, start: session.finishedAt.addingTimeInterval(-Double(session.activeSeconds)), seconds: Double(session.activeSeconds), meters: meters, origin: .kesta))
+        }
+        return activities + health
+    }
+
+    /// Recent runs and best efforts on foot, to predict race times from (`RacePrediction`).
+    func raceBases(for snapshot: TrainingStore.Snapshot) -> [RacePrediction.Basis] {
+        var bases: [RacePrediction.Basis] = []
+        for session in snapshot.sessions where session.record.mode == .outdoorRun {
+            for (distance, effort) in effortsBySession[session.id] ?? [:] {
+                bases.append(RacePrediction.Basis(meters: distance.meters, seconds: effort.seconds, date: session.record.startedAt))
+            }
+        }
+        for activity in health.workouts where activity.mode == .outdoorRun || activity.mode == .treadmill {
+            guard let meters = activity.meters, meters >= 1_500, PersonalRecords.isPlausible(activity) else { continue }
+            bases.append(RacePrediction.Basis(meters: meters, seconds: activity.seconds, date: activity.start))
+        }
+        return bases
+    }
+
+    /// Easy and hard time this calendar week, from Kesta's sessions.
+    static func weekSplit(for snapshot: TrainingStore.Snapshot, now: Date = .now, calendar: Calendar = .current) -> IntensitySplit {
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: now) else { return IntensitySplit() }
+        return snapshot.sessions
+            .filter { week.contains($0.record.startedAt) }
+            .map { IntensitySplit.of($0.record) }
+            .reduce(IntensitySplit(), +)
     }
 
     /// The next fitness test still to do.

@@ -8,7 +8,7 @@ struct GlassesSettingsSection: View {
 
     var body: some View {
         if lens.lenses.isEmpty {
-            SettingsGroup("glasses", footer: "Run your bike, cross-trainer and treadmill sessions on SPECS. Workouts you finish there come back here.") {
+            SettingsGroup("glasses", footer: "Run your bike, elliptical and treadmill sessions on SPECS. Workouts you finish there come back here.") {
                 NavigationLink {
                     LinkGlassesView(lens: lens)
                 } label: {
@@ -17,7 +17,7 @@ struct GlassesSettingsSection: View {
                 .buttonStyle(.plain)
             }
         } else {
-            SettingsGroup("glasses", footer: "Each machine on the glasses runs its next session from your plan. Fitness tests, and sessions with more than 40 steps, show the glasses' demo workout instead.") {
+            SettingsGroup("glasses", footer: "Each machine on the glasses runs its next session from your plan. When a session doesn't fit the glasses, such as a fitness test, reps measured by distance or a session with a lot of short steps, they show a demo workout instead.") {
                 ForEach(lens.lenses) { linked in
                     ValueRow(title: "SPECS", value: linkedValue(linked))
                     Hairline()

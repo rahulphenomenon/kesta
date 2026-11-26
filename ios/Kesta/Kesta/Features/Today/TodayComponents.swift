@@ -37,18 +37,9 @@ struct Hairline: View {
     }
 }
 
-/// A dotted rule, as printed on a receipt.
+/// A dotted rule, as printed on a receipt. The same rule as the debrief's `DottedRule`.
 struct PerforatedRule: View {
-    var body: some View {
-        Canvas { context, size in
-            var path = Path()
-            path.move(to: CGPoint(x: 0, y: size.height / 2))
-            path.addLine(to: CGPoint(x: size.width, y: size.height / 2))
-            context.stroke(path, with: .color(KestaColor.hairline), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-        }
-        .frame(height: 1)
-        .accessibilityHidden(true)
-    }
+    var body: some View { DottedRule() }
 }
 
 /// A small block in an effort's grey at its height, beside the effort's word. Never colour alone.
@@ -124,7 +115,7 @@ struct BigFigure: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
             Text(value)
-                .font(.display(size: size))
+                .displayFont(size: size)
                 .foregroundStyle(KestaColor.ink)
                 .contentTransition(.numericText())
                 .lineLimit(1)

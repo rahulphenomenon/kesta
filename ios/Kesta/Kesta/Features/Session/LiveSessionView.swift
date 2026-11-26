@@ -116,7 +116,7 @@ struct LiveSessionView: View {
                         RunningView(model: model)
                         controls
                     }
-                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
                 }
             }
             .animation(reduceMotion ? nil : .kesta, value: stage)
@@ -137,7 +137,7 @@ struct LiveSessionView: View {
             Button("Skip this step") { model.skip() }
             Button("Keep going", role: .cancel) {}
         } message: {
-            Text("Effort stays the same. Only the rest of the session changes.")
+            Text("Each step keeps its effort level. The remaining reps get shorter, or the rests between them get longer.")
         }
     }
 
@@ -161,7 +161,7 @@ struct LiveSessionView: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.body.weight(.medium))
-                    .frame(width: HitTarget.standard, height: HitTarget.standard)
+                    .frame(width: HitTarget.session, height: HitTarget.session)
             }
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)
@@ -181,7 +181,7 @@ struct LiveSessionView: View {
 
     private var controls: some View {
         HStack(spacing: Spacing.medium) {
-            ControlButton(title: "Easier", symbol: "arrow.down.right", enabled: model.phase == .running && !model.tooHardOptions.isEmpty) {
+            ControlButton(title: "Easier", symbol: "minus.circle", enabled: model.phase == .running && !model.tooHardOptions.isEmpty, disabledHint: "Nothing left in this session to make shorter or easier.") {
                 choosingEasier = true
             }
             ControlButton(
@@ -390,7 +390,7 @@ private struct ReadyStatusList: View {
         case .health:
             StatusValue(title: "Apple Health", detail: "From heart-rate AirPods or a Bluetooth strap. Without a reading, go by feel.")
         case .none:
-            StatusValue(title: "by feel", detail: "The effort word and RPE guide each step.")
+            StatusValue(title: "by feel", detail: "The effort word and RPE guide each step. RPE is how hard it feels, from 1 to 10.")
         }
     }
 }
@@ -491,7 +491,7 @@ private struct RunningView: View {
         let step = engine.current ?? engine.steps.last
         VStack(alignment: .leading, spacing: 0) {
             if let step {
-                // The signal colour marks hard work only.
+                // The strip carries the signal colour for the live step; the title stays ink.
                 let isWork = step.role == .work && step.effort.isHard
                 ZStack(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: Spacing.xSmall) {
@@ -503,7 +503,7 @@ private struct RunningView: View {
                         }
                     }
                     .font(.numeral(.title3, weight: .medium))
-                    .foregroundStyle(isWork ? KestaColor.signal : KestaColor.inkMuted)
+                    .foregroundStyle(isWork ? KestaColor.ink : KestaColor.inkMuted)
                     HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
                         Text(step.effort.name)
                             .font(.largeTitle.weight(.semibold))
@@ -530,7 +530,7 @@ private struct RunningView: View {
                 // Steps the athlete ends count up; timed steps count down. The top block keeps
                 // its place: messages below grow into the space, never push the countdown.
                 Text(Duration.seconds((engine.remaining ?? engine.stepElapsed).rounded(engine.remaining == nil ? .down : .up)), format: .time(pattern: .minuteSecond))
-                    .font(.display(size: 120))
+                    .displayFont(size: 120)
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
                     .padding(.top, Spacing.large)
@@ -659,28 +659,53 @@ private struct RouteReadout: View {
     }
 }
 
-/// A heart-rate nudge, with a way to stop them for good.
+/// A heart-rate nudge, with a way to stop them for good. At accessibility sizes, Mute sits
+/// under the line so the line keeps the width.
 private struct HeartAlertCard: View {
     let line: String
     let mute: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Spacing.small) {
+                    message
+                    muteButton
+                }
+            } else {
+                HStack(alignment: .top, spacing: Spacing.medium) {
+                    message
+                    Spacer(minLength: 0)
+                    muteButton
+                }
+            }
+        }
+        .card()
+    }
+
+    private var message: some View {
         HStack(alignment: .top, spacing: Spacing.medium) {
             Image(systemName: "heart.fill")
-                .foregroundStyle(KestaColor.signal)
+                .foregroundStyle(KestaColor.inkMuted)
                 .accessibilityHidden(true)
             Text(line)
                 .font(.headline)
                 .foregroundStyle(KestaColor.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Button("Mute", action: mute)
+        }
+    }
+
+    private var muteButton: some View {
+        Button(action: mute) {
+            Text("Mute")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(KestaColor.inkMuted)
-                .frame(minHeight: HitTarget.standard)
-                .accessibilityLabel(Text("Mute heart rate alerts"))
+                .frame(minWidth: HitTarget.session, minHeight: HitTarget.session)
+                .contentShape(.rect)
         }
-        .card()
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Mute heart rate alerts"))
     }
 }
 
@@ -698,7 +723,7 @@ private struct AnnouncementView: View {
             }
         }
         .card()
-        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(KestaColor.signal.opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(KestaColor.inkMuted))
         .accessibilityElement(children: .combine)
     }
 }
@@ -770,7 +795,7 @@ private struct HeartRateReadout: View {
                     .foregroundStyle(KestaColor.ground)
                     .padding(.horizontal, Spacing.xSmall + 2)
                     .padding(.vertical, 1)
-                    .background(KestaColor.inkMuted, in: .rect(cornerRadius: 4))
+                    .background(KestaColor.inkMuted, in: .rect(cornerRadius: Radius.small / 2))
             } else if bpm == nil {
                 Text("waiting for a reading")
                     .font(.unit)
@@ -840,7 +865,7 @@ private struct CountInView: View {
             Spacer()
             ZStack {
                 Text("\(count)")
-                    .font(.display(size: 160))
+                    .displayFont(size: 160)
                     .foregroundStyle(KestaColor.ink)
                     .id(count)
                     .transition(reduceMotion ? .opacity : .asymmetric(
@@ -886,7 +911,6 @@ struct ProgressLine: View {
     }
 }
 
-/// A big in-session control.
 /// While paused, the countdown fades slowly in and out, so a glance says it's stopped.
 private struct PausedPulse: ViewModifier {
     let active: Bool
@@ -902,11 +926,14 @@ private struct PausedPulse: ViewModifier {
     }
 }
 
+/// A big in-session control: one of the three live tiles.
 private struct ControlButton: View {
     let title: LocalizedStringResource
     let symbol: String
     var prominent = false
     var enabled = true
+    /// Why the control is off, for VoiceOver.
+    var disabledHint: LocalizedStringResource?
     let action: () -> Void
 
     var body: some View {
@@ -919,7 +946,7 @@ private struct ControlButton: View {
                     .font(.numeral(.caption, weight: .medium))
                     .contentTransition(.opacity)
             }
-            .frame(maxWidth: .infinity, minHeight: HitTarget.session + Spacing.medium)
+            .frame(maxWidth: .infinity, minHeight: HitTarget.sessionTile)
             .foregroundStyle(prominent ? KestaColor.ground : KestaColor.ink)
             .background(prominent ? KestaColor.ink : KestaColor.surface, in: .rect(cornerRadius: Radius.card))
             .contentShape(.rect(cornerRadius: Radius.card))
@@ -927,6 +954,8 @@ private struct ControlButton: View {
         .buttonStyle(PressScale())
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.35)
+        .accessibilityLabel(Text(title))
+        .accessibilityHint(enabled ? Text(verbatim: "") : Text(disabledHint ?? "Available while the session is running."))
     }
 }
 
@@ -942,8 +971,8 @@ struct PressScale: ButtonStyle {
 extension AdaptationChange {
     var choiceTitle: LocalizedStringResource {
         switch self {
-        case .shortenReps: "Shorter reps"
-        case .extendRecovery: "More rest between reps"
+        case .shortenReps(let percent): "Remaining reps \(percent)% shorter"
+        case .extendRecovery(let seconds): "+\(seconds) s rest between reps"
         }
     }
 }

@@ -7,6 +7,8 @@ struct PendingPlanEdit: Identifiable {
     let id = UUID()
     let title: String
     let result: PlanEditResult
+    /// Which path read the athlete's words, when a model did. `nil` for edits made by hand.
+    var source: CoachSource? = nil
 }
 
 // MARK: - Talk to the plan
@@ -63,7 +65,7 @@ struct AskThePlan: View {
                         }
                     }
                     .foregroundStyle(KestaColor.ground)
-                    .frame(width: 36, height: 36)
+                    .frame(width: HitTarget.standard, height: HitTarget.standard)
                     .background(canSend || state == .reading ? KestaColor.ink : KestaColor.inkFaint, in: .circle)
                 }
                 .buttonStyle(PressableStyle())
@@ -71,8 +73,8 @@ struct AskThePlan: View {
                 .accessibilityLabel(Text("Change the plan"))
             }
             .padding(.leading, Spacing.large)
-            .padding(.trailing, Spacing.small)
-            .padding(.vertical, Spacing.small)
+            .padding(.trailing, Spacing.xSmall)
+            .padding(.vertical, Spacing.xSmall)
             .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
             .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(focused ? KestaColor.inkMuted : KestaColor.hairline))
 
@@ -84,7 +86,7 @@ struct AskThePlan: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity)
             case .reading:
-                Text("Reading that on your iPhone…")
+                Text("Reading that…")
                     .font(.footnote)
                     .foregroundStyle(KestaColor.inkMuted)
                     .transition(.opacity)
@@ -130,7 +132,7 @@ struct AskThePlan: View {
             case .success(let preview):
                 state = .idle
                 text = ""
-                pending = PendingPlanEdit(title: edit.title, result: preview)
+                pending = PendingPlanEdit(title: edit.title, result: preview, source: result.source)
             case .failure(let refusal):
                 state = .message(refusal.message)
             }
@@ -158,6 +160,9 @@ struct PlanChangeSheet: View {
                             .font(.subheadline)
                             .foregroundStyle(KestaColor.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
+                        if let source = pending.source {
+                            SourceBadge(source: source)
+                        }
                     }
                     VStack(spacing: 0) {
                         ForEach(Array(pending.result.revision.changes.prefix(12).enumerated()), id: \.offset) { index, change in
@@ -205,16 +210,27 @@ struct PlanChangeSheet: View {
 
 private struct ChangeRow: View {
     let change: PlanChange
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(alignment: .center, spacing: Spacing.medium) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(change.date, format: .dateTime.weekday(.abbreviated))
-                Text(change.date, format: .dateTime.day().month(.abbreviated))
+        // At accessibility sizes the date sits above the sessions, so names keep the width.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.small))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.medium))
+        layout {
+            Group {
+                if typeSize.isAccessibilitySize {
+                    Text(change.date, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(change.date, format: .dateTime.weekday(.abbreviated))
+                        Text(change.date, format: .dateTime.day().month(.abbreviated))
+                    }
+                    .frame(width: 64, alignment: .leading)
+                }
             }
             .font(.numeral(.subheadline))
             .foregroundStyle(KestaColor.inkMuted)
-            .frame(width: 64, alignment: .leading)
             VStack(alignment: .leading, spacing: Spacing.xSmall) {
                 if let before = change.before {
                     side(before, faded: true, struck: change.after == nil || change.kind == .changed)
@@ -244,7 +260,7 @@ private struct ChangeRow: View {
                 .strikethrough(struck)
             Spacer(minLength: Spacing.small)
             StructureStrip(structure: session.structure)
-                .frame(width: 48, height: 14)
+                .frame(width: 48, height: ShapeSize.week)
                 .accessibilityHidden(true)
             Text("\(session.displayMinutes)′")
                 .font(.numeral(.footnote))
@@ -270,7 +286,7 @@ struct PlanUndoBar: View {
             Text("Plan changed: \(title)")
                 .font(.subheadline)
                 .foregroundStyle(KestaColor.ink)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: Spacing.small)
             Button("Undo", action: onUndo)
                 .font(.subheadline.weight(.semibold))
@@ -422,6 +438,8 @@ extension PlanEdit {
             return String(localized: "\(date.formatted(day)) on the \(String(localized: mode.name).lowercased())")
         case .move(let from, let to):
             return String(localized: "Move \(from.formatted(day)) to \(to.formatted(day))")
+        case .place(let session, let date):
+            return String(localized: "\(String(localized: SessionCopy.name(for: session))) on \(date.formatted(day))")
         case .skip(let from, let through):
             return Calendar.current.isDate(from, inSameDayAs: through)
                 ? String(localized: "Away \(from.formatted(day))")
@@ -444,6 +462,8 @@ extension PlanEditRefusal {
         case .noDays: "Keep at least one day open."
         case .tooShort(let minimum): "Sessions need at least \(minimum) minutes."
         case .nothingToChange: "Your plan already fits that."
+        case .wouldReplaceTest: "That day has a fitness test. Pick another day."
+        case .tooCloseToTest: "Hard work right after a fitness test doesn't leave time to recover. Pick a day further from the test."
         }
     }
 }

@@ -9,7 +9,7 @@ extension LensMachine {
     var name: LocalizedStringResource {
         switch self {
         case .bike: "Bike"
-        case .crossTrainer: "Cross trainer"
+        case .crossTrainer: "Elliptical"
         case .treadmill: "Treadmill"
         }
     }

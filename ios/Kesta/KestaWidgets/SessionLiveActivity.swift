@@ -23,7 +23,8 @@ struct SessionLiveActivity: Widget {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(state.isFinished ? "Session done" : state.step)
                             .font(.system(.subheadline, design: .monospaced, weight: .medium))
-                            .foregroundStyle(state.isWork && !state.isPaused ? Color.signal : Color.inkMuted)
+                            // The strip below carries the signal colour for the live step.
+                            .foregroundStyle(state.isWork && !state.isPaused ? Color.ink : Color.inkMuted)
                             .lineLimit(1)
                         Text(state.isFinished ? context.attributes.title : state.effort)
                             .font(.title3.weight(.semibold))
@@ -93,7 +94,8 @@ private struct LockScreenView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.isFinished ? "Session done" : state.step)
                         .font(.system(.subheadline, design: .monospaced, weight: .medium))
-                        .foregroundStyle(state.isWork && !state.isPaused ? Color.signal : Color.inkMuted)
+                        // The strip below carries the signal colour for the live step.
+                        .foregroundStyle(state.isWork && !state.isPaused ? Color.ink : Color.inkMuted)
                         .lineLimit(1)
                     Text(state.isFinished ? attributes.title : state.effort)
                         .font(.title2.weight(.semibold))

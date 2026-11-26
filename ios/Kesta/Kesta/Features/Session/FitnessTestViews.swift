@@ -43,6 +43,8 @@ struct TestResultCard: View {
     let test: BenchmarkTest
     let record: SessionRecord
     let store: TrainingStore
+    /// Called once the result is saved and VO2 max is updated.
+    var onSave: (FitnessEstimate) -> Void = { _ in }
     @State private var distance = ""
     @State private var minutes = ""
     @State private var seconds = ""
@@ -51,6 +53,7 @@ struct TestResultCard: View {
     @State private var saved: FitnessEstimate?
     @State private var invalid = false
     @FocusState private var focus: InputField?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var usesMetric: Bool { Locale.current.measurementSystem == .metric }
 
@@ -72,9 +75,9 @@ struct TestResultCard: View {
                     }
                     fields
                     if invalid {
-                        Text("That's outside what this test can score. Check the numbers.")
+                        Label("That's outside what this test can score. Check the numbers.", systemImage: "exclamationmark.circle")
                             .font(.footnote)
-                            .foregroundStyle(KestaColor.signal)
+                            .foregroundStyle(KestaColor.ink)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Button("Save result", action: save)
@@ -144,7 +147,8 @@ struct TestResultCard: View {
         }
         let estimate = FitnessEstimate(vo2Max: vo2, source: .benchmark(test), measuredAt: .now)
         if let planned = record.plannedSessionID { store.recordFitness(estimate, fromSession: planned) }
-        withAnimation(.kesta) { saved = estimate }
+        withAnimation(reduceMotion ? nil : .kesta) { saved = estimate }
+        onSave(estimate)
     }
 }
 
@@ -162,7 +166,7 @@ private struct ResultStub: View {
                 .foregroundStyle(KestaColor.inkMuted)
             HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
                 Text(estimate.vo2Max, format: .number.precision(.fractionLength(1)))
-                    .font(.display(size: 64))
+                    .displayFont(size: 64)
                     .foregroundStyle(KestaColor.ink)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)

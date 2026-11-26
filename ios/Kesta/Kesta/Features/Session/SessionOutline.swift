@@ -34,11 +34,14 @@ struct SessionOutline: View {
 
         if let first = warm.first {
             let seconds = warm.map(\.seconds).reduce(0, +)
-            let pickups = warm.dropFirst().filter { $0.effort > first.effort }.count
-            rows.append(Row(
-                title: Text("Warm-up \(SessionCopy.duration(seconds))"),
-                detail: pickups > 0 ? Text("\(Text(first.effort.name)), with \(pickups) pickups") : Text(first.effort.name)
-            ))
+            // Short pickups: a few seconds a little faster, said as what they are.
+            let pickups = warm.dropFirst().filter { $0.effort > first.effort }
+            let detail: Text = if let pickup = pickups.first {
+                Text("\(Text(first.effort.name)), then \(pickups.count) × \(SessionCopy.duration(pickup.seconds)) at \(Text(pickup.effort.name))")
+            } else {
+                Text(first.effort.name)
+            }
+            rows.append(Row(title: Text("Warm-up \(SessionCopy.duration(seconds))"), detail: detail))
         }
 
         if let rep = work.first {

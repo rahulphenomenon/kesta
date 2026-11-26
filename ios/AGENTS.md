@@ -49,14 +49,14 @@ The primary Simulator is **iPhone 18 Pro, iOS 27.2**. This Mac has Apple Intelli
 ## UI quality bar
 
 - **Native iOS 27:** NavigationStack, the system tab bar, sheets with detents. Liquid Glass for navigation chrome only, never on content.
-- **Design system:** the visual language is documented in [`DESIGN.md`](../DESIGN.md) (the coach's whiteboard: board ground, marker ink, coach blue, flat effort markers, the marker underline). Use `DesignSystem` tokens (`KestaColor`, `Font.coachLine`, `Font.notation`, `Spacing`, `HitTarget`) for color, type, spacing and the intensity scale. Color values live only in the asset catalog, with light and dark variants. No raw hex colors or magic numbers in feature code.
+- **Design system:** the visual language is documented in [`DESIGN.md`](../DESIGN.md) (a dark training instrument: near-black ground, warm white ink, a grey ramp for effort, one vermilion signal colour for what is happening now, and the session's shape everywhere). Use `DesignSystem` tokens (`KestaColor`, `.displayFont(size:)`, `Font.figure`, `Font.numeral`, `Font.unit`, `Spacing`, `Radius`, `HitTarget`, `ShapeSize`) for colour, type, spacing and the effort scale. Colour values live only in the asset catalog, dark only. No raw hex colours or magic numbers in feature code.
 - **App icon:** rendered by `ios/Tools/RenderAppIcon.swift`; rerun it after changing the mark, never edit the PNGs by hand.
-- **Intensity:** always shown as a color *plus* an effort word or RPE number, never color alone.
+- **Intensity:** always shown as a grey level and height *plus* an effort word or RPE number, never colour alone.
 - **Accessibility:**
   - Dynamic Type up to AX5 without truncating key data.
   - VoiceOver labels and grouping on every control and data view.
   - Reduce Motion respected.
-  - Hit targets of 44 pt or more, and 60 pt or more for in-session controls.
+  - Hit targets of 44 pt or more (`HitTarget.standard`), and 64 pt or more for in-session controls (`HitTarget.session`); the three live control tiles are 76 pt (`HitTarget.sessionTile`).
 - **Session screen:** readable at arm's length. Monospaced digits for timers. No layout jumps when digits change.
 - **Skills:** before calling a screen done, run it past the `swiftui-pro` checklist and an `ios-design` / `impeccable` critique, and fix what they find.
 

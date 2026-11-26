@@ -140,7 +140,7 @@ struct LinkGlassesView: View {
             .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
             .overlay {
                 RoundedRectangle(cornerRadius: Radius.card)
-                    .strokeBorder(isFailed ? KestaColor.signal : KestaColor.hairline, lineWidth: isFailed ? 1.5 : 1)
+                    .strokeBorder(isFailed ? KestaColor.ink : KestaColor.hairline, lineWidth: isFailed ? 1.5 : 1)
             }
             .accessibilityLabel(Text("Link code"))
             .accessibilityHint(Text("Six letters and digits"))
@@ -150,7 +150,7 @@ struct LinkGlassesView: View {
                     Text(error.message)
                 } icon: {
                     Image(systemName: "exclamationmark.circle")
-                        .foregroundStyle(KestaColor.signal)
+                        .foregroundStyle(KestaColor.ink)
                 }
                 .font(.subheadline)
                 .foregroundStyle(KestaColor.ink)
@@ -163,7 +163,7 @@ struct LinkGlassesView: View {
             }
         }
 
-        Text("Your next bike, cross-trainer and treadmill sessions go to the glasses. Workouts you finish there come back to Kesta.")
+        Text("Your next bike, elliptical and treadmill sessions go to the glasses. Workouts you finish there come back to Kesta.")
             .font(.footnote)
             .foregroundStyle(KestaColor.inkMuted)
             .fixedSize(horizontal: false, vertical: true)
@@ -171,15 +171,11 @@ struct LinkGlassesView: View {
 
     @ViewBuilder private var linked: some View {
         VStack(alignment: .leading, spacing: Spacing.medium) {
-            Image(systemName: "eyeglasses")
-                .font(.system(size: 44, weight: .light))
-                .foregroundStyle(KestaColor.ink)
-                .accessibilityHidden(true)
             Text("Glasses linked")
                 .font(.largeTitle.weight(.semibold))
                 .foregroundStyle(KestaColor.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text("Your next bike, cross-trainer and treadmill sessions are on the glasses now. Workouts you finish there come back to Kesta.")
+            Text("Your next bike, elliptical and treadmill sessions are on the glasses now. Workouts you finish there come back to Kesta.")
                 .font(.body)
                 .foregroundStyle(KestaColor.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)

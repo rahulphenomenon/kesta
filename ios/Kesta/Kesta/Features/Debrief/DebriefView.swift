@@ -24,7 +24,19 @@ struct DebriefView: View {
     @State private var rated = false
     /// While a result is being typed, the bar steps aside so it can't cover the field.
     @State private var editing = false
+    /// A fitness test's result has been saved, so VO2 max is up to date.
+    @State private var testSaved = false
+    /// Leaving a fitness test without its result: asked once, so it is never lost silently.
+    @State private var confirmingLeave: LeaveAction?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// How the athlete is leaving the debrief.
+    private enum LeaveAction {
+        /// Rated, and done.
+        case done
+        /// Saved without a rating.
+        case saveUnrated
+    }
 
     /// Sessions shorter than this can be discarded instead of saved.
     static let discardableSeconds = 120
@@ -45,8 +57,10 @@ struct DebriefView: View {
                         .padding(.top, -Spacing.xSmall)
                 }
 
-                if let test = store.snapshot?.block.sessions.first(where: { $0.id == record.plannedSessionID })?.benchmark {
-                    TestResultCard(test: test, record: record, store: store)
+                if let test = benchmark {
+                    TestResultCard(test: test, record: record, store: store) { _ in
+                        testSaved = true
+                    }
                 }
 
                 if let rating, rated {
@@ -110,9 +124,7 @@ struct DebriefView: View {
                             }
                             Spacer()
                             Button(record.activeSeconds < Self.discardableSeconds ? "Save" : "Save without rating") {
-                                store.complete(record)
-                                onKeep()
-                                onDone()
+                                leave(.saveUnrated)
                             }
                         }
                         .font(.subheadline)
@@ -123,9 +135,17 @@ struct DebriefView: View {
                     .transition(.opacity)
                 } else {
                     // The note keeps writing and saves even if the athlete leaves first.
-                    Button("Done", action: onDone)
-                        .buttonStyle(.primary)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    VStack(alignment: .leading, spacing: Spacing.small) {
+                        if needsTestResult {
+                            Text("Save your test result above to update your VO2 max.")
+                                .font(.footnote)
+                                .foregroundStyle(KestaColor.inkMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Button("Done") { leave(.done) }
+                            .buttonStyle(.primary)
+                    }
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
                 }
             }
             .padding(.horizontal, Spacing.page)
@@ -134,6 +154,43 @@ struct DebriefView: View {
             .animation(reduceMotion ? nil : .kesta, value: rated)
         }
         .sensoryFeedback(.success, trigger: rating)
+        .confirmationDialog("Leave without a result?", isPresented: Binding(
+            get: { confirmingLeave != nil },
+            set: { if !$0 { confirmingLeave = nil } }
+        ), titleVisibility: .visible, presenting: confirmingLeave) { action in
+            Button("Leave without a result", role: .destructive) { finish(action) }
+            Button("Enter the result", role: .cancel) {}
+        } message: { _ in
+            Text("Your VO2 max stays as it is until a test result is saved.")
+        }
+    }
+
+    /// The fitness test this session ran, if it was one.
+    private var benchmark: BenchmarkTest? {
+        store.snapshot?.block.sessions.first(where: { $0.id == record.plannedSessionID })?.benchmark
+    }
+
+    /// A fitness test whose result hasn't been saved yet.
+    private var needsTestResult: Bool { benchmark != nil && !testSaved }
+
+    /// Leaves the debrief, first asking when a test result would be left behind.
+    private func leave(_ action: LeaveAction) {
+        if needsTestResult {
+            confirmingLeave = action
+        } else {
+            finish(action)
+        }
+    }
+
+    private func finish(_ action: LeaveAction) {
+        switch action {
+        case .done:
+            onDone()
+        case .saveUnrated:
+            store.complete(record)
+            onKeep()
+            onDone()
+        }
     }
 
     /// The next planned session that isn't done yet, after this one.
@@ -197,7 +254,7 @@ private struct NextSessionLine: View {
                     .foregroundStyle(KestaColor.inkMuted)
             }
             StructureStrip(structure: session.structure)
-                .frame(height: 20)
+                .frame(height: ShapeSize.row)
         }
         .accessibilityElement(children: .combine)
     }
@@ -206,6 +263,7 @@ private struct NextSessionLine: View {
 /// Whether the workout reached Apple Health. Said only once it has.
 private struct HealthSaveStatus: View {
     let state: LiveSessionModel.HealthWorkout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -215,7 +273,7 @@ private struct HealthSaveStatus: View {
                     Text("Saved to Apple Health")
                 } icon: {
                     Image(systemName: "heart.text.square")
-                        .symbolEffect(.bounce, options: .nonRepeating, value: state)
+                        .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? nil : state)
                 }
             case .failed:
                 Label("Couldn't save to Apple Health. Check Kesta's access in the Health app.", systemImage: "exclamationmark.circle")
@@ -331,7 +389,7 @@ struct SessionReceipt: View {
                 Tally(value: printed ? Double(record.activeSeconds) : 0) {
                     Duration.seconds(Int($0)).formatted(.time(pattern: .minuteSecond))
                 }
-                .font(.display(size: 64))
+                .displayFont(size: 64)
                 .foregroundStyle(KestaColor.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -409,7 +467,7 @@ struct SessionReceipt: View {
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
                     Text(Duration.seconds(adaptation.atSecond), format: .time(pattern: .minuteSecond))
                         .font(.numeral(.footnote))
-                        .foregroundStyle(KestaColor.signal)
+                        .foregroundStyle(KestaColor.inkMuted)
                     Text(adaptation.line)
                         .font(.numeral(.footnote))
                         .foregroundStyle(KestaColor.ink)
@@ -559,10 +617,19 @@ private struct RepRow: View {
                 }
             }
             .frame(height: 4)
-            Text(Duration.seconds(rep.actualSeconds), format: .time(pattern: .minuteSecond))
-                .font(.numeral(.subheadline))
-                .foregroundStyle(KestaColor.ink)
-                .frame(minWidth: 48, alignment: .trailing)
+            Group {
+                if rep.skipped {
+                    // Said in words, not only by the faint bar.
+                    Text("skipped")
+                        .font(.unit)
+                        .foregroundStyle(KestaColor.inkMuted)
+                } else {
+                    Text(Duration.seconds(rep.actualSeconds), format: .time(pattern: .minuteSecond))
+                        .font(.numeral(.subheadline))
+                        .foregroundStyle(KestaColor.ink)
+                }
+            }
+            .frame(minWidth: 48, alignment: .trailing)
             Text(rep.averageHeartRate.map { "\($0)" } ?? "--")
                 .font(.numeral(.subheadline))
                 .foregroundStyle(KestaColor.inkMuted)
@@ -628,15 +695,20 @@ private struct HeartRateTrace: View {
     }
 }
 
-/// Four ratings in a row; the chosen one fills.
+/// Four ratings in a row; the chosen one fills. At accessibility sizes they stack, so each
+/// word stays whole.
 private struct RatingPicker: View {
     let selection: EffortRating?
     let enabled: Bool
     let onSelect: (EffortRating) -> Void
     @Namespace private var namespace
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: Spacing.small) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Spacing.small))
+            : AnyLayout(HStackLayout(spacing: Spacing.small))
+        layout {
             ForEach(EffortRating.allCases, id: \.self) { rating in
                 let selected = rating == selection
                 Button {
@@ -644,8 +716,9 @@ private struct RatingPicker: View {
                 } label: {
                     Text(rating.name)
                         .font(.subheadline.weight(.medium))
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         .minimumScaleFactor(0.7)
+                        .multilineTextAlignment(.center)
                         .foregroundStyle(selected ? KestaColor.ground : KestaColor.ink)
                         .frame(maxWidth: .infinity, minHeight: 52)
                         .background {
@@ -676,6 +749,7 @@ private struct CoachNoteCard: View {
     let note: String?
     let source: CoachSource?
     let adjustment: PlanAdjustment?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.medium) {
@@ -688,7 +762,7 @@ private struct CoachNoteCard: View {
             } else {
                 HStack(spacing: Spacing.small) {
                     Image(systemName: "ellipsis")
-                        .symbolEffect(.variableColor.iterative, options: .repeating)
+                        .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !reduceMotion)
                         .foregroundStyle(KestaColor.inkMuted)
                         .accessibilityHidden(true)
                     Text("Writing your note")
@@ -741,8 +815,8 @@ extension SessionRecord {
     var heartRateUnit: LocalizedStringResource {
         let demo = heartRateProvenance == .demo
         switch (plannedWorkReps > 1, demo) {
-        case (true, true): return "rep bpm · demo"
-        case (true, false): return "rep bpm"
+        case (true, true): return "avg bpm in reps · demo"
+        case (true, false): return "avg bpm in reps"
         case (false, true): return "avg bpm · demo"
         case (false, false): return "avg bpm"
         }

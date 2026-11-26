@@ -10,6 +10,10 @@ enum SessionCopy {
         // Duration and effort sit beside the name everywhere it's shown, so the name says what
         // the session is, not how long or how hard.
         if let test = session.benchmark { return test.title }
+        if session.archetype == .custom {
+            if let name = session.customName, !name.isEmpty { return "\(name)" }
+            return builtName(for: session.structure)
+        }
         guard let first = work.first else { return "Aerobic base" }
         switch session.archetype {
         case .easyAerobic:
@@ -30,7 +34,19 @@ enum SessionCopy {
             return "\(work.count) sprints"
         case .benchmark:
             return "Fitness test"
+        case .custom:
+            return builtName(for: session.structure)
         }
+    }
+
+    /// A name for a built workout that has none: "5 × 3 min" or "Steady 40 min".
+    static func builtName(for structure: SessionStructure) -> LocalizedStringResource {
+        let work = structure.steps.filter { $0.role == .work }
+        guard let first = work.first else { return "Your workout" }
+        if work.count == 1 {
+            return "\(first.effort.name) \(first.seconds / 60) min"
+        }
+        return "\(work.count) × \(duration(first.seconds))"
     }
 
     /// Why this session is in the plan, in one sentence.
@@ -46,6 +62,7 @@ enum SessionCopy {
         case .hills: "Uphill efforts build power with less pounding."
         case .sprintIntervals: "All-out bursts for top-end power."
         case .benchmark: "Measures your cardio fitness, so you can see it change."
+        case .custom: "A workout you built. It counts toward your week, and the plan around it stays as it is."
         }
     }
 

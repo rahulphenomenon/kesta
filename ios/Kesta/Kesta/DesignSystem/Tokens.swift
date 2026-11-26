@@ -24,11 +24,25 @@ enum Radius {
     static let card: CGFloat = 16
 }
 
+/// Session shape heights (DESIGN.md, Session shape).
+enum ShapeSize {
+    /// A plan or session row.
+    static let row: CGFloat = 20
+    /// The width of a row's shape, so every row's shape lines up.
+    static let rowWidth: CGFloat = 56
+    /// Under a day in the week strip.
+    static let week: CGFloat = 14
+    /// Inside a card.
+    static let card: CGFloat = 64
+}
+
 /// Minimum touch target heights (ios/AGENTS.md, Accessibility).
 enum HitTarget {
     static let standard: CGFloat = 44
-    /// In-session controls, used mid-interval with a raised heart rate.
+    /// Any control on the live screen, used mid-interval with a raised heart rate.
     static let session: CGFloat = 64
+    /// The three live control tiles (Easier, Pause, Skip).
+    static let sessionTile: CGFloat = 76
 }
 
 /// Semantic colours, backed by the asset catalog.
@@ -55,7 +69,8 @@ enum KestaColor {
 /// Type roles. All scale with Dynamic Type.
 extension Font {
     /// The one big number on a screen: the countdown, VO2 max, today's minutes. Light SF Mono at
-    /// a fixed size that scales with Dynamic Type.
+    /// a fixed size. A static font can't read Dynamic Type, so views use `.displayFont(size:)`,
+    /// which scales it; `relativeTo` is kept for existing call sites.
     static func display(size: CGFloat, relativeTo style: Font.TextStyle = .largeTitle) -> Font {
         .system(size: size, weight: .light, design: .monospaced)
     }
@@ -81,7 +96,30 @@ extension Animation {
     static let kestaFade = Animation.easeOut(duration: 0.2)
 }
 
+/// The display font, scaled with Dynamic Type like `style`, and capped so the one big number
+/// grows with the text around it without leaving its line.
+private struct DisplayFont: ViewModifier {
+    let size: CGFloat
+    let maxScale: CGFloat
+    @ScaledMetric private var scale: CGFloat
+
+    init(size: CGFloat, relativeTo style: Font.TextStyle, maxScale: CGFloat) {
+        self.size = size
+        self.maxScale = maxScale
+        _scale = ScaledMetric(wrappedValue: 1, relativeTo: style)
+    }
+
+    func body(content: Content) -> some View {
+        content.font(.display(size: size * min(scale, maxScale)))
+    }
+}
+
 extension View {
+    /// The one big number's font (`Font.display`), scaled with Dynamic Type up to `maxScale`.
+    func displayFont(size: CGFloat, relativeTo style: Font.TextStyle = .largeTitle, maxScale: CGFloat = 1.3) -> some View {
+        modifier(DisplayFont(size: size, relativeTo: style, maxScale: maxScale))
+    }
+
     /// A raised card on the ground.
     func card(padding: CGFloat = Spacing.large) -> some View {
         self.padding(padding)

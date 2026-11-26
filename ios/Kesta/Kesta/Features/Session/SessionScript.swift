@@ -118,9 +118,9 @@ enum SessionScript {
     static let oneMinuteLeft = String(localized: "One minute left. Stay smooth.")
 
     static func finished(completed: Int, planned: Int) -> String {
-        guard planned > 1 else { return String(localized: "That's the session done. Well done for showing up.") }
+        guard planned > 1 else { return String(localized: "That's the session done.") }
         return completed >= planned
-            ? String(localized: "That's the session done: all \(planned) reps. Well done.")
+            ? String(localized: "That's the session done: all \(planned) reps.")
             : String(localized: "That's the session done: \(completed) of \(planned) reps. That still counts.")
     }
 

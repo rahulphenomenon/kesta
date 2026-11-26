@@ -36,7 +36,7 @@ struct SessionRow: View {
             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: Spacing.small) }
             HStack(alignment: .center, spacing: Spacing.medium) {
                 StructureStrip(structure: session.structure)
-                    .frame(width: 56, height: 18)
+                    .frame(width: ShapeSize.rowWidth, height: ShapeSize.row)
                     .opacity(session.status == .planned ? 1 : 0.45)
                     .accessibilityHidden(true)
                 Text("\(session.displayMinutes)′")
@@ -51,33 +51,6 @@ struct SessionRow: View {
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityValue(Text("up to \(session.structure.peakEffort.name)"))
-    }
-}
-
-/// An effort level as five small bars filled up to its level, always beside or labelled by its
-/// word for VoiceOver. Never colour alone.
-struct EffortMeter: View {
-    let level: EffortLevel
-    var showsName = false
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
-            HStack(alignment: .bottom, spacing: 2) {
-                ForEach(EffortLevel.allCases, id: \.self) { step in
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(step <= level ? KestaColor.ink : KestaColor.hairline)
-                        .frame(width: 3, height: 4 + CGFloat(step.rawValue) * 2)
-                }
-            }
-            .accessibilityHidden(true)
-            if showsName {
-                Text(level.name)
-                    .font(.subheadline)
-                    .foregroundStyle(KestaColor.inkMuted)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(level.name))
     }
 }
 

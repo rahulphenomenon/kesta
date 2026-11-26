@@ -76,7 +76,7 @@ private struct FitnessHero: View {
             VStack(alignment: .leading, spacing: Spacing.xSmall) {
                 // Counts up to the real value once; the settled number is always the measured one.
                 CountingNumber(value: shown || reduceMotion ? block.startingFitness.vo2Max : 0)
-                    .font(.display(size: dynamicTypeSize.isAccessibilitySize ? 72 : 96))
+                    .displayFont(size: dynamicTypeSize.isAccessibilitySize ? 72 : 96)
                     .foregroundStyle(KestaColor.ink)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
@@ -244,12 +244,11 @@ extension VO2Source {
 }
 
 extension PlanNote {
-    var symbol: String {
+    /// A glyph only where it carries meaning: the health hold. The others are words alone.
+    var symbol: String? {
         switch self {
         case .intensityCappedForHealth: "stethoscope"
-        case .startedAtBeginnerForSafety: "shield"
-        case .sessionTooShortForIntervals: "clock"
-        case .fewerDaysThanRecommended: "calendar"
+        case .startedAtBeginnerForSafety, .sessionTooShortForIntervals, .fewerDaysThanRecommended: nil
         }
     }
 

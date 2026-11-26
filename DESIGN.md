@@ -68,7 +68,7 @@ All colours live in `Resources/Assets.xcassets`, dark values only. Feature code 
 
 | Role | Token | Notes |
 |---|---|---|
-| Display | `Font.display(size:)` | Light SF Mono, 56–160 pt, the one big number |
+| Display | `.displayFont(size:)` | Light SF Mono, 56–160 pt, the one big number; scales with Dynamic Type up to 1.3× |
 | Figures | `Font.figure(_:)` | Light SF Mono for headline stats |
 | Inline numbers | `Font.numeral(_:)` | Dates, durations, labels |
 | Units | `Font.unit` | Lowercase mono caption under a value |
@@ -92,7 +92,7 @@ No weight above semibold. No letter-spaced uppercase eyebrows. Mono labels are l
 - **Chip:** `raised` capsule; selected is ink with ground text.
 - **Receipt:** `surface` paper, mono throughout, dotted rules, a torn zigzag bottom edge. It prints in from the top once (masked reveal, 0.9 s), skipped with Reduce Motion.
 - **Source badge:** mono caption with an icon on every AI output: "on device", "cloud", "built-in rules".
-- **Live controls:** three 76 pt tiles; pause in ink.
+- **Live controls:** three 76 pt tiles (`HitTarget.sessionTile`); pause in ink. Every other control on the live screen is at least 64 pt (`HitTarget.session`).
 
 ## Motion
 

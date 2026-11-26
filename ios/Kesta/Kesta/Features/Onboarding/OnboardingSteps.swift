@@ -95,6 +95,7 @@ struct OnboardingStepView: View {
 
 private struct GoalStep: View {
     @Bindable var model: OnboardingModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: Spacing.medium) {
@@ -106,7 +107,7 @@ private struct GoalStep: View {
             }
             SelectionCard(title: "Come back from a break", detail: "Rebuild steadily after time off.", isSelected: model.goal == .comeBack) { model.goal = .comeBack }
         }
-        .animation(.kesta, value: model.goal)
+        .animation(reduceMotion ? nil : .kesta, value: model.goal)
     }
 }
 
@@ -131,6 +132,7 @@ private struct ModeTile: View {
     let mode: CardioMode
     let isSelected: Bool
     let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
@@ -139,7 +141,7 @@ private struct ModeTile: View {
                     Image(systemName: mode.symbol)
                         .font(.title2)
                         .foregroundStyle(isSelected ? KestaColor.ink : KestaColor.inkMuted)
-                        .symbolEffect(.bounce.up, options: .nonRepeating, value: isSelected)
+                        .symbolEffect(.bounce.up, options: .nonRepeating, value: reduceMotion ? false : isSelected)
                     Spacer(minLength: Spacing.small)
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
@@ -164,7 +166,7 @@ private struct ModeTile: View {
                     .strokeBorder(isSelected ? KestaColor.ink : .clear, lineWidth: 1.5)
             }
             .contentShape(.rect(cornerRadius: Radius.card))
-            .animation(.kesta, value: isSelected)
+            .animation(reduceMotion ? nil : .kesta, value: isSelected)
         }
         .buttonStyle(PressableStyle())
         .sensoryFeedback(.selection, trigger: isSelected)
@@ -174,6 +176,7 @@ private struct ModeTile: View {
 
 private struct RoutineStep: View {
     @Bindable var model: OnboardingModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let lengths = [15, 20, 30, 45, 60, 90]
 
     var body: some View {
@@ -196,7 +199,7 @@ private struct RoutineStep: View {
                     SectionTitle("And usually feels")
                     VStack(spacing: Spacing.medium) {
                         SelectionCard(title: "Easy", detail: "You could chat the whole time.", isSelected: model.usualEffort == .easy) { model.usualEffort = .easy }
-                        SelectionCard(title: "Moderate", detail: "Short sentences, steady breathing.", isSelected: model.usualEffort == .moderate) { model.usualEffort = .moderate }
+                        SelectionCard(title: "Steady", detail: "Short sentences, steady breathing.", isSelected: model.usualEffort == .moderate) { model.usualEffort = .moderate }
                         SelectionCard(title: "Hard", detail: "A few words at a time, at least in parts.", isSelected: model.usualEffort == .hard) { model.usualEffort = .hard }
                     }
                 }
@@ -208,7 +211,7 @@ private struct RoutineStep: View {
                     .transition(.opacity)
             }
         }
-        .animation(.kesta, value: model.sessionsPerWeek > 0)
+        .animation(reduceMotion ? nil : .kesta, value: model.sessionsPerWeek > 0)
     }
 }
 
@@ -281,6 +284,7 @@ private struct FitnessStep: View {
     @FocusState private var focus: InputField?
     @Environment(AppEnvironment.self) private var environment
     @State private var reading = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: Spacing.medium) {
@@ -327,7 +331,7 @@ private struct FitnessStep: View {
                     .transition(.opacity)
             }
         }
-        .animation(.kesta, value: model.fitnessAnswer)
+        .animation(reduceMotion ? nil : .kesta, value: model.fitnessAnswer)
         .environment(\.inputOrder, [.cooperDistance, .mileMinutes, .mileSeconds, .labValue].filter(isShown))
     }
 
@@ -376,6 +380,7 @@ private struct BodyStep: View {
     @Bindable var model: OnboardingModel
     @FocusState private var focus: InputField?
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
@@ -423,7 +428,7 @@ private struct BodyStep: View {
             }
 
             VStack(alignment: .leading, spacing: Spacing.medium) {
-                Toggle(isOn: $model.knowsHeartRates.animation(.kesta)) {
+                Toggle(isOn: $model.knowsHeartRates.animation(reduceMotion ? nil : .kesta)) {
                     VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                         Text("I know my heart rates")
                             .font(.headline)
@@ -463,7 +468,8 @@ private struct BodyStep: View {
 
     @ViewBuilder private var imperialHeight: some View {
         NumberField(label: "Height", text: $model.heightFeet, unit: "ft", field: .height, focus: $focus)
-        NumberField(label: "", text: $model.heightInches, unit: "in", field: .heightInches, focus: $focus)
+        // The unit says inches on screen; VoiceOver hears the whole name.
+        NumberField(label: "", text: $model.heightInches, unit: "in", field: .heightInches, focus: $focus, spokenLabel: "Height, inches")
     }
 
     private var fieldOrder: [InputField] {
@@ -530,6 +536,7 @@ private struct ScheduleStep: View {
 
 private struct HealthStep: View {
     @Bindable var model: OnboardingModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
@@ -566,7 +573,7 @@ private struct HealthStep: View {
                 .foregroundStyle(KestaColor.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .animation(.kesta, value: model.health.hasFlag)
+        .animation(reduceMotion ? nil : .kesta, value: model.health.hasFlag)
     }
 }
 
@@ -602,14 +609,17 @@ struct SectionTitle: View {
 }
 
 struct Notice: View {
-    let symbol: String
+    /// A glyph that carries meaning, or `nil` for words alone.
+    let symbol: String?
     let text: LocalizedStringResource
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
-            Image(systemName: symbol)
-                .foregroundStyle(KestaColor.ink)
-                .accessibilityHidden(true)
+            if let symbol {
+                Image(systemName: symbol)
+                    .foregroundStyle(KestaColor.ink)
+                    .accessibilityHidden(true)
+            }
             Text(text)
                 .font(.subheadline)
                 .foregroundStyle(KestaColor.ink)
@@ -712,7 +722,7 @@ extension CardioMode {
         case .rower: "figure.rower"
         case .skiErg: "figure.skiing.crosscountry"
         case .elliptical: "figure.elliptical"
-        case .airBike: "fan"
+        case .airBike: "figure.indoor.cycle"
         case .walkHike: "figure.hiking"
         case .swim: "figure.pool.swim"
         }

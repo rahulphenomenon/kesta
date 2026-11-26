@@ -47,7 +47,7 @@ struct StepScaffold<Content: View>: View {
         .background(KestaColor.ground)
         .onAppear {
             guard !appeared else { return }
-            withAnimation(.kesta.delay(0.12)) { appeared = true }
+            withAnimation(reduceMotion ? nil : .kesta.delay(0.12)) { appeared = true }
         }
         .onPreferenceChange(EditingFieldKey.self) { value in
             withAnimation(reduceMotion ? nil : .kestaFade) { editing = value }
@@ -135,6 +135,7 @@ struct SelectionCard: View {
     var allowsMultiple = false
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
@@ -156,7 +157,7 @@ struct SelectionCard: View {
                     .font(.title3)
                     .foregroundStyle(isSelected ? KestaColor.ink : KestaColor.inkFaint)
                     .contentTransition(.symbolEffect(.replace))
-                    .symbolEffect(.bounce, options: .nonRepeating, value: isSelected)
+                    .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? false : isSelected)
                     .accessibilityHidden(true)
             }
             .padding(Spacing.large)
@@ -188,6 +189,7 @@ struct ChoiceChip: View {
     var isNumeric = true
     var accessibilityName: LocalizedStringResource?
     let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
@@ -198,7 +200,7 @@ struct ChoiceChip: View {
                 .frame(minWidth: HitTarget.standard, minHeight: HitTarget.standard)
                 .background(isSelected ? KestaColor.ink : KestaColor.raised, in: .capsule)
                 .contentShape(.capsule)
-                .animation(.kesta, value: isSelected)
+                .animation(reduceMotion ? nil : .kesta, value: isSelected)
         }
         .buttonStyle(PressableStyle())
         .sensoryFeedback(.selection, trigger: isSelected)
@@ -276,6 +278,7 @@ struct CountStepper: View {
 struct WeekdayPicker: View {
     @Binding var selection: Set<Int>
     private let calendar = Calendar.current
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let order = Self.weekOrder(calendar)
@@ -298,7 +301,7 @@ struct WeekdayPicker: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(PressableStyle())
-                .animation(.kesta, value: isOn)
+                .animation(reduceMotion ? nil : .kesta, value: isOn)
                 .sensoryFeedback(.selection, trigger: isOn)
                 .accessibilityLabel(Text(calendar.weekdaySymbols[weekday - 1]))
                 .accessibilityValue(isOn ? Text("Open") : Text("Ruled out"))
@@ -340,13 +343,15 @@ struct NumberField: View {
     var allowsDecimal = false
     let field: InputField
     var focus: FocusState<InputField?>.Binding
+    /// What VoiceOver says when the visible label is shorter or empty.
+    var spokenLabel: LocalizedStringResource?
 
     var body: some View {
         let isFocused = focus.wrappedValue == field
         HStack(spacing: Spacing.small) {
             // The field fills the row, so a tap anywhere on it lands in the field itself. The
             // label is drawn over the field's empty leading side and lets taps through.
-            TextField(text: $text, prompt: Text(verbatim: "–").foregroundStyle(KestaColor.inkFaint)) { Text(label) }
+            TextField(text: $text, prompt: Text(verbatim: "–").foregroundStyle(KestaColor.inkFaint)) { Text(spokenLabel ?? label) }
                 .keyboardType(allowsDecimal ? .decimalPad : .numberPad)
                 .multilineTextAlignment(.trailing)
                 .font(.numeral(.title3))

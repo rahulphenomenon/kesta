@@ -23,7 +23,7 @@ final class LiveSessionModel {
     enum HeartSource: Equatable {
         /// Kesta's simulator, for demos. Always labelled demo.
         case demo
-        /// A paired Apple Watch or heart-rate-sensing AirPods, through an Apple Health workout.
+        /// Heart-rate AirPods or a Bluetooth heart-rate strap, through an Apple Health workout.
         case health
         /// None: the session coaches by feel.
         case none
@@ -236,7 +236,7 @@ final class LiveSessionModel {
         if health.access == .asked { heartSource = .health }
     }
 
-    /// Starts an Apple Health workout: it supplies measured heart rate when a Watch or AirPods
+    /// Starts an Apple Health workout: it supplies measured heart rate when heart-rate AirPods or a Bluetooth strap
     /// are connected, keeps the session running with the phone locked, and saves the workout.
     /// Demo heart rate is never written to Health.
     private func startRecording(recovered: HKWorkoutSession? = nil) {
@@ -381,7 +381,7 @@ final class LiveSessionModel {
     /// Keeps the route on this phone for the session's map.
     func keepRoute(for record: SessionRecord) {
         guard let route, measuredDistance else { return }
-        RouteStore.save(route.route.map(\.coordinate), for: record.id)
+        RouteStore.save(route.route, for: record.id)
     }
 
     // MARK: - The loop

@@ -21,24 +21,32 @@ struct SessionLiveActivity: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(state.step)
+                        Text(state.isFinished ? "Session done" : state.step)
                             .font(.system(.subheadline, design: .monospaced, weight: .medium))
-                            .foregroundStyle(state.isWork ? Color.signal : .secondary)
-                        Text(state.effort)
+                            .foregroundStyle(state.isWork && !state.isPaused ? Color.signal : Color.inkMuted)
+                            .lineLimit(1)
+                        Text(state.isFinished ? context.attributes.title : state.effort)
                             .font(.title3.weight(.semibold))
+                            .foregroundStyle(Color.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                     .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     StepClock(state: state)
-                        .font(.system(size: 34, weight: .light, design: .monospaced))
+                        .font(.system(size: 36, weight: .light, design: .monospaced))
+                        .foregroundStyle(state.isPaused ? Color.inkMuted : Color.ink)
                         .multilineTextAlignment(.trailing)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(maxWidth: 120, alignment: .trailing)
                         .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 8) {
-                        StepStrip(bars: state.bars, current: state.current, isFinished: state.isFinished)
-                            .frame(height: 14)
+                        StepStrip(bars: state.bars, current: state.current, isFinished: state.isFinished, isPaused: state.isPaused)
+                            .frame(height: 16)
                         NextLine(state: state)
                     }
                     .padding(.horizontal, 4)
@@ -46,13 +54,16 @@ struct SessionLiveActivity: Widget {
             } compactLeading: {
                 Text(state.isFinished ? "Done" : state.step)
                     .font(.system(.caption, design: .monospaced, weight: .semibold))
-                    .foregroundStyle(state.isWork ? Color.signal : .primary)
+                    .foregroundStyle(state.isWork && !state.isPaused ? Color.signal : Color.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
+                    .padding(.leading, 2)
             } compactTrailing: {
                 StepClock(state: state)
                     .font(.system(.body, design: .monospaced))
-                    .frame(maxWidth: 52)
+                    .foregroundStyle(state.isPaused ? Color.inkMuted : Color.ink)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 52, alignment: .trailing)
             } minimal: {
                 if let end = state.stepEnd, !state.isPaused, !state.isFinished {
                     ProgressView(timerInterval: state.stepStart...end, countsDown: true) {
@@ -63,11 +74,11 @@ struct SessionLiveActivity: Widget {
                     .progressViewStyle(.circular)
                     .tint(state.isWork ? Color.signal : Color.ink)
                 } else {
-                    Image(systemName: state.isPaused ? "pause.fill" : "figure.run")
-                        .foregroundStyle(state.isWork ? Color.signal : .primary)
+                    Image(systemName: state.isPaused ? "pause.fill" : "checkmark")
+                        .foregroundStyle(Color.ink)
                 }
             }
-            .keylineTint(state.isWork ? Color.signal : Color.ink)
+            .keylineTint(state.isWork && !state.isPaused ? Color.signal : Color.inkMuted)
         }
     }
 }
@@ -77,35 +88,43 @@ private struct LockScreenView: View {
     let state: SessionActivityAttributes.ContentState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.isFinished ? "Session done" : state.step)
                         .font(.system(.subheadline, design: .monospaced, weight: .medium))
-                        .foregroundStyle(state.isWork ? Color.signal : Color.inkMuted)
+                        .foregroundStyle(state.isWork && !state.isPaused ? Color.signal : Color.inkMuted)
+                        .lineLimit(1)
                     Text(state.isFinished ? attributes.title : state.effort)
                         .font(.title2.weight(.semibold))
                         .foregroundStyle(Color.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
-                Spacer()
+                Spacer(minLength: 8)
                 if !state.isFinished {
                     StepClock(state: state)
-                        .font(.system(size: 44, weight: .light, design: .monospaced))
+                        .font(.system(size: 48, weight: .light, design: .monospaced))
                         .foregroundStyle(state.isPaused ? Color.inkMuted : Color.ink)
                         .multilineTextAlignment(.trailing)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(maxWidth: 150, alignment: .trailing)
                 }
             }
-            StepStrip(bars: state.bars, current: state.current, isFinished: state.isFinished)
-                .frame(height: 18)
-            HStack {
+            StepStrip(bars: state.bars, current: state.current, isFinished: state.isFinished, isPaused: state.isPaused)
+                .frame(height: 22)
+            HStack(alignment: .firstTextBaseline) {
                 NextLine(state: state)
-                Spacer()
+                Spacer(minLength: 8)
                 Text(attributes.title)
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(Color.inkMuted)
+                    .lineLimit(1)
             }
         }
-        .padding(16)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
     }
 }
 
@@ -153,6 +172,7 @@ private struct StepStrip: View {
     let bars: [SessionActivityAttributes.Bar]
     let current: Int
     let isFinished: Bool
+    var isPaused = false
 
     var body: some View {
         Canvas { context, size in
@@ -163,16 +183,19 @@ private struct StepStrip: View {
             var x: CGFloat = 0
             for (index, bar) in bars.enumerated() {
                 let width = max(usable * bar.weight / total, 1)
-                let height = size.height * (0.3 + 0.175 * CGFloat(bar.effort))
+                // The app's effort heights (EffortLevel.profileHeight), recovery to very hard.
+                let heights: [CGFloat] = [0.28, 0.42, 0.6, 0.82, 1]
+                let height = size.height * heights[min(max(bar.effort, 0), 4)]
                 let rect = CGRect(x: x, y: size.height - height, width: width, height: height)
                 let color: Color = if isFinished || index < current {
                     Color.inkFaint.opacity(0.5)
                 } else if index == current {
-                    Color.signal
+                    isPaused ? Color.ink : Color.signal
                 } else {
                     Self.color(for: bar.effort)
                 }
-                context.fill(Path(roundedRect: rect, cornerRadius: min(1.5, width / 2)), with: .color(color))
+                let radius = min(size.height > 18 ? 2 : 1.5, width / 2)
+                context.fill(Path(roundedRect: rect, cornerRadii: RectangleCornerRadii(topLeading: radius, bottomLeading: 0.5, bottomTrailing: 0.5, topTrailing: radius)), with: .color(color))
                 x += width + gap
             }
         }

@@ -1,0 +1,261 @@
+import Charts
+import SwiftUI
+import TrainingKit
+
+/// VO2 max over the block: the latest value as the screen's one big number, every estimate as a
+/// point with its source, and the block's target as a dashed line. Only recorded estimates are
+/// drawn; the line never runs past the last one.
+struct FitnessSection: View {
+    let points: [FitnessEstimate]
+    let target: Double
+    let block: TrainingBlock
+    let nextTest: PlannedSession?
+
+    private var current: FitnessEstimate { points.last ?? block.startingFitness }
+    private var first: FitnessEstimate? { points.count > 1 ? points.first : nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xLarge) {
+            VStack(alignment: .leading, spacing: Spacing.large) {
+                VStack(alignment: .leading, spacing: Spacing.xxSmall) {
+                    Text(ProgressCopy.vo2(current.vo2Max))
+                        .font(.display(size: 88))
+                        .foregroundStyle(KestaColor.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .contentTransition(.numericText(value: current.vo2Max))
+                    Text("vo2 max · ml/kg/min")
+                        .font(.unit)
+                        .foregroundStyle(KestaColor.inkMuted)
+                }
+                StatRow {
+                    if let first {
+                        Stat(value: ProgressCopy.change(current.vo2Max - first.vo2Max), unit: "since \(first.measuredAt.formatted(ProgressCopy.shortDate).lowercased())")
+                    }
+                    Stat(value: ProgressCopy.vo2(target), unit: targetUnit)
+                }
+                Text("\(Text(current.source.sentence)), \(Text(current.measuredAt, format: ProgressCopy.shortDate)).")
+                    .font(.footnote)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("VO2 max \(ProgressCopy.vo2(current.vo2Max)). \(Text(current.source.sentence)), \(Text(current.measuredAt, format: ProgressCopy.shortDate))."))
+            .accessibilityValue(changeText)
+
+            VStack(alignment: .leading, spacing: Spacing.medium) {
+                FitnessChart(points: points, target: target, start: chartStart, end: chartEnd, nextTest: nextTest?.date)
+                    .frame(height: 200)
+                if let nextLine {
+                    Text(nextLine)
+                        .font(.subheadline)
+                        .foregroundStyle(KestaColor.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            if points.count > 1 {
+                estimateRows
+            }
+        }
+    }
+
+    /// "target by 4 feb", the block's last day.
+    private var targetUnit: LocalizedStringResource {
+        guard let end = block.endDate else { return "target" }
+        return "target by \(end.formatted(ProgressCopy.shortDate).lowercased())"
+    }
+
+    private var changeText: Text {
+        guard let first else { return Text("Target \(ProgressCopy.vo2(target))") }
+        return Text("\(ProgressCopy.change(current.vo2Max - first.vo2Max)) since \(Text(first.measuredAt, format: ProgressCopy.shortDate)). Target \(ProgressCopy.vo2(target)).")
+    }
+
+    /// When the next point will come from.
+    private var nextLine: LocalizedStringResource? {
+        let starts = points.count == 1
+        guard let nextTest, let test = nextTest.benchmark else {
+            return starts ? "This is where your plan starts. A fitness test adds the next point." : nil
+        }
+        let name = String(localized: test.title).lowercased()
+        if Calendar.current.isDateInToday(nextTest.date) {
+            return starts ? "This is where your plan starts. Today's \(name) adds the next point." : "Today's \(name) adds the next point."
+        }
+        if Calendar.current.isDateInTomorrow(nextTest.date) {
+            return starts ? "This is where your plan starts. Tomorrow's \(name) adds the next point." : "Tomorrow's \(name) adds the next point."
+        }
+        let day = nextTest.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        return starts
+            ? "This is where your plan starts. Your \(name) on \(day) adds the next point."
+            : "Your next \(name), on \(day), adds the next point."
+    }
+
+    /// Newest first, one hairline row each.
+    private var estimateRows: some View {
+        VStack(alignment: .leading, spacing: Spacing.xSmall) {
+            ProgressLabel(title: "every estimate")
+            VStack(spacing: 0) {
+                ForEach(Array(points.reversed().enumerated()), id: \.offset) { index, estimate in
+                    if index > 0 { Hairline() }
+                    EstimateRow(estimate: estimate, isCurrent: index == 0)
+                }
+            }
+        }
+    }
+
+    /// The whole block, with a few days either side so the end points aren't cut.
+    private var chartStart: Date {
+        let start = min(block.startDate, points.first?.measuredAt ?? block.startDate)
+        return Calendar.current.date(byAdding: .day, value: -3, to: start) ?? start
+    }
+
+    private var chartEnd: Date {
+        let blockEnd = block.endDate ?? Calendar.current.date(byAdding: .day, value: block.weeks.count * 7, to: block.startDate) ?? block.startDate
+        let end = max(blockEnd, points.last?.measuredAt ?? blockEnd)
+        return Calendar.current.date(byAdding: .day, value: 3, to: end) ?? end
+    }
+}
+
+private struct EstimateRow: View {
+    let estimate: FitnessEstimate
+    let isCurrent: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let stacked = dynamicTypeSize.isAccessibilitySize
+        AdaptiveRow(stacked: stacked) {
+            Text(estimate.measuredAt, format: ProgressCopy.shortDate)
+                .font(.numeral(.subheadline))
+                .foregroundStyle(KestaColor.inkMuted)
+                .frame(minWidth: stacked ? nil : 72, alignment: .leading)
+            Text(estimate.source.rowLabel)
+                .font(.body)
+                .foregroundStyle(isCurrent ? KestaColor.ink : KestaColor.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+            if !stacked { Spacer(minLength: Spacing.small) }
+            Text(ProgressCopy.vo2(estimate.vo2Max))
+                .font(.numeral(.body))
+                .foregroundStyle(isCurrent ? KestaColor.ink : KestaColor.inkMuted)
+        }
+        .padding(.vertical, Spacing.medium)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The estimates as points joined by a line, over the whole block. The plot draws in once from
+/// the left; still with Reduce Motion.
+struct FitnessChart: View {
+    let points: [FitnessEstimate]
+    let target: Double
+    let start: Date
+    let end: Date
+    let nextTest: Date?
+    @State private var drawn = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Chart {
+            RuleMark(y: .value("Target", target))
+                .foregroundStyle(KestaColor.inkMuted)
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                .annotation(position: .top, alignment: .leading, spacing: Spacing.xSmall) {
+                    Text("target")
+                        .font(.unit)
+                        .foregroundStyle(KestaColor.inkMuted)
+                }
+                .accessibilityLabel(Text("Target"))
+                .accessibilityValue(Text(ProgressCopy.vo2(target)))
+
+            // Where the next point will come from: a day, never a value.
+            if let nextTest, nextTest > (points.last?.measuredAt ?? .distantPast) {
+                RuleMark(x: .value("Next test", nextTest))
+                    .foregroundStyle(KestaColor.inkFaint)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                    .annotation(position: .leading, alignment: .bottom, spacing: Spacing.xSmall) {
+                        Text("next test")
+                            .font(.unit)
+                            .foregroundStyle(KestaColor.inkMuted)
+                    }
+                    .accessibilityLabel(Text("Next fitness test"))
+                    .accessibilityValue(Text(nextTest, format: ProgressCopy.shortDate))
+            }
+
+            ForEach(Array(points.enumerated()), id: \.offset) { index, estimate in
+                LineMark(x: .value("Date", estimate.measuredAt), y: .value("VO2 max", estimate.vo2Max))
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                let isCurrent = index == points.count - 1
+                PointMark(x: .value("Date", estimate.measuredAt), y: .value("VO2 max", estimate.vo2Max))
+                    .symbolSize(isCurrent ? 90 : 40)
+                    .foregroundStyle(isCurrent ? KestaColor.ink : KestaColor.inkMuted)
+                    // Labels lean inward at the ends, so the plot's edges never cut them.
+                    .annotation(position: .top, alignment: index == 0 ? .leading : (isCurrent ? .trailing : .center), spacing: Spacing.xSmall) {
+                        Text(estimate.source.chartLabel)
+                            .font(.unit)
+                            .foregroundStyle(isCurrent ? KestaColor.ink : KestaColor.inkMuted)
+                            .fixedSize()
+                    }
+                    .accessibilityLabel(Text("\(Text(estimate.measuredAt, format: ProgressCopy.shortDate)), \(Text(estimate.source.rowLabel))"))
+                    .accessibilityValue(Text(ProgressCopy.vo2(estimate.vo2Max)))
+            }
+        }
+        .chartXScale(domain: start...end)
+        .chartYScale(domain: yDomain)
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 3)) { _ in
+                AxisValueLabel(format: ProgressCopy.shortDate, centered: false)
+                    .font(.unit)
+                    .foregroundStyle(KestaColor.inkFaint)
+            }
+        }
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { _ in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 1))
+                    .foregroundStyle(KestaColor.hairline)
+                AxisValueLabel()
+                    .font(.unit)
+                    .foregroundStyle(KestaColor.inkFaint)
+            }
+        }
+        .chartPlotStyle { plot in
+            plot.mask(alignment: .leading) {
+                Rectangle().scaleEffect(x: drawn ? 1 : 0, anchor: .leading)
+            }
+        }
+        // Axis labels share the width of the plot, so they stop growing past xxxLarge; the
+        // estimates are also listed as rows below, which keep growing.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .onAppear {
+            guard !drawn else { return }
+            if reduceMotion {
+                drawn = true
+            } else {
+                withAnimation(.easeOut(duration: 0.9).delay(0.15)) { drawn = true }
+            }
+        }
+    }
+
+    /// Room around the values and the target, so labels clear the edges.
+    private var yDomain: ClosedRange<Double> {
+        let values = points.map(\.vo2Max) + [target]
+        let low = (values.min() ?? target) - 3
+        let high = (values.max() ?? target) + 3
+        return low.rounded(.down)...high.rounded(.up)
+    }
+}
+
+#Preview("Fitness, two tests") {
+    let start = Calendar.current.date(byAdding: .day, value: -40, to: .now) ?? .now
+    let points = [
+        FitnessEstimate(vo2Max: 38.4, source: .nonExercise, measuredAt: start),
+        FitnessEstimate(vo2Max: 40.2, source: .benchmark(.cooper12Minute), measuredAt: Calendar.current.date(byAdding: .day, value: 2, to: start) ?? start),
+        FitnessEstimate(vo2Max: 42.0, source: .benchmark(.cooper12Minute), measuredAt: .now),
+    ]
+    ScrollView {
+        FitnessChart(points: points, target: 43, start: start, end: Calendar.current.date(byAdding: .day, value: 56, to: start) ?? start, nextTest: nil)
+            .frame(height: 200)
+            .padding()
+    }
+    .background(KestaColor.ground)
+}

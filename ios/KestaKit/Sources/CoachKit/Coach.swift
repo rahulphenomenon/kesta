@@ -22,6 +22,10 @@ public protocol Coach: Sendable {
     /// The coach's note after a session: what it did and what comes next. Falls back to a template.
     func debriefNote(_ context: DebriefContext) async -> CoachResult<String>
 
+    /// The athlete's words about their plan as one edit the rules can check, or `nil` when the
+    /// request isn't one Kesta can make. On-device first. Falls back to `nil`.
+    func interpretPlanEdit(_ request: PlanEditRequest) async -> CoachResult<PlanEdit?>
+
     /// A spoken cue rendered by Gemini text-to-speech, as WAV audio. `nil` when the cloud voice
     /// is off, offline, or the request fails: the caller then speaks with the iPhone's voice.
     /// Each call is one cloud request, so callers cache the result.

@@ -51,37 +51,6 @@ struct PerforatedRule: View {
     }
 }
 
-extension ReceiptPaper {
-    @MainActor static var receipt: ReceiptPaper { ReceiptPaper(tooth: Spacing.small, radius: Radius.small) }
-}
-
-/// Receipt paper: a surface with a torn zigzag bottom edge.
-nonisolated struct ReceiptPaper: Shape {
-    /// The width of one tooth of the torn edge.
-    let tooth: CGFloat
-    let radius: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        Path { path in
-            let bottom = rect.maxY - tooth / 2
-            path.move(to: CGPoint(x: rect.minX, y: bottom))
-            path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + radius))
-            path.addQuadCurve(to: CGPoint(x: rect.minX + radius, y: rect.minY), control: CGPoint(x: rect.minX, y: rect.minY))
-            path.addLine(to: CGPoint(x: rect.maxX - radius, y: rect.minY))
-            path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY + radius), control: CGPoint(x: rect.maxX, y: rect.minY))
-            path.addLine(to: CGPoint(x: rect.maxX, y: bottom))
-            let count = max(Int((rect.width / tooth).rounded()), 1)
-            let step = rect.width / CGFloat(count)
-            for index in 0..<count {
-                let x = rect.maxX - CGFloat(index) * step
-                path.addLine(to: CGPoint(x: x - step / 2, y: rect.maxY))
-                path.addLine(to: CGPoint(x: x - step, y: bottom))
-            }
-            path.closeSubpath()
-        }
-    }
-}
-
 /// A small block in an effort's grey at its height, beside the effort's word. Never colour alone.
 struct EffortTag: View {
     let level: EffortLevel

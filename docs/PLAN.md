@@ -53,6 +53,22 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - Restoring from the account shows onboarding for a moment before the plan appears.
   - Benchmarks are mentioned in onboarding copy ("a fitness test later") and land on Nov 27.
 
+### Nov 26 notes (evening): full pass on function, flows, design, security and reliability
+
+Built on both open PRs (#2 merged into #3's branch). **Nothing here was compiled or run:** this pass had no Mac, and hosted macOS runners have no Xcode 27. TrainingKit and SessionKit were built and tested on Linux (Swift 6.4.3, 108 tests pass); the Firestore rules were tested in the local emulator (26 checks pass); app code was syntax-checked and reviewed by hand and by an independent pass for compile errors.
+
+- **Done:**
+  - **Sync rework** (ARCHITECTURE.md §6): finished sessions, fitness and built workouts are one document each under `history`, `fitness` and `workouts` and merge by ID; blocks carry `revision`, only go up, and are never deleted; a plan made on this iPhone while the account has another waits for the athlete's choice on Today; live listeners; retries on foreground. Fixed data loss: a new plan after reinstall or a slow restore deleted the account's history; clearing the health flag wiped history; saves while locked failed; an unreadable plan file was overwritten; Undo reverted glasses completions.
+  - **Glasses:** a result can't mark the wrong session done, the plan changes only after the import commits, a landed import stops retrying, linking stops waiting after 15 s offline, and the rules stop re-linking from an old claim.
+  - **Built workouts:** builder, library, five starting points, run now, save, or put in the plan with preview and Undo (TRAINING.md §3, "Workouts the athlete builds"). Train anyway on rest days. Workouts outside the plan show on their day.
+  - **Plan states:** missed sessions say so and can't start late; a later session can move to today under the rules; end of block offers the next; Start over is Start a new plan and keeps history.
+  - **Progress:** records on every machine (Kesta, glasses, Apple Health), VO2 max projection with range, Riegel race predictions, Apple Health VO2 max history, resting heart rate and heart-rate recovery, easy and hard time this week, all sessions.
+  - **Design pass:** one signal colour per screen, hit targets, the big number scales with Dynamic Type, Reduce Motion everywhere, AX layouts, VoiceOver labels, a fitness test result can't be lost, plain-word copy, no decorative icons.
+- **Not verified (needs a Mac):** an Xcode 27 build with no warnings, every new screen in the Simulator (Workouts, the builder, Progress sections, the two-plans card, end of block, missed state), and a two-device sync run. The Firestore rules need deploying to the dev project (`firebase deploy --only firestore:rules`) before the new sync works there.
+- **Open:**
+  - Lens side of the link fixes: echo `plannedSessionId` from the workout in each result, reuse one result ID per finished workout on retry, and delete `lensLinks/{code}` once linked (shared format change, rule 6).
+  - The fitness band (FRIEND percentiles), Sign in with Apple ("Keep your progress"), editing weight and heart rates after onboarding, and switching machine on the start screen.
+
 ### Nov 26 notes (later)
 
 - **Done:**

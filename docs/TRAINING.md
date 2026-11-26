@@ -73,6 +73,15 @@ The athlete can change machines, days, days a week, the long day and the longest
 
 The model only proposes one of these edits; the rules decide, and the athlete sees the change before it applies, with Undo.
 
+### Workouts the athlete builds
+
+The athlete can build a workout (one machine; a warm-up, a main set of one steady effort or reps in up to 5 sets, a cool-down) and run it now, save it, or put it in the plan. The athlete chooses; the rules still apply, and say what they changed:
+- Hard work gets a warm-up of 8 minutes or more (ending with two 20-second pickups) and a cool-down of 5 minutes or more (§2).
+- The health-screen cap applies (§6), and Very hard reps become Hard below the intermediate level (§2 level gates).
+- Recovery is never above Steady. The builder keeps every value in range (reps 1–30, reps of 10 s to 30 min, recoveries up to 10 min, sessions up to about 4 hours).
+- In the plan, it takes the place of that day's session or fills a free day inside the block; never over a fitness test, never on a finished day or the past, and hard work keeps a clear day from every other hard session and from a test.
+- A built workout never moves the plan's progression: rating one "too hard" doesn't change the next 4 × 4, and a replan keeps it where the athlete put it. A session done outside the plan never changes the plan either.
+
 ## 4. Progression and adaptation
 
 **Block structure:** 6–12 weeks, in three phases: base (more L2–L3, introduce intervals), build (raise hard minutes), peak (quality over volume). A lighter week every 3rd or 4th week reduces volume by 30–40%.
@@ -132,6 +141,12 @@ Weeks with a fitness test are **measurement weeks**: the test counts toward the 
 - **Fitness band:** we show the user's VO2 max as a band for their age and sex, using the FRIEND registry reference percentiles (Kaminsky et al., *Mayo Clin Proc* 2015). Encode the table from the primary source with a citation, and never have the AI generate it.
 - **Target VO2 max** for a block is set by the rules engine from level and block length: about +1.5 to 4 ml/kg/min over 8–12 weeks, larger for untrained users and smaller for trained ones. It is shown as a *target, not a promise*. The AI may explain it but not set it.
 - **The AI never invents** VO2 max values, percentiles, "fitness ages" or projections. These all come from formulas and tables.
+
+**Forecasts** (code only, labelled as projections, not promises):
+- **VO2 max trend:** a least-squares line through measured values only (lab, fitness tests, Apple Health) from the last 12 weeks, needing at least 3 values over at least 3 weeks, projected at most 12 weeks past the latest value. The range is an 80% prediction interval, never narrower than ±1. The rate is held to 0.6 ml/kg/min a week either way: Helgerud et al. (*MSSE* 2007) reported 55.5 → 60.5 in 8 weeks of 4 × 4, about 0.6 a week, among the largest gains reported; a steeper line is noise between estimates, and the app says when it was held.
+- **Race times:** Riegel's formula, T₂ = T₁ × (D₂/D₁)^1.06 (Riegel, *Am Sci* 1981), from the run closest in distance within the last 6 months, only within 4× (or ¼) of its distance and for efforts of 3.5 minutes to 4 hours.
+
+**Records** are real workouts, never estimates: per machine, the longest, the farthest and the fastest average over a workout of at least 10 minutes (and 1 km on foot or on the erg, 400 m in the pool, 5 km on a bike). Distances faster than a believable average for the sport (for example 7 m/s running) are ignored as glitches. Demo readings never count.
 
 **Fitness tests in the plan:**
 - The block's **first and last sessions** are fitness tests. The first is skipped when the starting fitness already comes from a lab value or a recent test.

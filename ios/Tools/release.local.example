@@ -1,0 +1,11 @@
+# Copy to ios/Tools/release.local (git-ignored) and fill in. ios/Tools/release.sh reads it.
+# Nothing here belongs in git: the App Store app's identity stays on your Mac.
+
+# The App Store app's bundle ID. The widget extension uses "<this>.widgets".
+KESTA_BUNDLE_ID=app.kesta.ios
+# Your Apple Developer team ID.
+KESTA_TEAM_ID=XXXXXXXXXX
+# The version shown on the App Store. Must be higher than the last version you shipped.
+KESTA_VERSION=1.0
+# The production GoogleService-Info.plist, from the Firebase iOS app registered with KESTA_BUNDLE_ID.
+KESTA_FIREBASE_PLIST=$HOME/Secrets/kesta/GoogleService-Info.plist

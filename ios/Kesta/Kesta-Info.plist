@@ -11,6 +11,9 @@
 		<string>location</string>
 		<string>workout-processing</string>
 	</array>
+	<!-- Kesta only uses the system's HTTPS, so App Store Connect asks no export questions. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>UILaunchScreen</key>
 	<dict>
 		<!-- The launch screen matches the first screen's ground, so launch has no white flash. -->

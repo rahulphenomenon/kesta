@@ -49,6 +49,8 @@ GoogleService-Info.plist
 .firebaserc
 firebase-debug.log
 *.secrets.xcconfig
+# The App Store app's identity and production Firebase config path (ios/Tools/release.sh)
+ios/Tools/release.local
 .env
 .env.*
 

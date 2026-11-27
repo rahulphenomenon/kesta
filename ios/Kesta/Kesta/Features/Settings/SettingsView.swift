@@ -8,6 +8,8 @@ struct SettingsView: View {
     let systemCheck: SystemCheckModel
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingStartOver = false
+    @State private var confirmingDelete = false
+    @State private var deletion: Deletion = .idle
     @Environment(AppEnvironment.self) private var environment
     private var developer: Bindable<DeveloperSettings> { Bindable(environment.developerSettings) }
     private var preferences: Bindable<Preferences> { Bindable(environment.preferences) }
@@ -27,6 +29,14 @@ struct SettingsView: View {
 
                     SettingsGroup("heart rate", footer: "When your heart rate stays out of the step's range, Kesta says so and shows it, at most once a minute.") {
                         ToggleRow(title: "Heart-rate alerts", isOn: preferences.heartRateAlerts)
+                    }
+
+                    SettingsGroup("coaching", footer: "On: your answers, plan, session summaries and spoken lines go to Google's Gemini through Firebase, for richer plans and a natural voice. Off: everything stays on this iPhone. The training rules decide every number either way.") {
+                        ToggleRow(title: "Cloud coaching", isOn: Binding {
+                            environment.preferences.cloudCoaching == true
+                        } set: { allowed in
+                            environment.preferences.cloudCoaching = allowed
+                        })
                     }
 
                     if environment.health.isAvailable {
@@ -79,6 +89,13 @@ struct SettingsView: View {
                             .foregroundStyle(KestaColor.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.vertical, Spacing.medium)
+                        if let privacy = environment.remoteConfig.values.privacyPolicy {
+                            Hairline()
+                            Link(destination: privacy) {
+                                ChevronRow(title: "Privacy policy")
+                            }
+                            .buttonStyle(.plain)
+                        }
                         if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
                             Hairline()
                             ValueRow(title: "Version", value: "\(version)")
@@ -87,6 +104,21 @@ struct SettingsView: View {
 
                     SettingsGroup("plan", footer: "Answer the questions again for a new plan. Your history and records stay.") {
                         ActionRow(title: "Start a new plan", destructive: true) { confirmingStartOver = true }
+                    }
+
+                    SettingsGroup("your data", footer: deletion.footer) {
+                        if deletion == .deleting {
+                            HStack(spacing: Spacing.small) {
+                                ProgressView()
+                                Text("Deleting your data")
+                                    .font(.body)
+                                    .foregroundStyle(KestaColor.inkMuted)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: HitTarget.standard, alignment: .leading)
+                            .accessibilityElement(children: .combine)
+                        } else {
+                            ActionRow(title: "Delete all data", destructive: true) { confirmingDelete = true }
+                        }
                     }
 
                     #if DEBUG
@@ -127,6 +159,7 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .disabled(deletion == .deleting)
                 }
             }
             .confirmationDialog("Start a new plan?", isPresented: $confirmingStartOver, titleVisibility: .visible) {
@@ -138,8 +171,43 @@ struct SettingsView: View {
             } message: {
                 Text("You'll build a new plan from a few questions. Finished sessions, fitness tests and records stay.")
             }
+            .confirmationDialog("Delete all your data?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button("Delete all data", role: .destructive, action: deleteEverything)
+                Button("Keep my data", role: .cancel) {}
+            } message: {
+                Text("Your plan, sessions, fitness tests, records, built workouts and linked glasses go from this iPhone and your account. This can't be undone. Workouts saved to Apple Health stay there.")
+            }
+            .interactiveDismissDisabled(deletion == .deleting)
         }
         .presentationBackground(KestaColor.ground)
+    }
+
+    /// Where Delete all data stands, said under the row.
+    private enum Deletion: Equatable {
+        case idle
+        case deleting
+        case failed(AppEnvironment.DeletionError)
+
+        var footer: LocalizedStringResource {
+            switch self {
+            case .idle, .deleting: "Removes everything Kesta keeps about you, here and in your account."
+            case .failed(.offline): "You're offline. Deleting needs a connection, so nothing is left behind. Try again when you're back online."
+            case .failed(.incomplete): "Some of your data couldn't be deleted. Try again."
+            }
+        }
+    }
+
+    private func deleteEverything() {
+        deletion = .deleting
+        Task {
+            do throws(AppEnvironment.DeletionError) {
+                try await environment.deleteEverything()
+                deletion = .idle
+                dismiss()
+            } catch {
+                deletion = .failed(error)
+            }
+        }
     }
 
     private func clearanceBinding(for profile: AthleteProfile) -> Binding<Bool> {

@@ -267,6 +267,16 @@ final class TrainingStore {
         onChange?(nil, .local)
     }
 
+    /// Removes everything this iPhone holds: the plan, history, fitness and built workouts. Used
+    /// when the athlete deletes their data, after the account's copy is gone, so nothing is sent.
+    func eraseAll() {
+        snapshot = nil
+        lastEdit = nil
+        carried = ([], [], [])
+        isUnreadable = false
+        try? FileManager.default.removeItem(at: fileURL)
+    }
+
     // MARK: - Built workouts
 
     /// Adds a workout to the library, or updates it.

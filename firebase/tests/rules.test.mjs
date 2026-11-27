@@ -25,7 +25,7 @@ await check('block v1 refused', assertFails(setDoc(doc(alice, `users/alice/block
 await check('block with history field refused', assertFails(setDoc(doc(alice, `users/alice/blocks/${blockId}`), { ...block(5), history: [] })));
 await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'users/alice/blocks/OLD'), { schemaVersion: 1, block: { id: 'OLD' } }));
 await check('block from before revisions replaced', assertSucceeds(setDoc(doc(alice, 'users/alice/blocks/OLD'), { ...block(1), block: { id: 'OLD', revision: 1 } })));
-await check('block delete refused', assertFails(deleteDoc(doc(alice, `users/alice/blocks/${blockId}`))));
+await check('other user cannot delete block', assertFails(deleteDoc(doc(bob, `users/alice/blocks/${blockId}`))));
 await check('other user cannot read block', assertFails(getDoc(doc(bob, `users/alice/blocks/${blockId}`))));
 await check('other user cannot write block', assertFails(setDoc(doc(bob, `users/alice/blocks/B2`), { ...block(1), block: { id: 'B2', revision: 1 } })));
 
@@ -34,7 +34,6 @@ await check('history create', assertSucceeds(setDoc(doc(alice, 'users/alice/hist
 await check('history update (note)', assertSucceeds(setDoc(doc(alice, 'users/alice/history/S1'), item('session', { record: { id: 'S1' }, note: 'x' }))));
 await check('history id mismatch refused', assertFails(setDoc(doc(alice, 'users/alice/history/S2'), item('session', { record: { id: 'S9' } }))));
 await check('history extra key refused', assertFails(setDoc(doc(alice, 'users/alice/history/S3'), { ...item('session', { record: { id: 'S3' } }), evil: 1 })));
-await check('history delete refused', assertFails(deleteDoc(doc(alice, 'users/alice/history/S1'))));
 await check('other user cannot read history', assertFails(getDoc(doc(bob, 'users/alice/history/S1'))));
 await check('fitness create', assertSucceeds(setDoc(doc(alice, 'users/alice/fitness/123-health'), item('estimate', { vo2Max: 44.2 }))));
 await check('fitness out of range refused', assertFails(setDoc(doc(alice, 'users/alice/fitness/124-health'), item('estimate', { vo2Max: 400 }))));
@@ -52,6 +51,13 @@ await check('lens asks to link', assertSucceeds(setDoc(doc(lens, 'lensLinks/K7P2
 }
 await check('lens unlinks', assertSucceeds(deleteDoc(doc(lens, 'lenses/lens1'))));
 await check('old owner cannot recreate the link', assertFails(setDoc(doc(alice, 'lenses/lens1'), { ownerUid: 'alice', linkCode: 'K7P2QD', linkedAt: serverTimestamp() })));
+
+// Deleting all data: the owner can delete every document under the account; nobody else can.
+await check('other user cannot delete history', assertFails(deleteDoc(doc(bob, 'users/alice/history/S1'))));
+await check('other user cannot delete account', assertFails(deleteDoc(doc(bob, 'users/alice'))));
+await check('owner deletes history', assertSucceeds(deleteDoc(doc(alice, 'users/alice/history/S1'))));
+await check('owner deletes block', assertSucceeds(deleteDoc(doc(alice, `users/alice/blocks/${blockId}`))));
+await check('owner deletes account', assertSucceeds(deleteDoc(doc(alice, 'users/alice'))));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 await env.cleanup();

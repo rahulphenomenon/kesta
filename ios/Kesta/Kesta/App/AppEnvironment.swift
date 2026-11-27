@@ -19,7 +19,7 @@ final class AppEnvironment {
     let planSync: PlanSync
     let lens: LensSync
     let health = HealthService()
-    let preferences = Preferences()
+    let preferences: Preferences
     let coach: any Coach
     /// A session that was running when Kesta last closed, to pick up or save.
     var interruptedSession = SessionJournal.load()
@@ -37,6 +37,8 @@ final class AppEnvironment {
         let remoteConfig = RemoteConfigService()
         let connectivity = ConnectivityMonitor()
         let developerSettings = DeveloperSettings()
+        let preferences = Preferences()
+        self.preferences = preferences
         let activity = AppActivity()
         self.activity = activity
         let training = TrainingStore()
@@ -62,7 +64,7 @@ final class AppEnvironment {
         self.coach = FirebaseCoach(
             ai: ai,
             environment: CoachEnvironment(
-                configuration: { await Self.coachConfiguration(remoteConfig: remoteConfig, developerSettings: developerSettings) },
+                configuration: { await Self.coachConfiguration(remoteConfig: remoteConfig, developerSettings: developerSettings, preferences: preferences) },
                 isForeground: { await activity.isForeground },
                 isOnline: { await connectivity.isOnline }
             )
@@ -90,6 +92,46 @@ final class AppEnvironment {
             }
         }
         _ = await (appCheckVerified, configFetched)
+    }
+
+    enum DeletionError: Error, Equatable {
+        /// Deleting needs the server, to be sure nothing is left there.
+        case offline
+        /// Part of the account may be left; trying again finishes the job.
+        case incomplete
+    }
+
+    /// Deletes everything Kesta holds about the athlete: the account's documents, the linked
+    /// glasses, the account itself, and this iPhone's copy. Workouts saved to Apple Health stay
+    /// there, where the athlete manages them. Then a fresh, empty account starts, so the app
+    /// opens on onboarding.
+    func deleteEverything() async throws(DeletionError) {
+        guard connectivity.isOnline else { throw .offline }
+        if let uid = account.uid {
+            // Nothing more is sent while the account is emptied.
+            planSync.signOut()
+            lens.signOut()
+            do {
+                try await AccountDeletion.deleteData(uid: uid)
+            } catch {
+                // What's left syncs again, so a second try starts from a whole account.
+                await recoverAfterReconnect()
+                throw UserStore.map(error) == .unavailable ? .offline : .incomplete
+            }
+            store.signOut()
+            await account.deleteAccount()
+        }
+        training.eraseAll()
+        SessionJournal.clear()
+        interruptedSession = nil
+        try? FileManager.default.removeItem(at: CueVoice.defaultDirectory)
+        if let uid = await account.signInIfNeeded() {
+            await store.ensureAccountDocument(uid: uid)
+            if case .ready = store.state {
+                await planSync.start(uid: uid)
+                lens.start(uid: uid)
+            }
+        }
     }
 
     /// Retries whatever failed for lack of network each time the device comes back online.
@@ -141,18 +183,21 @@ final class AppEnvironment {
 
     /// The coach's routing configuration right now: Remote Config values plus the developer route.
     func coachConfiguration() -> CoachConfiguration {
-        Self.coachConfiguration(remoteConfig: remoteConfig, developerSettings: developerSettings)
+        Self.coachConfiguration(remoteConfig: remoteConfig, developerSettings: developerSettings, preferences: preferences)
     }
 
-    private static func coachConfiguration(remoteConfig: RemoteConfigService, developerSettings: DeveloperSettings) -> CoachConfiguration {
+    /// Nothing reaches the cloud unless the athlete allowed it: without that, every task runs
+    /// on device (or falls back to the rules' own words) and the iPhone's voice speaks.
+    private static func coachConfiguration(remoteConfig: RemoteConfigService, developerSettings: DeveloperSettings, preferences: Preferences) -> CoachConfiguration {
         let values = remoteConfig.values
+        let cloudAllowed = preferences.cloudCoaching == true
         return CoachConfiguration(
             cloudModel: values.cloudModel,
             fastCloudModel: values.fastCloudModel,
             routing: values.routing,
-            routingOverride: developerSettings.routingOverride,
+            routingOverride: cloudAllowed ? developerSettings.routingOverride : .forceOnDevice,
             adaptBudget: values.adaptBudget,
-            speechModel: values.speechModel,
+            speechModel: cloudAllowed ? values.speechModel : "",
             speechVoice: values.speechVoice.isEmpty ? "Kore" : values.speechVoice
         )
     }

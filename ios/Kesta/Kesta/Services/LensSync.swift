@@ -116,6 +116,19 @@ final class LensSync {
         })
     }
 
+    /// Forgets the account: listeners stop and the glasses list empties. Used when the athlete
+    /// deletes their data; `start(uid:)` begins again with the next account.
+    func signOut() {
+        stop()
+        uid = nil
+        lenses = []
+        sessions = []
+        hasLoaded = false
+        listenerFailed = false
+        importing = []
+        stations = Self.stations(for: nil)
+    }
+
     private func stop() {
         listeners.forEach { $0.cancel() }
         listeners = []

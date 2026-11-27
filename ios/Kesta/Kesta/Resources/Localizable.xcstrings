@@ -792,6 +792,9 @@
     "All-out bursts for top-end power." : {
 
     },
+    "Allow and build my plan" : {
+
+    },
     "An estimate from a published formula, %@." : {
 
     },
@@ -832,6 +835,9 @@
 
     },
     "Apple Intelligence is off" : {
+
+    },
+    "Apple's on-device model writes your plan's shape and coaching notes, or Kesta's own words where this iPhone doesn't have Apple Intelligence. The iPhone's voice speaks." : {
 
     },
     "As far as you can" : {
@@ -888,9 +894,6 @@
 
     },
     "Build" : {
-
-    },
-    "Build my plan" : {
 
     },
     "Building your plan" : {
@@ -967,10 +970,16 @@
         }
       }
     },
+    "Cloud coaching" : {
+
+    },
     "Cloud model" : {
 
     },
     "Coach said: %@" : {
+
+    },
+    "Coaching from the cloud?" : {
 
     },
     "Codes never use I, O, 0 or 1." : {
@@ -1048,6 +1057,15 @@
 
     },
     "Delete" : {
+
+    },
+    "Delete all data" : {
+
+    },
+    "Delete all your data?" : {
+
+    },
+    "Deleting your data" : {
 
     },
     "Dense short reps keep you close to your maximum for longer." : {
@@ -1483,7 +1501,13 @@
     "Keep it" : {
 
     },
+    "Keep it on this iPhone" : {
+
+    },
     "Keep linked" : {
+
+    },
+    "Keep my data" : {
 
     },
     "Keep my plan" : {
@@ -1513,6 +1537,9 @@
     "Kesta isn't a medical device and doesn't give medical advice. Stop and get help if you have chest pain, unusual breathlessness, dizziness or palpitations." : {
 
     },
+    "Kesta never uses your data for ads or sells it. You can change this any time in Settings." : {
+
+    },
     "Kesta plans interval sessions like this one, fits them to your week, and coaches you through every rep." : {
 
     },
@@ -1523,6 +1550,9 @@
 
     },
     "Kesta uses the midpoint and labels the result an estimate." : {
+
+    },
+    "Kesta's coach can use Google's Gemini models for richer plans and a natural voice, or stay on this iPhone. Your training rules are the same either way." : {
 
     },
     "Lab test" : {
@@ -1560,6 +1590,9 @@
 
     },
     "Leave without a result?" : {
+
+    },
+    "Lines Kesta speaks during sessions, to make the voice" : {
 
     },
     "Link" : {
@@ -1769,6 +1802,9 @@
     "On-device model" : {
 
     },
+    "On: your answers, plan, session summaries and spoken lines go to Google's Gemini through Firebase, for richer plans and a natural voice. Off: everything stays on this iPhone. The training rules decide every number either way." : {
+
+    },
     "One" : {
 
     },
@@ -1880,6 +1916,9 @@
     "Pregnancy" : {
 
     },
+    "Privacy policy" : {
+
+    },
     "Progress" : {
 
     },
@@ -1969,6 +2008,9 @@
 
     },
     "Remote Config" : {
+
+    },
+    "Removes everything Kesta keeps about you, here and in your account." : {
 
     },
     "Rep %lld in ten seconds." : {
@@ -2132,6 +2174,9 @@
     "Sends one short request through the hybrid router, in this order:" : {
 
     },
+    "Sent to Google, through Firebase" : {
+
+    },
     "Series" : {
 
     },
@@ -2193,6 +2238,9 @@
 
     },
     "Skip this step" : {
+
+    },
+    "Some of your data couldn't be deleted. Try again." : {
 
     },
     "Start" : {
@@ -2644,6 +2692,9 @@
     "Which days are open" : {
 
     },
+    "Without it" : {
+
+    },
     "Workouts" : {
 
     },
@@ -2671,6 +2722,9 @@
     "You're offline. Connect to the internet, then try again." : {
 
     },
+    "You're offline. Deleting needs a connection, so nothing is left behind. Try again when you're back online." : {
+
+    },
     "Your VO2 max stays as it is until a test result is saved." : {
 
     },
@@ -2683,6 +2737,9 @@
           }
         }
       }
+    },
+    "Your answers here: goal, machines, schedule, age, sex, height, weight, fitness and the safety check" : {
+
     },
     "Your best recent time." : {
 
@@ -2722,6 +2779,12 @@
 
     },
     "Your plan stays as it is. A workout done here counts toward your week and your records." : {
+
+    },
+    "Your plan, and summaries of finished sessions: times, effort and heart rate" : {
+
+    },
+    "Your plan, sessions, fitness tests, records, built workouts and linked glasses go from this iPhone and your account. This can't be undone. Workouts saved to Apple Health stay there." : {
 
     },
     "Your plan. VO2 max now %@. Target %@ in %lld weeks." : {
@@ -2855,6 +2918,9 @@
 
     },
     "coach voice" : {
+
+    },
+    "coaching" : {
 
     },
     "coming up" : {
@@ -3328,6 +3394,9 @@
       }
     },
     "workout" : {
+
+    },
+    "your data" : {
 
     },
     "yours" : {

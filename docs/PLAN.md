@@ -53,6 +53,24 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - Restoring from the account shows onboarding for a moment before the plan appears.
   - Benchmarks are mentioned in onboarding copy ("a fitness test later") and land on Nov 27.
 
+### Nov 27 notes (later): App Store readiness
+
+The iPhone app will ship as an update to an existing App Store app, renamed Kesta. See [`RELEASE.md`](RELEASE.md) for testing and releasing.
+
+- **Done:**
+  - **Delete all data** (Settings), as Guideline 5.1.1(v) requires. It deletes the linked glasses, every document under the account, the account itself and this iPhone's copy, then starts a fresh account. The rules now let owners delete their own documents, with tests.
+  - **Consent before cloud AI**, as Guideline 5.1.2(i) requires:
+    - a last onboarding step says what goes to Gemini and lets the athlete keep everything on the iPhone, and Settings → Coaching changes it;
+    - without consent, every task runs on device and the iPhone's voice speaks.
+  - **Privacy:** a policy (`docs/PRIVACY.md`, linked from Settings through Remote Config), a privacy manifest, and the no-export-encryption flag.
+  - **Release:** the bundle ID is one setting (`KESTA_BUNDLE_ID`). `ios/Tools/release.sh` archives and uploads with the App Store identity and the production Firebase config, both kept in a git-ignored `release.local`.
+- **Not verified:** the new onboarding step and Delete all data in the Simulator. This Mac was overloaded (load average above 100), so the Simulator wouldn't respond to input. Both build, and the rules tests cover deletion.
+- **Open:**
+  - The production Firebase project.
+  - A TestFlight build.
+  - Sign in with Apple, so progress moves to a new iPhone.
+  - Crash reporting beyond Xcode Organizer.
+
 ### Nov 27 notes: everything in one PR, verified on a Mac
 
 PRs #3 and #4 are folded into #2's branch (`ios/session-loop-and-redesign`), which now holds all of the iPhone work.

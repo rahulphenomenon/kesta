@@ -1,57 +1,140 @@
 import SwiftUI
 import TrainingKit
 
-/// Every step of a session, written the way a coach writes it on the board.
+/// Every step of a session, the way a coach writes it.
 struct SessionDetailView: View {
-    let session: PlannedSession
+    private let initial: PlannedSession
+    let store: TrainingStore
+
+    init(session: PlannedSession, store: TrainingStore) {
+        initial = session
+        self.store = store
+    }
+
+    /// The session as stored now, so a change (such as the test) shows at once.
+    private var session: PlannedSession {
+        store.snapshot?.block.sessions.first { $0.id == initial.id } ?? initial
+    }
+
+    @State private var drawn = false
+    @State private var pending: PendingPlanEdit?
+    @State private var refusal: LocalizedStringResource?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.xLarge) {
-                VStack(alignment: .leading, spacing: Spacing.medium) {
+            VStack(alignment: .leading, spacing: Spacing.xxLarge) {
+                // What it is and what it's for.
+                VStack(alignment: .leading, spacing: Spacing.small) {
+                    SessionKicker(session: session)
+                    Text(SessionCopy.name(for: session))
+                        .font(.largeTitle.weight(.semibold))
+                        .foregroundStyle(KestaColor.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
                     Text(SessionCopy.purpose(of: session.archetype))
                         .font(.body)
                         .foregroundStyle(KestaColor.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
-                    HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
-                        Text("\(session.structure.totalMinutes) min")
-                            .font(.notation(.headline))
-                            .foregroundStyle(KestaColor.ink)
-                        EffortTag(level: session.structure.peakEffort)
-                        Text(session.mode.name)
-                            .font(.subheadline)
-                            .foregroundStyle(KestaColor.inkMuted)
-                    }
-                    .accessibilityElement(children: .combine)
                 }
 
-                StructureStrip(structure: session.structure, animated: true)
-                    .frame(height: 96)
-
-                VStack(alignment: .leading, spacing: Spacing.medium) {
-                    Text("The session")
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(KestaColor.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    VStack(spacing: 0) {
-                        ForEach(Array(SessionSection.sections(of: session.structure).enumerated()), id: \.offset) { index, section in
-                            if index > 0 { Divider().overlay(KestaColor.hairline) }
-                            SectionRow(section: section)
-                        }
+                // Its shape, how long, how hard.
+                VStack(alignment: .leading, spacing: Spacing.small) {
+                    MorphingShape(structure: session.structure, grown: drawn || reduceMotion)
+                        .frame(height: 140)
+                    HStack {
+                        Text(verbatim: "0′")
+                        Spacer()
+                        Text("\(session.structure.totalMinutes)′")
                     }
-                    .padding(.horizontal, Spacing.large)
-                    .background(KestaColor.panel, in: .rect(cornerRadius: 16))
+                    .font(.unit)
+                    .foregroundStyle(KestaColor.inkFaint)
+                    .accessibilityHidden(true)
+                    MinutesAndPeak(minutes: session.displayMinutes, peak: session.structure.peakEffort)
+                        .padding(.top, Spacing.small)
+                }
+
+                if session.benchmark != nil {
+                    TestChooser(session: session, store: store)
+                }
+
+                // What you'll do, part by part.
+                VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                    GroupLabel("the session", trailing: "\(session.structure.totalMinutes) min")
+                    StepBreakdown(structure: session.structure, details: true)
                 }
 
                 EffortGuide(level: session.structure.peakEffort)
             }
-            .padding(.horizontal, Spacing.large)
-            .padding(.bottom, Spacing.xLarge)
+            .padding(.horizontal, Spacing.page)
+            .padding(.top, Spacing.small)
+            .padding(.bottom, Spacing.huge)
         }
         .background(KestaColor.ground)
-        .navigationTitle(Text(SessionCopy.name(for: session)))
-        .navigationSubtitle(DayLabel.text(for: session.date))
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(.hidden, for: .tabBar)
+        .safeAreaBar(edge: .bottom) {
+            if session.status == .planned, canStart {
+                StartSessionButton(session: session, store: store)
+                    .padding(.horizontal, Spacing.page)
+                    .padding(.bottom, Spacing.small)
+            } else if session.status == .planned, isLater {
+                VStack(spacing: Spacing.small) {
+                    if let refusal {
+                        Text(refusal)
+                            .font(.footnote)
+                            .foregroundStyle(KestaColor.inkMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Button("Do it today instead", action: moveToToday)
+                        .buttonStyle(.secondary)
+                }
+                .padding(.horizontal, Spacing.page)
+                .padding(.bottom, Spacing.small)
+            }
+        }
+        .sheet(item: $pending) { pending in
+            PlanChangeSheet(pending: pending) {
+                store.apply(pending.result, title: pending.title)
+            }
+        }
+        .task {
+            // The shape grows in once the zoom has settled.
+            guard !reduceMotion, !drawn else { return }
+            try? await Task.sleep(for: .milliseconds(250))
+            withAnimation(.kesta) { drawn = true }
+        }
+    }
+}
+
+extension SessionDetailView {
+    /// Sessions start on their day; a missed one is never made up later (TRAINING.md §4). Debug
+    /// builds can start any session, to review the session screens without waiting for the day.
+    private var canStart: Bool {
+        #if DEBUG
+        true
+        #else
+        Calendar.current.isDateInToday(session.date)
+        #endif
+    }
+
+    /// A session still to come, which can be moved to today under the plan's rules.
+    private var isLater: Bool {
+        session.date > Calendar.current.startOfDay(for: .now).addingTimeInterval(86_399)
+    }
+
+    /// Moves the session to today, through the same rules and preview as any plan change: no
+    /// hard days back to back, and not onto a day that already has a session.
+    private func moveToToday() {
+        let edit = PlanEdit.move(session: session.date, to: .now)
+        switch store.preview(edit) {
+        case .success(let result):
+            refusal = nil
+            pending = PendingPlanEdit(title: edit.title, result: result)
+        case .failure(let reason):
+            refusal = reason.message
+        }
     }
 }
 
@@ -81,81 +164,76 @@ enum SessionSection {
         if !coolDown.isEmpty { sections.append(.coolDown(seconds: coolDown.map(\.seconds).reduce(0, +))) }
         return sections
     }
-}
 
-private struct SectionRow: View {
-    let section: SessionSection
-
-    var body: some View {
-        HStack(alignment: .top, spacing: Spacing.medium) {
-            Capsule()
-                .fill(marker.color)
-                .frame(width: 4)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Spacing.xxSmall) {
-                Text(title)
-                    .font(.headline)
-                    .foregroundStyle(KestaColor.ink)
-                Text(detail)
-                    .font(.subheadline)
-                    .foregroundStyle(KestaColor.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
+    /// How long the part takes, rests included. A step the athlete ends counts as its planned time.
+    var seconds: Int {
+        switch self {
+        case .warmUp(let seconds, _), .coolDown(let seconds): seconds
+        case .main(let block): block.flattened.map(\.seconds).reduce(0, +)
         }
-        .padding(.vertical, Spacing.medium)
-        .accessibilityElement(children: .combine)
     }
 
-    private var marker: EffortLevel {
-        switch section {
+    /// The hardest effort in this part.
+    var effort: EffortLevel {
+        switch self {
         case .warmUp: .easy
         case .coolDown: .recovery
         case .main(let block): block.flattened.map(\.effort).max() ?? .easy
         }
     }
 
-    private var title: LocalizedStringResource {
-        switch section {
-        case .warmUp(let seconds, _):
-            "Warm-up, \(SessionCopy.duration(seconds))"
-        case .coolDown(let seconds):
-            "Cool-down, \(SessionCopy.duration(seconds))"
+    var title: LocalizedStringResource {
+        switch self {
+        case .warmUp:
+            "Warm-up"
+        case .coolDown:
+            "Cool-down"
         case .main(.step(let step)):
-            "\(SessionCopy.duration(step.seconds)) \(step.effort.name)"
+            switch step.measure {
+            case .time: "Continuous"
+            case .distance(let meters): "\(SessionCopy.distance(meters))"
+            case .open: "As far as you can"
+            }
         case .main(.repeated(let count, let blocks, _)):
             if case .step(let step)? = blocks.first, blocks.count == 1 {
-                "\(count) × \(SessionCopy.duration(step.seconds)) \(step.effort.name)"
+                "\(count) × \(SessionCopy.duration(step.seconds))"
             } else if case .repeated(let innerCount, let innerBlocks, _)? = blocks.first, case .step(let work)? = innerBlocks.first {
-                "\(count) sets of \(innerCount) × \(SessionCopy.duration(work.seconds)) \(work.effort.name)"
+                "\(count) sets of \(innerCount) × \(SessionCopy.duration(work.seconds))"
             } else {
                 "\(count) sets"
             }
         }
     }
 
-    private var detail: LocalizedStringResource {
-        switch section {
+    var detail: LocalizedStringResource {
+        switch self {
         case .warmUp(_, let pickups):
-            pickups > 0 ? "Easy, ending with \(pickups) short pickups to Steady." : "Easy."
+            pickups > 0 ? "Easy, ending with \(pickups) short pickups: 20 seconds a little faster." : "Easy, building gently."
         case .coolDown:
             "Recovery effort. Let your breathing settle."
+        case .main(.step(let step)) where step.endsByAthlete:
+            "Tap Done when you finish."
         case .main(.step):
-            "Hold it steady from start to finish."
+            "Hold it even from start to finish."
         case .main(.repeated(_, let blocks, let rest)):
             if case .repeated(_, _, let innerRest?)? = blocks.first {
                 if let rest {
-                    "\(SessionCopy.duration(innerRest.seconds)) \(innerRest.effort.name) between reps, \(SessionCopy.duration(rest.seconds)) \(rest.effort.name) between sets."
+                    "\(SessionCopy.duration(innerRest.seconds)) \(innerRest.effort.word) between reps, \(SessionCopy.duration(rest.seconds)) \(rest.effort.word) between sets."
                 } else {
-                    "\(SessionCopy.duration(innerRest.seconds)) \(innerRest.effort.name) between reps."
+                    "\(SessionCopy.duration(innerRest.seconds)) \(innerRest.effort.word) between reps."
                 }
             } else if let rest {
-                "\(SessionCopy.duration(rest.seconds)) \(rest.effort.name) between each."
+                "\(SessionCopy.duration(rest.seconds)) \(rest.effort.word) between each."
             } else {
                 "Back to back."
             }
         }
     }
+}
+
+private extension EffortLevel {
+    /// The effort's name inside a sentence: "easy", "very hard".
+    var word: String { String(localized: name).lowercased() }
 }
 
 extension StepRole {
@@ -174,38 +252,14 @@ private struct EffortGuide: View {
     let level: EffortLevel
 
     var body: some View {
-        HStack(alignment: .top, spacing: Spacing.medium) {
-            Circle()
-                .fill(level.color)
-                .frame(width: 12, height: 12)
-                .padding(.top, Spacing.xSmall)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Spacing.xxSmall) {
-                Text("How \(level.name) feels")
-                    .font(.headline)
-                    .foregroundStyle(KestaColor.ink)
-                Text(level.feel)
-                    .font(.subheadline)
-                    .foregroundStyle(KestaColor.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        VStack(alignment: .leading, spacing: Spacing.medium) {
+            GroupLabel("how \(String(localized: level.name).lowercased()) feels", trailing: level.rpeLabel)
+            Text(level.talkTest)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(KestaColor.ink)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(Spacing.large)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(KestaColor.panel, in: .rect(cornerRadius: 16))
+        .card()
         .accessibilityElement(children: .combine)
-    }
-}
-
-extension EffortLevel {
-    /// The talk test and RPE for this level (docs/TRAINING.md §1).
-    var feel: LocalizedStringResource {
-        switch self {
-        case .recovery: "You could hold a full conversation. RPE 1–2."
-        case .easy: "Comfortable sentences. RPE 3–4."
-        case .steady: "Short sentences only. RPE 5–6."
-        case .hard: "Just a few words at a time. RPE 7–8."
-        case .veryHard: "No talking. RPE 9–10."
-        }
     }
 }

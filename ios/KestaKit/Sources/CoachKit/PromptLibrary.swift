@@ -19,6 +19,9 @@ struct CoachPrompt: Sendable {
     /// Worked examples added to the instructions for Gemini only. Google recommends examples in
     /// the exact output format; Apple's on-device model tends to copy them, so it gets none.
     var cloudExamples: String? = nil
+    /// Small prompts that always fit the on-device context skip the token count, which costs
+    /// time a live session doesn't have.
+    var fitsOnDevice = false
 }
 
 /// Gemini's thinking level for a prompt (docs/ARCHITECTURE.md §4.4).
@@ -145,6 +148,7 @@ enum PromptLibrary {
         case .elliptical: "uses an elliptical"
         case .airBike: "rides an air bike"
         case .walkHike: "walks briskly or hikes"
+        case .swim: "swims"
         }
     }
 }

@@ -1,53 +1,56 @@
 import SwiftUI
 import TrainingKit
 
-/// A session in a list: when, what, how long and how hard, over its interval profile.
+/// A session in a list: day, machine, name, its shape and minutes on one line. The shape carries
+/// the effort, so there's no separate meter.
 struct SessionRow: View {
     let session: PlannedSession
-    var animated = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let stacked = dynamicTypeSize.isAccessibilitySize
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            AdaptiveRow(stacked: stacked) {
-                DayLabel.text(for: session.date)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(DayLabel.isToday(session.date) ? KestaColor.coach : KestaColor.inkMuted)
-                if !stacked { Spacer() }
-                Text("\(session.structure.totalMinutes) min")
-                    .font(.notation(.subheadline))
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xSmall))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Spacing.medium))
+        layout {
+            DayLabel.text(for: session.date, short: true)
+                .font(.numeral(.subheadline))
+                .foregroundStyle(DayLabel.isToday(session.date) ? KestaColor.signal : KestaColor.inkMuted)
+                .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? nil : 76, alignment: .leading)
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+                Image(systemName: session.mode.symbol)
+                    .font(.subheadline)
                     .foregroundStyle(KestaColor.inkMuted)
-            }
-            AdaptiveRow(stacked: stacked) {
+                    .frame(width: 22)
+                    .accessibilityLabel(Text(session.mode.name))
                 Text(SessionCopy.name(for: session))
-                    .font(.headline)
-                    .foregroundStyle(KestaColor.ink)
-                if !stacked { Spacer() }
-                EffortTag(level: session.structure.peakEffort)
+                    .font(.body)
+                    .foregroundStyle(session.status == .planned ? KestaColor.ink : KestaColor.inkMuted)
+                    .strikethrough(session.status == .skipped)
+                if session.status == .completed {
+                    Image(systemName: "checkmark")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(KestaColor.ink)
+                        .accessibilityLabel(Text("Done"))
+                }
             }
-            StructureStrip(structure: session.structure, animated: animated)
-                .frame(height: 22)
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: Spacing.small) }
+            HStack(alignment: .center, spacing: Spacing.medium) {
+                StructureStrip(structure: session.structure)
+                    .frame(width: ShapeSize.rowWidth, height: ShapeSize.row)
+                    .opacity(session.status == .planned ? 1 : 0.45)
+                    .accessibilityHidden(true)
+                Text("\(session.displayMinutes)′")
+                    .font(.numeral(.subheadline))
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .frame(minWidth: 32, alignment: .trailing)
+                    .accessibilityLabel(Text("\(session.displayMinutes) minutes"))
+            }
         }
         .padding(.vertical, Spacing.medium)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// An effort level as a marker dot plus its word, never colour alone.
-struct EffortTag: View {
-    let level: EffortLevel
-
-    var body: some View {
-        HStack(spacing: Spacing.xSmall) {
-            Circle()
-                .fill(level.color)
-                .frame(width: 8, height: 8)
-                .accessibilityHidden(true)
-            Text(level.name)
-                .font(.subheadline)
-                .foregroundStyle(KestaColor.inkMuted)
-        }
+        .accessibilityValue(Text("up to \(session.structure.peakEffort.name)"))
     }
 }
 
@@ -57,9 +60,11 @@ enum DayLabel {
         calendar.isDateInToday(date)
     }
 
-    static func text(for date: Date, calendar: Calendar = .current) -> Text {
+    static func text(for date: Date, short: Bool = false, calendar: Calendar = .current) -> Text {
         if calendar.isDateInToday(date) { return Text("Today") }
-        if calendar.isDateInTomorrow(date) { return Text("Tomorrow") }
-        return Text(date, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        if calendar.isDateInTomorrow(date), !short { return Text("Tomorrow") }
+        return short
+            ? Text(date, format: .dateTime.weekday(.abbreviated).day())
+            : Text(date, format: .dateTime.weekday(.wide).day().month(.abbreviated))
     }
 }

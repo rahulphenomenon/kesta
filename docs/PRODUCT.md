@@ -10,9 +10,9 @@ Status: living document. Owner: product/engineering (agent-maintained). Last maj
 
 Adults who want **measurably better cardio fitness** and will do structured cardio 2–5 times a week. The experience fits every level, from "I jog now and then" to "I race."
 
-- **Any cardio:** running (outdoor and treadmill), cycling (outdoor and indoor), rowing, ski erg, elliptical, air bike, and brisk walking or hiking for beginners. Swimming is out of scope because audio cues and screens don't work in water.
+- **Any cardio:** running (outdoor and treadmill), cycling (outdoor and indoor), rowing, ski erg, elliptical, air bike, brisk walking or hiking, and swimming for easy sessions (the phone stays poolside, so no live heart rate or GPS, and cues need waterproof headphones).
 - **The number we optimize:** VO2 max, the body's maximum rate of oxygen use. It is one of the strongest measurable predictors of long-term health, and interval training is the most time-efficient way to raise it.
-- **The promise we sell:** *your heart and lungs get fitter, and you can see it.* Most people have never had a lab VO2 max test, so Kesta estimates it honestly, labels its source, and improves the estimate with benchmark tests.
+- **The promise we sell:** *your heart and lungs get fitter, and you can see it.* Most people have never had a lab VO2 max test, so Kesta estimates it honestly, labels its source, and improves the estimate with benchmark tests. Because VO2 max is hard to measure, Kesta also shows the things that move with it: speed and endurance on each machine (the longest, farthest and fastest workouts), resting heart rate and heart-rate recovery from Apple Health, and a projection of where the trend is heading.
 
 ## 2. The problem, from first principles
 
@@ -118,12 +118,21 @@ Then comes **the plan reveal.** This week's sessions appear immediately and the 
 
 - **Benchmarks** are guided exactly like sessions, using a validated test per mode: the 12-minute Cooper run, the 1.5-mile run, the 1-mile Rockport walk, and a cycling ramp test. They are scheduled in week 1 (if there's no known VO2 max) and then every 4–6 weeks.
 - **Progress screen:**
-  - A cardio fitness (VO2 max) trend. Each point is labeled by source (benchmark, Apple Health, estimate) and date.
+  - A cardio fitness (VO2 max) trend. Each point is labeled by source (benchmark, Apple Health, estimate) and date. With enough measured values, a projection to the block's end with its range, said as a projection, not a promise.
+  - Records on every machine (longest, farthest, fastest), from Kesta, the glasses and other apps' workouts in Apple Health; GPS best efforts outdoors; race times predicted from recent runs.
+  - Easy and hard time this week against the 80/20 aim, and resting heart rate and heart-rate recovery from Apple Health.
+  - Every finished session, by month.
   - A fitness band for your age and sex.
   - Weekly hard-minutes and consistency.
   - Planned vs. achieved target.
 
-### 5.8 Devices
+### 5.8 Workouts outside the plan
+
+- **Build a workout** (Today or Plan, +): a machine, a warm-up, a main set (one steady effort, or reps in sets), a cool-down. The shape draws as it's built, and the rules say what they changed (a longer warm-up before hard work, say). Run it now, save it, or put it in the plan with a preview and Undo.
+- **Start from** five well-known sessions: zone 2, long easy, 4 × 4, tempo and 30/30s.
+- **Train anyway** on a rest day opens the same list. Workouts outside the plan count toward the week, records and history, and never change the plan.
+
+### 5.9 Devices
 
 - **Sessions are device-neutral.** Sources feed a session (timer, GPS, heart rate, demo signals) and displays render it (iPhone, Live Activity, Specs; Apple Watch later).
 - **Settings → Devices:**

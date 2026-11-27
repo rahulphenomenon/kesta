@@ -22,14 +22,20 @@ public struct PlannedSession: Identifiable, Hashable, Codable, Sendable {
     public var mode: CardioMode
     public var structure: SessionStructure
     public var status: PlannedStatus
+    /// For a fitness test, which test. The athlete can change it to suit the equipment they have.
+    public var benchmark: BenchmarkTest?
+    /// For a workout the athlete built, the name they gave it.
+    public var customName: String?
 
-    public init(id: UUID = UUID(), date: Date, archetype: Archetype, mode: CardioMode, structure: SessionStructure, status: PlannedStatus = .planned) {
+    public init(id: UUID = UUID(), date: Date, archetype: Archetype, mode: CardioMode, structure: SessionStructure, status: PlannedStatus = .planned, benchmark: BenchmarkTest? = nil, customName: String? = nil) {
+        self.customName = customName
         self.id = id
         self.date = date
         self.archetype = archetype
         self.mode = mode
         self.structure = structure
         self.status = status
+        self.benchmark = benchmark
     }
 
     public var isHard: Bool { structure.peakEffort.isHard }
@@ -51,6 +57,8 @@ public struct PlanWeek: Identifiable, Hashable, Codable, Sendable {
     }
 
     public var hardSeconds: Int { sessions.map(\.structure.hardSeconds).reduce(0, +) }
+    /// Hard seconds from training sessions only: fitness tests measure, they don't progress.
+    public var trainingHardSeconds: Int { sessions.filter { $0.benchmark == nil }.map(\.structure.hardSeconds).reduce(0, +) }
     public var totalSeconds: Int { sessions.map(\.structure.totalSeconds).reduce(0, +) }
 }
 

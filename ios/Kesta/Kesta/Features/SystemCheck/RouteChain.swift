@@ -152,5 +152,5 @@ extension Duration {
         ])
     }
     .padding()
-    .background(KestaColor.panel)
+    .background(KestaColor.surface)
 }

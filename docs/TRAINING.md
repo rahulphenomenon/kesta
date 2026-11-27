@@ -32,6 +32,7 @@ The AI composes sessions **only** from these archetypes, filling the parameters 
 | ID | Archetype | Work | Recovery | Reps / sets | Level gate |
 |----|-----------|------|----------|-------------|------------|
 | `easy_aerobic` | Easy aerobic | 20–60 min at L2 | n/a | 1 | All |
+| `long_aerobic` | Long aerobic | 30–90 min at L2: 1.5 × the week's easy session, within the athlete's longest session | n/a | 1 | All, on the athlete's long day |
 | `tempo` | Tempo | 2 × 8–15 min at L3 | 2–3 min at L2 | 2–3 | All |
 | `fartlek` | Fartlek ("speed play"; Holmér, Sweden, 1930s) | Surges of 30 s–3 min at L3–L4 | 45 s–3 min at L2 between surges | 4–10 surges | All |
 | `norwegian_4x4` | 4 × 4 (Helgerud et al., 2007) | 4 min at L4–L5 (85–95% HRmax) | 3 min active at L2–L3 | 2–4 (4 standard) | Beginner+ (beginners start at 2–3 reps) |
@@ -58,6 +59,28 @@ Work durations can be time-based or distance-based (e.g. 4 × 800 m). The interv
 - Aim for roughly **80/20**: about 80% of weekly time at L1–L3 and about 20% at L4–L5.
 - **No hard sessions on back-to-back days**, and none the day after a benchmark.
 - Respect the user's available days and maximum session length *exactly*. If the minimum effective session doesn't fit, tell the user rather than cramming it in.
+- **The athlete's schedule:** onboarding asks how many days a week (kept within the level's range), which days are ruled out, the long day and the longest session. The long day holds the week's `long_aerobic` session and never a hard one.
+- **Machines:** every machine the athlete chose is used. Hard sessions rotate through the machines suited to intervals (bike, rower, treadmill, air bike, SkiErg, outdoor ride and run, elliptical); swimming and walking take hard sessions only when they're the only choice. Easy sessions rotate through all of them, and the long session prefers the outdoors.
+
+### Changing the plan
+
+The athlete can change machines, days, days a week, the long day and the longest session, or ask in words to swap a session's machine, move a session, or skip days away. The rules apply each change from today:
+- Finished sessions, the block's start, starting fitness and target never change.
+- A session already stepped back after a rating keeps its step back, and a session keeps its machine while that machine is still one of the athlete's.
+- No hard session moves next to another, across the edit too.
+- Intervals never go to swimming or walking, and a fitness test stays on a machine its protocol allows.
+- Missed days are skipped, never stacked later (§4, missed sessions).
+
+The model only proposes one of these edits; the rules decide, and the athlete sees the change before it applies, with Undo.
+
+### Workouts the athlete builds
+
+The athlete can build a workout (one machine; a warm-up, a main set of one steady effort or reps in up to 5 sets, a cool-down) and run it now, save it, or put it in the plan. The athlete chooses; the rules still apply, and say what they changed:
+- Hard work gets a warm-up of 8 minutes or more (ending with two 20-second pickups) and a cool-down of 5 minutes or more (§2).
+- The health-screen cap applies (§6), and Very hard reps become Hard below the intermediate level (§2 level gates).
+- Recovery is never above Steady. The builder keeps every value in range (reps 1–30, reps of 10 s to 30 min, recoveries up to 10 min, sessions up to about 4 hours).
+- In the plan, it takes the place of that day's session or fills a free day inside the block; never over a fitness test, never on a finished day or the past, and hard work keeps a clear day from every other hard session and from a test.
+- A built workout never moves the plan's progression: rating one "too hard" doesn't change the next 4 × 4, and a replan keeps it where the athlete put it. A session done outside the plan never changes the plan either.
 
 ## 4. Progression and adaptation
 
@@ -77,6 +100,9 @@ Work durations can be time-based or distance-based (e.g. 4 × 800 m). The interv
 | Effort "Hard" | Repeat the same session |
 | Effort "Too hard" or any rep cut short | Step back one notch: one fewer rep or 30–60 s more recovery |
 | HR above the zone ceiling for most of the work (when HR is measured) | Step back one notch |
+| A fitness test, however it felt | Nothing: a test measures, it never changes the next session |
+
+Weeks with a fitness test are **measurement weeks**: the test counts toward the week's time, but the 15% hard-minute limit is checked between training weeks only.
 
 **Missed sessions:**
 - Never "make up" a missed hard session by stacking it.
@@ -115,6 +141,19 @@ Work durations can be time-based or distance-based (e.g. 4 × 800 m). The interv
 - **Fitness band:** we show the user's VO2 max as a band for their age and sex, using the FRIEND registry reference percentiles (Kaminsky et al., *Mayo Clin Proc* 2015). Encode the table from the primary source with a citation, and never have the AI generate it.
 - **Target VO2 max** for a block is set by the rules engine from level and block length: about +1.5 to 4 ml/kg/min over 8–12 weeks, larger for untrained users and smaller for trained ones. It is shown as a *target, not a promise*. The AI may explain it but not set it.
 - **The AI never invents** VO2 max values, percentiles, "fitness ages" or projections. These all come from formulas and tables.
+
+**Forecasts** (code only, labelled as projections, not promises):
+- **VO2 max trend:** a least-squares line through measured values only (lab, fitness tests, Apple Health) from the last 12 weeks, needing at least 3 values over at least 3 weeks, projected at most 12 weeks past the latest value. The range is an 80% prediction interval, never narrower than ±1. The rate is held to 0.6 ml/kg/min a week either way: Helgerud et al. (*MSSE* 2007) reported 55.5 → 60.5 in 8 weeks of 4 × 4, about 0.6 a week, among the largest gains reported; a steeper line is noise between estimates, and the app says when it was held.
+- **Race times:** Riegel's formula, T₂ = T₁ × (D₂/D₁)^1.06 (Riegel, *Am Sci* 1981), from the run closest in distance within the last 6 months, only within 4× (or ¼) of its distance and for efforts of 3.5 minutes to 4 hours.
+
+**Records** are real workouts, never estimates: per machine, the longest, the farthest and the fastest average over a workout of at least 10 minutes (and 1 km on foot or on the erg, 400 m in the pool, 5 km on a bike). Distances faster than a believable average for the sport (for example 7 m/s running) are ignored as glitches. Demo readings never count.
+
+**Fitness tests in the plan:**
+- The block's **first and last sessions** are fitness tests. The first is skipped when the starting fitness already comes from a lab value or a recent test.
+- The athlete chooses the test from those their machines allow: the 12-minute and 1.5-mile runs (running), the ramp test (bike), the 1-mile walk (walking). With intensity capped for health, the walk is the only test.
+- A hard session within 1.5 days of a test becomes an easy one.
+- Outdoors, GPS measures the test: a distance test ends itself at the distance, and the 12-minute test fills in the distance covered. Indoors, the athlete taps Done and types the result.
+- A result outside the formula's range is refused, never clamped. The first test of a block resets the starting fitness and the target.
 
 ## 6. Safety
 

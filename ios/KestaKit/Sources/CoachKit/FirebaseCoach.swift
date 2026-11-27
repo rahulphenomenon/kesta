@@ -80,6 +80,94 @@ public final class FirebaseCoach: Coach {
         )
     }
 
+    public func phraseAdaptation(_ context: AdaptationContext) async -> CoachResult<String> {
+        await run(
+            PromptLibrary.adaptInSession(context),
+            generating: SpokenLineOutput.self,
+            validate: { SessionTemplates.validated($0) },
+            fallback: SessionTemplates.adaptation(context)
+        )
+    }
+
+    public func debriefNote(_ context: DebriefContext) async -> CoachResult<String> {
+        await run(
+            PromptLibrary.debrief(context),
+            generating: DebriefNoteOutput.self,
+            validate: { SessionTemplates.validated($0, context: context) },
+            fallback: SessionTemplates.debrief(context)
+        )
+    }
+
+    public func interpretPlanEdit(_ request: PlanEditRequest) async -> CoachResult<PlanEdit?> {
+        // Two small steps read better on device than one wide form: the kind, then its details.
+        let kind = await run(
+            PromptLibrary.interpretEditKind(request),
+            generating: PlanEditKindChoice.self,
+            validate: { $0.kind },
+            fallback: PlanEditKindOutput.unclear
+        )
+        func answer(_ edit: PlanEdit?) -> CoachResult<PlanEdit?> {
+            CoachResult(value: edit, source: kind.source, task: .interpretEdit, promptVersion: kind.promptVersion, attempts: kind.attempts)
+        }
+        let prompt = PromptLibrary.interpretEditDetails(request, kind: kind.value)
+        switch kind.value {
+        case .unclear:
+            return answer(nil)
+        case .addMachines, .removeMachines:
+            return await details(prompt, MachinesOutput.self, kind: kind.value, request: request)
+        case .swapMachine:
+            return await details(prompt, SwapOutput.self, kind: kind.value, request: request)
+        case .moveSession:
+            return await details(prompt, MoveOutput.self, kind: kind.value, request: request)
+        case .away:
+            return await details(prompt, AwayOutput.self, kind: kind.value, request: request)
+        case .trainingDays, .longDay:
+            return await details(prompt, DaysOutput.self, kind: kind.value, request: request)
+        case .daysPerWeek, .longestSession:
+            return await details(prompt, NumberOutput.self, kind: kind.value, request: request)
+        }
+    }
+
+    private func details<Output: Generable & Sendable>(_ prompt: CoachPrompt, _ type: Output.Type, kind: PlanEditKindOutput, request: PlanEditRequest) async -> CoachResult<PlanEdit?> {
+        await run(
+            prompt,
+            generating: type,
+            validate: { output -> PlanEdit?? in PlanEditInterpreter.edit(kind: kind, details: output, request: request).map { .some($0) } },
+            fallback: nil
+        )
+    }
+
+    public func speech(for line: String) async -> SpokenAudio? {
+        let configuration = await environment.configuration()
+        // The cloud voice follows the same cost rule as every other cloud call: never when the
+        // developer route is on-device, and never offline.
+        guard !configuration.speechModel.isEmpty,
+              configuration.routingOverride != .forceOnDevice,
+              await environment.isOnline()
+        else { return nil }
+        let model = ai.generativeModel(
+            modelName: configuration.speechModel,
+            generationConfig: GenerationConfig(
+                responseModalities: [.audio],
+                speechConfig: SpeechConfig(voiceName: configuration.speechVoice, languageCode: "en-US")
+            )
+        )
+        let prompt = TextPart(line, speechMetadata: SpeechMetadata(style: Self.cueStyle))
+        do {
+            let response = try await withDeadline(.seconds(12)) {
+                try await model.generateContent([ModelContent(parts: [prompt])])
+            }
+            guard let audio = response.inlineDataParts.first(where: { $0.mimeType.contains("wav") || $0.mimeType.contains("audio") }) else { return nil }
+            return SpokenAudio(wav: audio.data, voice: "\(configuration.speechModel)/\(configuration.speechVoice)")
+        } catch {
+            logger.notice("Speech failed: \(String(describing: type(of: error)), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// How the coach sounds: calm, clear and brief, like a coach beside you mid-rep.
+    static let cueStyle = "a calm, clear interval coach speaking briefly to an athlete mid-workout; steady pace, no hype"
+
     // MARK: - Routing and execution
 
     private func run<Output: Generable & Sendable, Value: Sendable>(
@@ -102,7 +190,7 @@ public final class FirebaseCoach: Coach {
         // Measure the prompt only when on-device is the first model tried, so a request that
         // can't fit goes straight to the next route. When on-device is only the fallback, the
         // measurement would delay the first model; its own context error covers that case.
-        if plan.first(where: { if case .attempt = $0 { true } else { false } }) == .attempt(.onDevice) {
+        if !prompt.fitsOnDevice, plan.first(where: { if case .attempt = $0 { true } else { false } }) == .attempt(.onDevice) {
             conditions.onDeviceTokenEstimate = await onDeviceTokenEstimate(for: prompt, outputType: outputType, budget: measurementBudget(for: prompt.task, configuration: configuration))
             plan = router.plan(mode: mode, cloudModel: cloudModel, conditions: conditions)
         }

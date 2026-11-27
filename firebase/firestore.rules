@@ -27,19 +27,82 @@ service cloud.firestore {
         && (!('currentBlockId' in request.resource.data) || request.resource.data.currentBlockId is string);
       allow delete: if false;
 
-      // users/{uid}/blocks/{blockId}: a training block with its notes and authorship. The app
-      // validates every session with TrainingRules before it writes one.
+      // users/{uid}/blocks/{blockId}: a training block with its profile, notes, authorship and
+      // the last change the rules made. The app validates every session with TrainingRules
+      // before it writes one. A block never goes back to an older revision, so a device that
+      // was offline can't overwrite a newer plan from another device. Old blocks stay as
+      // history; the app never deletes one.
+      function isValidBlock(blockId) {
+        let data = request.resource.data;
+        return data.keys().hasAll(['schemaVersion', 'updatedAt', 'revision', 'block', 'profile', 'notes'])
+          && data.keys().hasOnly(['schemaVersion', 'updatedAt', 'revision', 'block', 'profile', 'notes', 'authorship', 'lastAdjustment'])
+          && data.schemaVersion == 2
+          && data.updatedAt == request.time
+          && data.revision is int
+          && data.block is map
+          && data.block.id == blockId
+          && data.block.revision == data.revision
+          && data.profile is map
+          && data.notes is list
+          && (!('authorship' in data) || data.authorship is map)
+          && (!('lastAdjustment' in data) || data.lastAdjustment is map);
+      }
       match /blocks/{blockId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidBlock(blockId);
+        // A block from before revisions were kept (schemaVersion 1) can be replaced.
+        allow update: if isOwner(uid) && isValidBlock(blockId)
+          && (!('revision' in resource.data) || request.resource.data.revision >= resource.data.revision);
+        allow delete: if false;
+      }
+
+      // users/{uid}/history, fitness and workouts: one finished session, one VO2 max estimate,
+      // or one built workout per document, so devices merge by ID and nothing is lost when two
+      // write at once. Finished sessions and estimates are never deleted by the app.
+      function isItem(key) {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['schemaVersion', 'updatedAt', key])
+          && data.keys().hasAll(['schemaVersion', 'updatedAt', key])
+          && data.schemaVersion == 1
+          && data.updatedAt == request.time
+          && data[key] is map;
+      }
+      match /history/{sessionId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isItem('session')
+          && request.resource.data.session.record.id == sessionId;
+        allow delete: if false;
+      }
+      match /fitness/{estimateId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isItem('estimate')
+          && request.resource.data.estimate.vo2Max is number
+          && request.resource.data.estimate.vo2Max >= 10 && request.resource.data.estimate.vo2Max <= 100;
+        allow delete: if false;
+      }
+      match /workouts/{workoutId} {
         allow read, delete: if isOwner(uid);
-        allow create, update: if isOwner(uid)
-          && request.resource.data.keys().hasAll(['schemaVersion', 'updatedAt', 'block', 'notes'])
-          && request.resource.data.keys().hasOnly(['schemaVersion', 'updatedAt', 'block', 'notes', 'authorship'])
+        allow create, update: if isOwner(uid) && isItem('workout')
+          && request.resource.data.workout.id == workoutId;
+      }
+
+      // users/{uid}/sessions/{id}: a workout finished on a linked SPECS Lens, imported by the
+      // app with every field the Lens wrote (sources included, so demo stays demo), plus where
+      // it came from. The document ID is the Lens result's ID, so a retry can't import twice.
+      match /sessions/{sessionId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasAll(['schemaVersion', 'createdAt', 'session', 'origin', 'lensUid', 'importedAt'])
+          && request.resource.data.keys().hasOnly(['schemaVersion', 'createdAt', 'session', 'treadmill', 'origin', 'lensUid', 'importedAt', 'plannedSessionId'])
           && request.resource.data.schemaVersion == 1
-          && request.resource.data.updatedAt == request.time
-          && request.resource.data.block is map
-          && request.resource.data.block.id == blockId
-          && request.resource.data.notes is list
-          && (!('authorship' in request.resource.data) || request.resource.data.authorship is map);
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.origin == 'lens'
+          && request.resource.data.lensUid is string
+          && request.resource.data.importedAt == request.time
+          && isValidSession(request.resource.data.session)
+          && (!('treadmill' in request.resource.data) || isValidReading(request.resource.data.treadmill))
+          && (!('plannedSessionId' in request.resource.data) || (request.resource.data.plannedSessionId is string && request.resource.data.plannedSessionId.size() <= 40));
+        allow update: if false;
       }
     }
 
@@ -97,7 +160,9 @@ service cloud.firestore {
         && request.resource.data.linkedAt == request.time
         && isLinkCode(request.resource.data.linkCode)
         && getAfter(/databases/$(database)/documents/lensLinks/$(request.resource.data.linkCode)).data.lensUid == lensUid
-        && getAfter(/databases/$(database)/documents/lensLinks/$(request.resource.data.linkCode)).data.linkedUid == request.auth.uid;
+        && getAfter(/databases/$(database)/documents/lensLinks/$(request.resource.data.linkCode)).data.linkedUid == request.auth.uid
+        // Claimed in this same batch: an old claim can't recreate a link after it was removed.
+        && getAfter(/databases/$(database)/documents/lensLinks/$(request.resource.data.linkCode)).data.linkedAt == request.time;
       // The Lens checks its own link first (the document may not exist yet), so test its uid first.
       allow get: if signedIn() && (request.auth.uid == lensUid || resource.data.ownerUid == request.auth.uid);
       allow list: if signedIn() && resource.data.ownerUid == request.auth.uid;

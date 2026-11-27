@@ -47,6 +47,30 @@ public struct FakeCoach: Coach {
         return CoachResult(value: outline, source: source, task: .outlineBlock, promptVersion: 1, attempts: attempts)
     }
 
+    public func phraseAdaptation(_ context: AdaptationContext) async -> CoachResult<String> {
+        if latency > .zero { try? await Task.sleep(for: latency) }
+        return CoachResult(value: SessionTemplates.adaptation(context), source: source, task: .adaptInSession, promptVersion: 1, attempts: attempts)
+    }
+
+    public func debriefNote(_ context: DebriefContext) async -> CoachResult<String> {
+        if latency > .zero { try? await Task.sleep(for: latency) }
+        return CoachResult(value: SessionTemplates.debrief(context), source: source, task: .debrief, promptVersion: 1, attempts: attempts)
+    }
+
+    /// Previews and tests: a few plain requests, read by keyword.
+    public func interpretPlanEdit(_ request: PlanEditRequest) async -> CoachResult<PlanEdit?> {
+        let text = request.text.lowercased()
+        var edit: PlanEdit?
+        if text.contains("swim"), text.contains("add") { edit = .setMachines(request.machines.union([.swim])) }
+        if text.contains("away") || text.contains("travel"), let first = request.upcoming.first {
+            edit = .skip(from: first.date, through: first.date.addingTimeInterval(6 * 86_400))
+        }
+        return CoachResult(value: edit, source: source, task: .interpretEdit, promptVersion: 1, attempts: attempts)
+    }
+
+    /// Previews and tests always use the iPhone's voice.
+    public func speech(for line: String) async -> SpokenAudio? { nil }
+
     private var attempts: [CoachAttempt] {
         switch source {
         case .onDevice:

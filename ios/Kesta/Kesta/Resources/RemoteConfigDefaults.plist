@@ -10,6 +10,10 @@
 	<key>ai_routing</key>
 	<string>{}</string>
 	<key>ai_adapt_budget_ms</key>
-	<integer>1500</integer>
+	<integer>4000</integer>
+	<key>ai_speech_model</key>
+	<string>gemini-3.8-flash-lite-tts</string>
+	<key>ai_speech_voice</key>
+	<string>Kore</string>
 </dict>
 </plist>

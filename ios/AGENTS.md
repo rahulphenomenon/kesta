@@ -29,6 +29,8 @@ Unit tests live in KestaKit (`TrainingKitTests`, `CoachKitTests`). The app targe
 
 **Project file:** Xcode 27 stores the project as text (`project.xcproj`). Prefer changing it in Xcode. If you edit it by hand, validate and normalize it with `xcrun xcprojformatter --update ios/Kesta/Kesta.xcodeproj`, then confirm `xcodebuild -list` reads it.
 
+**Targets:** `Kesta` (the app) and `KestaWidgets` (the Live Activity extension, sources in `ios/Kesta/KestaWidgets/`, its own small asset catalog with copies of the colour tokens it uses). Code both need goes in `ios/Kesta/Shared/`, a synchronized folder in both targets. The app embeds the extension through a copy phase; in the text format, a file joins a named phase as `"target-membership": [ "Kesta/copy/Embed Foundation Extensions" ]`.
+
 **String Catalog:** Xcode syncs `Localizable.xcstrings` when it builds in the IDE. After a command-line build, run `xcrun xcstringstool sync` with the target's `.stringsdata` files (under DerivedData `Kesta.build/.../Objects-normal/arm64/`) so new strings land in the catalog.
 
 The primary Simulator is **iPhone 18 Pro, iOS 27.2**. This Mac has Apple Intelligence, so the Simulator runs the on-device model. Also check the smallest supported phone (iPhone 17e) for layout.
@@ -47,14 +49,14 @@ The primary Simulator is **iPhone 18 Pro, iOS 27.2**. This Mac has Apple Intelli
 ## UI quality bar
 
 - **Native iOS 27:** NavigationStack, the system tab bar, sheets with detents. Liquid Glass for navigation chrome only, never on content.
-- **Design system:** the visual language is documented in [`DESIGN.md`](../DESIGN.md) (the coach's whiteboard: board ground, marker ink, coach blue, flat effort markers, the marker underline). Use `DesignSystem` tokens (`KestaColor`, `Font.coachLine`, `Font.notation`, `Spacing`, `HitTarget`) for color, type, spacing and the intensity scale. Color values live only in the asset catalog, with light and dark variants. No raw hex colors or magic numbers in feature code.
+- **Design system:** the visual language is documented in [`DESIGN.md`](../DESIGN.md) (a dark training instrument: near-black ground, warm white ink, a grey ramp for effort, one vermilion signal colour for what is happening now, and the session's shape everywhere). Use `DesignSystem` tokens (`KestaColor`, `.displayFont(size:)`, `Font.figure`, `Font.numeral`, `Font.unit`, `Spacing`, `Radius`, `HitTarget`, `ShapeSize`) for colour, type, spacing and the effort scale. Colour values live only in the asset catalog, dark only. No raw hex colours or magic numbers in feature code.
 - **App icon:** rendered by `ios/Tools/RenderAppIcon.swift`; rerun it after changing the mark, never edit the PNGs by hand.
-- **Intensity:** always shown as a color *plus* an effort word or RPE number, never color alone.
+- **Intensity:** always shown as a grey level and height *plus* an effort word or RPE number, never colour alone.
 - **Accessibility:**
   - Dynamic Type up to AX5 without truncating key data.
   - VoiceOver labels and grouping on every control and data view.
   - Reduce Motion respected.
-  - Hit targets of 44 pt or more, and 60 pt or more for in-session controls.
+  - Hit targets of 44 pt or more (`HitTarget.standard`), and 64 pt or more for in-session controls (`HitTarget.session`); the three live control tiles are 76 pt (`HitTarget.sessionTile`).
 - **Session screen:** readable at arm's length. Monospaced digits for timers. No layout jumps when digits change.
 - **Skills:** before calling a screen done, run it past the `swiftui-pro` checklist and an `ios-design` / `impeccable` critique, and fix what they find.
 
@@ -65,6 +67,7 @@ The primary Simulator is **iPhone 18 Pro, iOS 27.2**. This Mac has Apple Intelli
   - Create and register a debug token with `firebase appcheck:debugtokens:create --app <appId>`. The CLI keeps it in `~/.config/configstore/firebase-appcheck.json`.
   - Pass it to the app as the `FIRAAppCheckDebugToken` environment variable: in Xcode, in your *user* scheme's Run environment (user schemes live in git-ignored `xcuserdata`); from the command line, `SIMCTL_CHILD_FIRAAppCheckDebugToken=<token> xcrun simctl launch …`.
   - Never put the token in a shared scheme, a source file or a plist.
+- **Apple Health:** the target has the HealthKit capability (`Kesta.entitlements`) and `UIBackgroundModes` `workout-processing` and `audio`. All HealthKit calls go through `Services/HealthService.swift`. Read permissions are private, so the app never claims to know what was granted; it shows heart rate only when a reading arrives. Simulated heart rate is never written to Health.
 - **Remote Config** defaults are bundled (`Resources/RemoteConfigDefaults.plist`), so the first launch works offline. Keep them in sync with `firebase/remoteconfig.template.json`.
 - **Backend config** (Firestore rules, Remote Config template, Auth providers) lives in `firebase/` and deploys with `firebase deploy --only firestore:rules,remoteconfig,auth --project <projectId>` from that folder. `.firebaserc` is git-ignored, so no project ID is committed.
 - **Cost:** never trigger a cloud (Gemini) call without the user's OK. Debug builds default the Route (System check, later Settings → Developer) to **On device**, so nothing reaches Gemini unless someone picks Automatic or Cloud.

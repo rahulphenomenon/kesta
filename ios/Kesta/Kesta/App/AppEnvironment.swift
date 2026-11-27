@@ -17,9 +17,21 @@ final class AppEnvironment {
     let activity: AppActivity
     let training: TrainingStore
     let planSync: PlanSync
+    let lens: LensSync
+    let health = HealthService()
+    let preferences = Preferences()
     let coach: any Coach
+    /// A session that was running when Kesta last closed, to pick up or save.
+    var interruptedSession = SessionJournal.load()
 
     @ObservationIgnored private var started = false
+
+    /// Throws away the interrupted session and the workout it was recording.
+    func discardInterruptedSession() {
+        SessionJournal.clear()
+        interruptedSession = nil
+        Task { await health.endAbandonedWorkout() }
+    }
 
     init() {
         let remoteConfig = RemoteConfigService()
@@ -29,9 +41,15 @@ final class AppEnvironment {
         self.activity = activity
         let training = TrainingStore()
         let planSync = PlanSync(training: training)
-        training.onChange = { [planSync] snapshot in planSync.push(snapshot) }
+        let lens = LensSync(training: training, connectivity: connectivity)
+        training.onChange = { [planSync, lens] snapshot, origin in
+            // A change that came from the account isn't sent back to it.
+            if origin == .local { planSync.push(snapshot) }
+            lens.planChanged(snapshot)
+        }
         self.training = training
         self.planSync = planSync
+        self.lens = lens
         self.account = AccountService()
         self.store = UserStore()
         self.remoteConfig = remoteConfig
@@ -57,12 +75,19 @@ final class AppEnvironment {
         guard !started else { return }
         started = true
         connectivity.start()
+        await health.refreshAccess()
+        // A workout left running belongs to the interrupted session, if there is one.
+        if interruptedSession == nil { await health.endAbandonedWorkout() }
+        await SessionActivityController.endLeftovers()
 
         async let appCheckVerified: Void = appCheck.verify()
         async let configFetched: Void = remoteConfig.fetchAndActivate()
         if let uid = await account.signInIfNeeded() {
             await store.ensureAccountDocument(uid: uid)
-            if case .ready = store.state { await planSync.start(uid: uid) }
+            if case .ready = store.state {
+                await planSync.start(uid: uid)
+                lens.start(uid: uid)
+            }
         }
         _ = await (appCheckVerified, configFetched)
     }
@@ -73,6 +98,15 @@ final class AppEnvironment {
         for await isOnline in Observations({ self.connectivity.isOnline }) where isOnline {
             await recoverAfterReconnect()
         }
+    }
+
+    /// Back in the foreground: read a plan file that was locked, and retry whatever stopped
+    /// for a reason other than the network (a refused listener, say).
+    func resume() async {
+        if training.isUnreadable { training.reload() }
+        guard started else { return }
+        await recoverAfterReconnect()
+        lens.refresh()
     }
 
     private func recoverAfterReconnect() async {
@@ -87,8 +121,9 @@ final class AppEnvironment {
             switch planSync.state {
             case .idle, .failed:
                 if case .ready = store.state { await planSync.start(uid: uid) }
-            case .syncing, .synced: break
+            case .syncing, .synced, .conflict: break
             }
+            if case .ready = store.state { lens.start(uid: uid) }
         }
         if appCheck.state == .failed {
             await appCheck.verify()
@@ -96,6 +131,12 @@ final class AppEnvironment {
         if remoteConfig.state == .fetchFailed {
             await remoteConfig.fetchAndActivate()
         }
+    }
+
+    /// A fresh cue voice for one session, keyed to the configured model and voice.
+    func cueVoice() -> CueVoice {
+        let configuration = coachConfiguration()
+        return CueVoice(coach: coach, voiceKey: "\(configuration.speechModel)/\(configuration.speechVoice)")
     }
 
     /// The coach's routing configuration right now: Remote Config values plus the developer route.
@@ -110,7 +151,9 @@ final class AppEnvironment {
             fastCloudModel: values.fastCloudModel,
             routing: values.routing,
             routingOverride: developerSettings.routingOverride,
-            adaptBudget: values.adaptBudget
+            adaptBudget: values.adaptBudget,
+            speechModel: values.speechModel,
+            speechVoice: values.speechVoice.isEmpty ? "Kore" : values.speechVoice
         )
     }
 }

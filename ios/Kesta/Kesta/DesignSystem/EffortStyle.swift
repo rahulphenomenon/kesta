@@ -1,7 +1,7 @@
 import SwiftUI
 import TrainingKit
 
-/// How an effort level looks and reads everywhere: a marker colour plus a word and an RPE,
+/// How an effort level looks and reads everywhere: a grey and a height plus a word and an RPE,
 /// never colour alone (ios/AGENTS.md, Intensity).
 extension EffortLevel {
     var name: LocalizedStringResource {

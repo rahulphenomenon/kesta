@@ -58,19 +58,27 @@ public struct CoachConfiguration: Hashable, Sendable {
     public var routingOverride: RoutingOverride
     /// The on-device latency budget for `adaptInSession`.
     public var adaptBudget: Duration
+    /// The Gemini text-to-speech model for spoken cues. Empty turns the cloud voice off.
+    public var speechModel: String
+    /// The prebuilt Gemini voice for spoken cues.
+    public var speechVoice: String
 
     public init(
         cloudModel: String,
         fastCloudModel: String,
         routing: [CoachTask: InferenceMode] = [:],
         routingOverride: RoutingOverride = .automatic,
-        adaptBudget: Duration = .milliseconds(1500)
+        adaptBudget: Duration = .milliseconds(4000),
+        speechModel: String = "",
+        speechVoice: String = "Kore"
     ) {
         self.cloudModel = cloudModel
         self.fastCloudModel = fastCloudModel
         self.routing = routing
         self.routingOverride = routingOverride
         self.adaptBudget = adaptBudget
+        self.speechModel = speechModel
+        self.speechVoice = speechVoice
     }
 
     public func mode(for task: CoachTask) -> InferenceMode {

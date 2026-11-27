@@ -1,0 +1,14 @@
+{
+  "name": "kesta-firestore-rules-tests",
+  "private": true,
+  "type": "module",
+  "description": "Firestore security rules tests, run against the local emulator only (demo project, no backend).",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-kesta --config firebase.json \"node rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.0",
+    "firebase": "^11.0.0",
+    "firebase-tools": "^14.0.0"
+  }
+}

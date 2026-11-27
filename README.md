@@ -2,7 +2,7 @@
 
 **An interval-training coach for cardiovascular fitness.** Kesta plans the right session for you, guides you through it hands-free, and adapts as you go: on your iPhone, and on SPECS AR glasses.
 
-> Status: in active development for #BuildHybridAI 2026 (Firebase) and Learn AR with SPECS (Snap). This README grows as features land.
+> Built for #BuildHybridAI 2026 (Firebase) and Learn AR with SPECS (Snap).
 
 ## Why
 
@@ -12,16 +12,19 @@ VO2 max is one of the strongest measurable predictors of long-term health, and i
 - knowing when each rep starts and ends while you're breathing hard
 - progressing without burning out
 
-Kesta handles all of that, on any cardio: running, cycling, rowing, ski erg, elliptical or air bike.
+Kesta handles all of that, on any cardio: running, cycling, rowing, ski erg, elliptical, air bike, walking or swimming.
 
 ## What it does
 
-- **A plan that fits you.** About 2 minutes of onboarding gives you a 6–12 week block built on proven interval formats (such as the Norwegian 4 × 4) and sized to your current fitness and schedule.
-- **Guided sessions.** Voice cues, haptics and a glanceable live view show target vs. actual effort.
-- **Adapts mid-workout, even offline.** If your heart rate runs high, Kesta rewrites your remaining intervals in real time *on the device*.
-- **Talk to your plan.** For example: "I'm travelling next week, hotel gym only." Kesta previews the exact changes before applying them.
-- **Honest progress.** VO2 max estimates always show their source (benchmark test, Apple Health or estimate). We never invent a number.
-- **Eyes-up on SPECS.** A Lens shows your interval, countdown and heart rate in your field of view.
+- **A plan that fits your week.** About two minutes of onboarding gives you a 6–12 week block built on proven interval formats (such as the Norwegian 4 × 4), sized to your fitness and your days, using every machine you train on, with a long day where you want it. The first and last sessions are fitness tests on whatever equipment you have.
+- **Hands-free guided sessions.** Kesta talks you through each session from your plan and history (Off, Minimal or Guided), with distinct haptics for work and rest, a live view readable mid-rep, the Lock Screen and Dynamic Island, and GPS distance and pace outdoors.
+- **Adapts mid-workout, even offline.** If your heart rate runs high, the rules shorten the remaining reps at once and the on-device model says why. Heart rate comes from heart-rate AirPods or a Bluetooth strap through Apple Health.
+- **A receipt after every session.** The shape you planned with what you did over it, your route, and a coach's note; the rules adjust your next session from how it felt.
+- **Talk to your plan.** "I'm away Monday to Wednesday", "add swimming", "only 40 minutes per session": the on-device model reads it, the rules check it, and you see every changed session before it applies, with Undo.
+- **Build your own workouts** when you want to train off-plan; they count toward your week and records.
+- **Honest progress.** VO2 max over time with its source (fitness test, Apple Health or estimate), best efforts from GPS, records per machine, and consistency. Kesta never invents a number.
+- **Eyes-up on SPECS.** Link SPECS glasses with a six-character code; sessions go to the glasses and finished workouts come back to Kesta.
+- **Never loses a session.** Sessions sync to your account, and one interrupted by a crash can be picked up where it stopped.
 
 ## How Kesta uses Firebase AI Logic hybrid inference
 
@@ -49,9 +52,9 @@ docs/             Product, training model, architecture, plan
 
 ## Build and run
 
-Instructions are added as each part lands:
-- **iPhone app:** see `ios/README.md`.
+- **iPhone app:** set up Firebase and run it from Xcode 27, step by step in [ios/README.md](ios/README.md).
 - **Lens:** open `kesta.esproj` in Lens Studio 5.25+ and press Preview.
+- **Firestore rules tests:** `cd firebase/tests && npm install && npm test` (local emulator only).
 
 ## License
 

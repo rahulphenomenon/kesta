@@ -59,6 +59,8 @@ public struct RuleBasedPlanner: Sendable {
         var weeksSinceIncrease = 0
         var lastNormalEasy = Self.easyMinutes(level: level, maxMinutes: maxMinutes, lighter: false)
         var weeks: [PlanWeek] = []
+        var rotation = ModeRotation(modes: profile.modes)
+        var easyByWeek: [Int] = []
 
         for (weekIndex, frameWeek) in setup.weeks.enumerated() {
             let phase = frameWeek.phase
@@ -107,6 +109,7 @@ public struct RuleBasedPlanner: Sendable {
                 lastNormalEasy = easy
             }
 
+            easyByWeek.append(easy)
             var sessions: [PlannedSession] = []
             for offset in 0..<7 {
                 guard let day = calendar.date(byAdding: .day, value: weekIndex * 7 + offset, to: setup.startDay) else { continue }
@@ -116,14 +119,21 @@ public struct RuleBasedPlanner: Sendable {
                 if let slot = setup.hardDays.firstIndex(of: weekday), slot < ladders.count, !ladders[slot].isEmpty {
                     let position = isLighter ? max(positions[slot] - 1, 0) : positions[slot]
                     let step = ladders[slot][position]
-                    session = PlannedSession(date: day, archetype: step.archetype, mode: setup.mode, structure: TrainingRules.clamp(step.structure, to: setup.cap))
+                    session = PlannedSession(date: day, archetype: step.archetype, mode: rotation.nextHard(), structure: TrainingRules.clamp(step.structure, to: setup.cap))
+                } else if weekday == setup.longDay {
+                    let long = Self.longMinutes(easy: easy, maxMinutes: maxMinutes)
+                    session = long > easy
+                        ? PlannedSession(date: day, archetype: .longAerobic, mode: rotation.long(), structure: SessionBuilder.longAerobic(minutes: long))
+                        : PlannedSession(date: day, archetype: .easyAerobic, mode: rotation.long(), structure: SessionBuilder.easyAerobic(minutes: easy))
                 } else {
-                    session = PlannedSession(date: day, archetype: .easyAerobic, mode: setup.mode, structure: SessionBuilder.easyAerobic(minutes: easy))
+                    session = PlannedSession(date: day, archetype: .easyAerobic, mode: rotation.nextEasy(), structure: SessionBuilder.easyAerobic(minutes: easy))
                 }
                 sessions.append(session)
             }
             weeks.append(PlanWeek(index: weekIndex, phase: phase, isLighter: isLighter, sessions: sessions))
         }
+
+        Self.placeBenchmarks(in: &weeks, profile: profile, fitness: fitness, cap: setup.cap, maxMinutes: maxMinutes, easyByWeek: easyByWeek)
 
         let block = TrainingBlock(
             goal: profile.goal,
@@ -146,6 +156,7 @@ public struct RuleBasedPlanner: Sendable {
         let notes: [PlanNote]
         let trainingDays: [Int]
         let hardDays: [Int]
+        let longDay: Int?
         let mode: CardioMode
         let maxMinutes: Int
         let weeks: [(phase: Phase, isLighter: Bool)]
@@ -163,8 +174,15 @@ public struct RuleBasedPlanner: Sendable {
         let range = TrainingRules.sessionsPerWeek(for: level)
         let available = profile.availability.weekdays.sorted(by: weekOrder)
         if available.count < range.lowerBound { notes.append(.fewerDaysThanRecommended(recommended: range.lowerBound)) }
-        let wanted = max(range.lowerBound, min(profile.current.sessionsPerWeek + 1, range.upperBound))
-        let trainingDays = spread(available, count: min(wanted, available.count), including: calendar.component(.weekday, from: startDay))
+        // The athlete's own count when they gave one, never more than the level allows.
+        let wanted = profile.availability.sessionsPerWeek.map { max(1, min($0, range.upperBound)) }
+            ?? max(range.lowerBound, min(profile.current.sessionsPerWeek + 1, range.upperBound))
+        if wanted < range.lowerBound, !notes.contains(.fewerDaysThanRecommended(recommended: range.lowerBound)) {
+            notes.append(.fewerDaysThanRecommended(recommended: range.lowerBound))
+        }
+        let longDay = profile.availability.longDay.flatMap { available.contains($0) ? $0 : nil }
+        let required = Set([calendar.component(.weekday, from: startDay), longDay].compactMap(\.self))
+        let trainingDays = spread(available, count: min(wanted, available.count), including: required)
 
         // Hard days: never back to back, including Sunday into Monday.
         let maxMinutes = profile.availability.maxSessionMinutes
@@ -174,7 +192,9 @@ public struct RuleBasedPlanner: Sendable {
             notes.append(.sessionTooShortForIntervals(minimumMinutes: shortestHard))
             hardCount = 0
         }
-        let hardDays = chooseHardDays(from: trainingDays, count: hardCount)
+        // The long day stays easy when the hard days fit elsewhere.
+        let hardCandidates = trainingDays.filter { $0 != longDay }
+        let hardDays = chooseHardDays(from: hardCandidates.count >= hardCount ? hardCandidates : trainingDays, count: hardCount)
 
         let weeksCount = TrainingRules.blockWeeks(for: profile, level: level, startingOn: startDay, calendar: calendar)
         let weeks = (0..<weeksCount).map { index in
@@ -182,7 +202,7 @@ public struct RuleBasedPlanner: Sendable {
         }
         return Setup(
             startDay: startDay, level: level, cap: cap, notes: notes, trainingDays: trainingDays, hardDays: hardDays,
-            mode: Self.primaryMode(from: profile.modes), maxMinutes: maxMinutes, weeks: weeks
+            longDay: longDay, mode: Self.primaryMode(from: profile.modes), maxMinutes: maxMinutes, weeks: weeks
         )
     }
 
@@ -195,12 +215,15 @@ public struct RuleBasedPlanner: Sendable {
     /// Monday-first ordering of `Calendar` weekdays (1 = Sunday).
     private func weekOrder(_ a: Int, _ b: Int) -> Bool { (a + 5) % 7 < (b + 5) % 7 }
 
-    /// Picks `count` days from `days`, spread as evenly as possible across the week. When
-    /// `preferred` is available, it's included, so the first session can be on the start day.
-    private func spread(_ days: [Int], count: Int, including preferred: Int) -> [Int] {
+    /// Picks `count` days from `days`, spread as evenly as possible across the week, including
+    /// the `required` days where possible (the start day, the long day).
+    private func spread(_ days: [Int], count: Int, including required: Set<Int>) -> [Int] {
         guard count < days.count else { return days }
         var combinations = days.combinations(of: count)
-        if days.contains(preferred) { combinations = combinations.filter { $0.contains(preferred) } }
+        for day in required.sorted() where days.contains(day) {
+            let with = combinations.filter { $0.contains(day) }
+            if !with.isEmpty { combinations = with }
+        }
         return combinations.max { minGap($0) < minGap($1) } ?? Array(days.prefix(count))
     }
 
@@ -251,11 +274,94 @@ public struct RuleBasedPlanner: Sendable {
         }.reduce(0, +)
     }
 
+    /// The long session: half as long again as the week's easy sessions, within the athlete's
+    /// longest session and 90 minutes.
+    static func longMinutes(easy: Int, maxMinutes: Int) -> Int {
+        min(Int((Double(easy) * 1.5).rounded()), maxMinutes, 90)
+    }
+
+    /// The block's first and last sessions become fitness tests (docs/TRAINING.md §5). The
+    /// first is skipped when the starting fitness is already a fresh test or lab value. A test
+    /// is never next to a hard session.
+    static func placeBenchmarks(in weeks: inout [PlanWeek], profile: AthleteProfile, fitness: FitnessEstimate, cap: EffortLevel, maxMinutes: Int, easyByWeek: [Int]) {
+        let capped = cap < .hard
+        let test = BenchmarkTest.preferred(for: profile.modes, capped: capped)
+        guard test.typicalMinutes <= maxMinutes else { return }
+        let positions = weeks.indices.flatMap { week in weeks[week].sessions.indices.map { (week, $0) } }
+        guard positions.count >= 4 else { return }
+        // The very first and last sessions, as the athlete asked. A test replacing a hard
+        // session is that week's hard work; neighbours are eased below.
+        var targets: [(Int, Int)] = []
+        switch fitness.source {
+        case .lab, .benchmark: break
+        default: targets.append(positions[0])
+        }
+        targets.append(positions[positions.count - 1])
+        for (week, index) in targets {
+            let old = weeks[week].sessions[index]
+            weeks[week].sessions[index] = PlannedSession(
+                id: old.id, date: old.date, archetype: .benchmark, mode: test.mode(from: profile.modes),
+                structure: TrainingRules.clamp(test.structure, to: cap), benchmark: test
+            )
+        }
+        // No hard session the day before or after a test.
+        let flat = weeks.indices.flatMap { week in weeks[week].sessions.indices.map { (week, $0) } }
+        for (offset, position) in flat.enumerated() where weeks[position.0].sessions[position.1].archetype == .benchmark {
+            for neighbour in [offset - 1, offset + 1] where flat.indices.contains(neighbour) {
+                let (week, index) = flat[neighbour]
+                let session = weeks[week].sessions[index]
+                let test = weeks[position.0].sessions[position.1]
+                let days = abs(session.date.timeIntervalSince(test.date)) / 86_400
+                guard session.isHard, session.archetype != .benchmark, days < 1.5 else { continue }
+                // The week's own easy length, so easy volume stays on its planned curve.
+                let easy = easyByWeek[safe: week] ?? max(TrainingRules.minimumEasyMinutes, min(30, maxMinutes))
+                weeks[week].sessions[index] = PlannedSession(
+                    id: session.id, date: session.date, archetype: .easyAerobic, mode: session.mode,
+                    structure: SessionBuilder.easyAerobic(minutes: easy)
+                )
+            }
+        }
+    }
+
     /// The mode used for planned sessions: indoor-friendly, measurable modes first.
     static func primaryMode(from modes: Set<CardioMode>) -> CardioMode {
-        let preference: [CardioMode] = [.treadmill, .indoorBike, .outdoorRun, .rower, .outdoorRide, .airBike, .skiErg, .elliptical, .walkHike]
+        let preference: [CardioMode] = [.treadmill, .indoorBike, .outdoorRun, .rower, .outdoorRide, .airBike, .skiErg, .elliptical, .walkHike, .swim]
         return preference.first(where: modes.contains) ?? .walkHike
     }
+}
+
+/// Spreads the athlete's machines across the plan. Hard sessions go to machines where intense
+/// effort is easy to control; easy sessions rotate through every machine they chose; the long
+/// session prefers the outdoors.
+struct ModeRotation {
+    private let hard: [CardioMode]
+    private let easy: [CardioMode]
+    private let longPreference: [CardioMode]
+    private var hardIndex = 0
+    private var easyIndex = 0
+
+    static let hardOrder: [CardioMode] = [.indoorBike, .rower, .treadmill, .airBike, .skiErg, .outdoorRide, .outdoorRun, .elliptical, .swim, .walkHike]
+    static let easyOrder: [CardioMode] = [.outdoorRun, .outdoorRide, .walkHike, .swim, .elliptical, .treadmill, .indoorBike, .rower, .skiErg, .airBike]
+
+    init(modes: Set<CardioMode>) {
+        let chosen = modes.isEmpty ? [CardioMode.walkHike] : Array(modes)
+        let hardSuited = Self.hardOrder.filter { chosen.contains($0) && $0 != .walkHike && $0 != .swim }
+        hard = hardSuited.isEmpty ? Self.hardOrder.filter(chosen.contains) : hardSuited
+        easy = Self.easyOrder.filter(chosen.contains)
+        longPreference = Self.easyOrder.filter(chosen.contains)
+    }
+
+    mutating func nextHard() -> CardioMode {
+        defer { hardIndex += 1 }
+        return hard[hardIndex % hard.count]
+    }
+
+    mutating func nextEasy() -> CardioMode {
+        defer { easyIndex += 1 }
+        return easy[easyIndex % easy.count]
+    }
+
+    func long() -> CardioMode { longPreference[0] }
 }
 
 /// The progression ladders for hard-day slots. Each archetype has its own ladder of steps,

@@ -63,3 +63,6 @@ leaf_plugin_settings.json
 # Local Claude Code settings and worktrees
 .claude/settings.local.json
 .claude/worktrees/
+
+# Firestore rules tests
+firebase/tests/node_modules/

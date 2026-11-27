@@ -17,6 +17,8 @@ struct KestaApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(launch: launch)
+                // Kesta is dark only (DESIGN.md).
+                .preferredColorScheme(.dark)
         }
     }
 }

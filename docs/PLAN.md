@@ -72,6 +72,7 @@ The iPhone app will ship as an update to an existing App Store app, renamed Kest
   - the Kesta rules, Remote Config and Anonymous sign-in are deployed;
   - App Attest is registered, App Check is enforced for Firestore and AI Logic, and the AI APIs are on.
 - **Verified with `release.sh --no-upload`:** tests pass, and the Release archive exports and signs for the App Store. The signed build carries the App Store bundle ID, the production Firebase config, the production App Attest environment and the privacy manifest. The run found two script bugs, now fixed: a reserved zsh name broke the export, and a failed export left the production config in the checkout.
+- **New app icon, made in Icon Composer:** a heart built from an interval session. The work reps reach the outline and draw the heart; the recoveries between them sit low. It's one vermilion on near-black, with the reps and recoveries as two Liquid Glass layers, so iOS renders its default, dark, clear and tinted looks. Checked on the Simulator home screen.
 - **Open:**
   - The first TestFlight upload, which runs once the App Store version is set up.
   - The glasses in production: the Lens can't pass App Check, so it needs Firestore App Check unenforced in production (as in dev) and a production Lens config.

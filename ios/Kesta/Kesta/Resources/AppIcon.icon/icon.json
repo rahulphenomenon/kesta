@@ -1,0 +1,46 @@
+{
+  "fill" : {
+    "solid" : "extended-srgb:0.04314,0.04314,0.04314,1.00000"
+  },
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "glass" : true,
+          "image-name" : "work.svg",
+          "name" : "Work reps"
+        }
+      ],
+      "name" : "Work reps",
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.15
+      }
+    },
+    {
+      "layers" : [
+        {
+          "glass" : true,
+          "image-name" : "easy.svg",
+          "name" : "Recoveries"
+        }
+      ],
+      "name" : "Recoveries",
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.15
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : "shared"
+  }
+}

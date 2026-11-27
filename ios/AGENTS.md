@@ -50,7 +50,7 @@ The primary Simulator is **iPhone 18 Pro, iOS 27.2**. This Mac has Apple Intelli
 
 - **Native iOS 27:** NavigationStack, the system tab bar, sheets with detents. Liquid Glass for navigation chrome only, never on content.
 - **Design system:** the visual language is documented in [`DESIGN.md`](../DESIGN.md) (a dark training instrument: near-black ground, warm white ink, a grey ramp for effort, one vermilion signal colour for what is happening now, and the session's shape everywhere). Use `DesignSystem` tokens (`KestaColor`, `.displayFont(size:)`, `Font.figure`, `Font.numeral`, `Font.unit`, `Spacing`, `Radius`, `HitTarget`, `ShapeSize`) for colour, type, spacing and the effort scale. Colour values live only in the asset catalog, dark only. No raw hex colours or magic numbers in feature code.
-- **App icon:** rendered by `ios/Tools/RenderAppIcon.swift`; rerun it after changing the mark, never edit the PNGs by hand.
+- **App icon:** an Icon Composer document, `Kesta/Resources/AppIcon.icon` (a heart whose bars are an interval session, as Liquid Glass layers). `ios/Tools/render_icon_layers.py` draws its SVG layers; rerun it after changing the mark, and change glass, depth and appearances in Icon Composer. Preview any appearance with `ictool` (inside Icon Composer.app).
 - **Intensity:** always shown as a grey level and height *plus* an effort word or RPE number, never colour alone.
 - **Accessibility:**
   - Dynamic Type up to AX5 without truncating key data.

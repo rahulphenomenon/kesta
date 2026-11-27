@@ -14,6 +14,9 @@ enum OnboardingStep: Int, CaseIterable, Hashable {
     case body
     case schedule
     case health
+    /// Whether coaching may use the cloud (App Store Review Guideline 5.1.2(i)), last, right
+    /// before the plan is built.
+    case coaching
 
     /// The steps shown on this device: without Apple Health, its step is left out.
     static func steps(healthAvailable: Bool) -> [OnboardingStep] {
@@ -142,7 +145,7 @@ final class OnboardingModel {
         case .fitness: fitnessValue != nil || fitnessAnswer == .notSure
         case .body: bodyIssue == nil && parsedBody != nil
         case .schedule: weekdays.count >= daysPerWeek && daysPerWeek >= 2 && maxSessionMinutes != nil
-        case .appleHealth, .health: true
+        case .appleHealth, .health, .coaching: true
         }
     }
 

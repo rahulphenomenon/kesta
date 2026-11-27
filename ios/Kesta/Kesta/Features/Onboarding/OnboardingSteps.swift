@@ -18,8 +18,8 @@ struct OnboardingStepView: View {
             actionTitle: actionTitle,
             canContinue: model.isComplete(step) && !connecting,
             onContinue: primaryAction,
-            secondaryTitle: showsNotNow ? "Not now" : nil,
-            onSecondary: showsNotNow ? onContinue : nil
+            secondaryTitle: secondaryTitle,
+            onSecondary: secondaryTitle == nil ? nil : { secondaryAction() }
         ) {
             switch step {
             case .goal: GoalStep(model: model)
@@ -30,6 +30,7 @@ struct OnboardingStepView: View {
             case .body: BodyStep(model: model)
             case .schedule: ScheduleStep(model: model)
             case .health: HealthStep(model: model)
+            case .coaching: CoachingStep()
             }
         }
         .toolbar {
@@ -42,17 +43,29 @@ struct OnboardingStepView: View {
 
     /// Apple Health asks once; after that its step just continues.
     private var healthAsked: Bool { environment.health.access == .asked }
-    private var showsNotNow: Bool { step == .appleHealth && !healthAsked }
+    private var secondaryTitle: LocalizedStringResource? {
+        switch step {
+        case .appleHealth: healthAsked ? nil : "Not now"
+        case .coaching: "Keep it on this iPhone"
+        default: nil
+        }
+    }
 
     private var actionTitle: LocalizedStringResource {
         switch step {
         case .appleHealth: healthAsked ? "Continue" : "Connect Apple Health"
-        case .health: "Build my plan"
+        case .coaching: "Allow and build my plan"
         default: "Continue"
         }
     }
 
+    private func secondaryAction() {
+        if step == .coaching { environment.preferences.cloudCoaching = false }
+        onContinue()
+    }
+
     private func primaryAction() {
+        if step == .coaching { environment.preferences.cloudCoaching = true }
         guard step == .appleHealth, !healthAsked else { return onContinue() }
         connecting = true
         Task {
@@ -74,6 +87,7 @@ struct OnboardingStepView: View {
         case .body: "A few basics"
         case .schedule: "When can you train?"
         case .health: "A quick safety check"
+        case .coaching: "Coaching from the cloud?"
         }
     }
 
@@ -87,6 +101,7 @@ struct OnboardingStepView: View {
         case .body: "Heart-rate targets and fitness norms depend on these."
         case .schedule: "Your plan fits your week and never runs over your time."
         case .health: "Intervals are demanding. Turn on anything that applies to you."
+        case .coaching: "Kesta's coach can use Google's Gemini models for richer plans and a natural voice, or stay on this iPhone. Your training rules are the same either way."
         }
     }
 }
@@ -256,6 +271,38 @@ private struct AppleHealthStep: View {
         }
         // After a relaunch, learn whether Kesta already asked, so the action says Continue.
         .task { await environment.health.refreshAccess() }
+    }
+}
+
+/// What cloud coaching shares, with whom, and what happens without it.
+private struct CoachingStep: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xLarge) {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                SectionTitle("Sent to Google, through Firebase")
+                RuleList(items: [
+                    "Your answers here: goal, machines, schedule, age, sex, height, weight, fitness and the safety check",
+                    "Your plan, and summaries of finished sessions: times, effort and heart rate",
+                    "Lines Kesta speaks during sessions, to make the voice",
+                ])
+            }
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                Text("Without it")
+                    .font(.headline)
+                    .foregroundStyle(KestaColor.ink)
+                Text("Apple's on-device model writes your plan's shape and coaching notes, or Kesta's own words where this iPhone doesn't have Apple Intelligence. The iPhone's voice speaks.")
+                    .font(.subheadline)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .card()
+            .accessibilityElement(children: .combine)
+
+            Text("Kesta never uses your data for ads or sells it. You can change this any time in Settings.")
+                .font(.footnote)
+                .foregroundStyle(KestaColor.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

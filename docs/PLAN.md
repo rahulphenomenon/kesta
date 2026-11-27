@@ -13,12 +13,12 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
 | Nov 22–23 | Session engine | Interval state machine, voice and haptics, demo HR signal, GPS (simulated route), live screen, crash-safe state | done: see Nov 24 and Nov 25 notes |
 | Nov 24 | Mid-session adaptation | Triggers, then rules, then the on-device coach phrasing it; works in airplane mode | done in the foreground (rules apply the change, on-device coach phrases it, template fallback); airplane-mode run not yet recorded |
 | Nov 25 | Debrief and adapt | Effort check, summary, coach note, post-session plan adjustment | done: see Nov 24 notes |
-| Nov 26 | Edit by talking | Plain-language edits produce a change preview, apply, undo; hybrid routing | |
-| Nov 27 | Benchmarks and progress | Cooper, 1.5-mile and ramp test; VO2 max chart with sources; fitness band | tests done (first and last session, chosen by machine, VO2 max from the result); chart and fitness band open |
+| Nov 26 | Edit by talking | Plain-language edits produce a change preview, apply, undo; hybrid routing | done: on-device, with preview and Undo (see Nov 26 notes, later) |
+| Nov 27 | Benchmarks and progress | Cooper, 1.5-mile and ramp test; VO2 max chart with sources; fitness band | done: tests, VO2 max chart with sources, projection, records and heart trends; the fitness band (FRIEND percentiles) is cut |
 | Nov 28 | Polish | Design pass, accessibility pass, edge cases, performance; P1 items if time allows (Live Activity, Health write-back) | Live Activity and Health write-back done |
 | Nov 29 | Ship | Repo public with README; video recorded, edited and uploaded; Devpost form submitted by 6 PM PT | |
 | Nov 30 | Buffer | Fixes only, before 2 PM PT | |
-| Nov 25 | SPECS link, iPhone side | Settings → Link glasses; the next session per machine sent after `TrainingRules`; results imported into history | done: round trip verified in the Simulator against the dev project with `firebase/tools/lens-standin.mjs` playing the Lens (see Nov 25 notes, night). Link-screen error states and Unlink not yet exercised by hand |
+| Nov 25 | SPECS link, iPhone side | Settings → Link glasses; the next session per machine sent after `TrainingRules`; results imported into history | done: round trip verified in the Simulator against the dev project with `firebase/tools/lens-standin.mjs` playing the Lens (see Nov 25 notes, night). Unlink, relink and a live import verified Nov 27; link-screen error states not yet exercised by hand |
 
 ### Nov 18 notes
 
@@ -52,6 +52,36 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - `detailWeek` (AI-chosen session parameters): session parameters come from the rules' progression ladders for now.
   - Restoring from the account shows onboarding for a moment before the plan appears.
   - Benchmarks are mentioned in onboarding copy ("a fitness test later") and land on Nov 27.
+
+### Nov 27 notes: everything in one PR, verified on a Mac
+
+PRs #3 and #4 are folded into #2's branch (`ios/session-loop-and-redesign`), which now holds all of the iPhone work.
+
+- **Verified:**
+  - An Xcode 27 build with no warnings in app code, and 139 package tests.
+  - 27 Firestore rules checks in the emulator; the rules are deployed to the dev project.
+  - In the Simulator against the dev project: a restore after reinstall (plan, history and glasses sessions), a session run, rated and synced, the receipt, Progress, and Unlink then a fresh link.
+  - With `lens-standin.mjs` playing the Lens: a finished glasses workout imported while the app was open, and the next workout sent.
+- **Fixed:**
+  - **Glasses results:** the listener started a moment before the link reached the server, was refused, and never retried, so glasses workouts arrived only after a relaunch. It now waits for the confirmed link and retries.
+  - **Sync, from an independent review:**
+    - Every local plan change bumps the revision.
+    - Dates compare at millisecond precision. Before, every change rewrote the whole history, and fitness points doubled after a round trip.
+    - Only a new plan moves the account's pointer, so an offline phone can't pull the account back to an old plan.
+    - A plan goes up only after reconciling.
+    - Each kind of item syncs in its own batches and is resent if it fails.
+    - The non-exercise estimate stays within 10–100.
+    - Rules: a block from before revisions can be replaced.
+  - **Glasses:**
+    - Results written before this account linked a Lens are cleared, never imported.
+    - Only a workout with every interval done completes a planned session.
+    - The glasses get today's workout again each time the app comes back.
+  - **Release builds:** the App Attest entitlement was missing, and the App Attest provider is now registered for the app. Without both, Firestore and AI Logic would refuse a TestFlight build.
+  - **Rules tests:** the emulator config pointed at rules outside its folder, so the tests silently didn't run. They run now.
+  - **Receipt:** a step skipped part way shows the time done.
+- **Open:**
+  - A two-device sync run.
+  - The Lens side of the link fixes listed in the Nov 26 evening notes (shared format, rule 6).
 
 ### Nov 26 notes (evening): full pass on function, flows, design, security and reliability
 

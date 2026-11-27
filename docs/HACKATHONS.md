@@ -16,22 +16,22 @@ Kesta is entered in two hackathons. This file is the source of truth for the rul
 ## Firebase #BuildHybridAI: requirements checklist
 
 **Build**
-- [ ] A Gen AI app using **Firebase AI Logic hybrid inference** on iOS. Apple Foundation Models runs on-device, and Gemini runs in the cloud through Firebase AI Logic's `GeminiLanguageModel` (SDK 13, the native iOS 27 integration).
+- [x] A Gen AI app using **Firebase AI Logic hybrid inference** on iOS. Apple Foundation Models runs on-device, and Gemini runs in the cloud through Firebase AI Logic's `GeminiLanguageModel` (SDK 13, the native iOS 27 integration).
   - The submission text should explain *why*: 13.0 replaced the interim `HybridModel` API that the older docs show, and Kesta uses the current integration with a context-aware router.
-- [ ] **App Check** enabled and enforced for AI Logic. Debug tokens are accepted for judging (never commit a debug token).
-- [ ] Other Firebase products are encouraged and we use: Authentication, Firestore, Remote Config.
-- [ ] Firebase AI Logic is **imported and actually called at runtime** in the code, not just mentioned in the README.
+- [x] **App Check** enabled and enforced for AI Logic. Debug tokens are accepted for judging (never commit a debug token).
+- [x] Other Firebase products are encouraged and we use: Authentication, Firestore, Remote Config.
+- [x] Firebase AI Logic is **imported and actually called at runtime** in the code, not just mentioned in the README.
 
 **Repository**
 - [ ] Hosted on GitHub, **public**, with an **open-source license** (Apache-2.0) detectable in the repo's About section.
-- [ ] Contains all source, assets and instructions needed to build and run, plus the value proposition.
+- [x] Contains all source, assets and instructions needed to build and run, plus the value proposition.
 
 **Submission form**
 - [ ] Platform selected: **iOS**.
 - [ ] Text description covering how we use Firebase AI Logic, features and functionality, and the value proposition.
 - [ ] Demo video: **3 minutes or less**, public on YouTube, in English, showing the app running on iOS.
 - [ ] Optional but encouraged: a URL for testing (e.g. a TestFlight public link). App Check debug-token builds can't be tested by judges on their devices, so the video must carry the demo.
-- [ ] Free of charge, with no paywall in the submitted build.
+- [x] Free of charge, with no paywall in the submitted build.
 
 **Our new-project stance:** Kesta is a new project written from scratch during the submission period (from 2026-11-11). We disclose third-party libraries and templates only. Do not import code from any other project.
 

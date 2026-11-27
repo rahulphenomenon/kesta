@@ -23,6 +23,8 @@ await check('block older revision refused', assertFails(setDoc(doc(alice, `users
 await check('block revision mismatch refused', assertFails(setDoc(doc(alice, `users/alice/blocks/${blockId}`), { ...block(5), revision: 6 })));
 await check('block v1 refused', assertFails(setDoc(doc(alice, `users/alice/blocks/${blockId}`), { ...block(5), schemaVersion: 1 })));
 await check('block with history field refused', assertFails(setDoc(doc(alice, `users/alice/blocks/${blockId}`), { ...block(5), history: [] })));
+await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'users/alice/blocks/OLD'), { schemaVersion: 1, block: { id: 'OLD' } }));
+await check('block from before revisions replaced', assertSucceeds(setDoc(doc(alice, 'users/alice/blocks/OLD'), { ...block(1), block: { id: 'OLD', revision: 1 } })));
 await check('block delete refused', assertFails(deleteDoc(doc(alice, `users/alice/blocks/${blockId}`))));
 await check('other user cannot read block', assertFails(getDoc(doc(bob, `users/alice/blocks/${blockId}`))));
 await check('other user cannot write block', assertFails(setDoc(doc(bob, `users/alice/blocks/B2`), { ...block(1), block: { id: 'B2', revision: 1 } })));

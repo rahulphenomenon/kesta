@@ -88,6 +88,17 @@ final class TrainingStore {
     /// Saves a snapshot as the current plan, replacing any other.
     @discardableResult
     func save(_ snapshot: Snapshot, origin: ChangeOrigin = .local) -> Bool {
+        var snapshot = snapshot
+        // Every change to the plan made here moves its revision on, so other devices take it
+        // and the account never holds two different plans at one revision.
+        if origin == .local, let previous = self.snapshot, previous.block.id == snapshot.block.id,
+           snapshot.block.revision <= previous.block.revision {
+            var before = previous.block
+            var after = snapshot.block
+            before.revision = 0
+            after.revision = 0
+            if before != after { snapshot.block.revision = previous.block.revision + 1 }
+        }
         self.snapshot = snapshot
         isUnreadable = false
         onChange?(snapshot, origin)
@@ -212,7 +223,7 @@ final class TrainingStore {
             // The estimate the plan started from stays in the history, so progress shows
             // every point, not just the tests.
             let start = snapshot.block.startingFitness
-            if !(snapshot.fitnessHistory ?? []).contains(start) {
+            if !(snapshot.fitnessHistory ?? []).contains(where: { PlanSync.id(for: $0) == PlanSync.id(for: start) }) {
                 snapshot.fitnessHistory = [start] + (snapshot.fitnessHistory ?? [])
             }
             snapshot.block.startingFitness = estimate
@@ -282,12 +293,12 @@ final class TrainingStore {
         guard var merged = snapshot else {
             // No plan yet: keep them for the plan onboarding makes.
             carried.history = Self.union(carried.history, remoteHistory)
-            carried.fitness = Array(Set(carried.fitness).union(remoteFitness)).sorted { $0.measuredAt < $1.measuredAt }
+            carried.fitness = Self.union(carried.fitness, remoteFitness)
             if let remoteWorkouts { carried.workouts = remoteWorkouts }
             return
         }
         merged.history = Self.union(merged.sessions, remoteHistory)
-        let fitness = Array(Set(merged.fitnessHistory ?? []).union(remoteFitness)).sorted { $0.measuredAt < $1.measuredAt }
+        let fitness = Self.union(merged.fitnessHistory ?? [], remoteFitness)
         merged.fitnessHistory = fitness.isEmpty ? nil : fitness
         if let remoteWorkouts { merged.workouts = remoteWorkouts.sorted { $0.updatedAt > $1.updatedAt } }
         for id in merged.sessions.compactMap(\.record.plannedSessionID) {
@@ -325,6 +336,15 @@ final class TrainingStore {
         guard var marked = snapshot, marked.block.id == blockID, marked.syncedBlockID != blockID else { return }
         marked.syncedBlockID = blockID
         save(marked, origin: .remote)
+    }
+
+    /// Both lists, one entry per estimate, by the ID the account stores it under. The account's
+    /// copy keeps dates to the microsecond only, so it never equals this iPhone's exactly.
+    private static func union(_ local: [FitnessEstimate], _ remote: [FitnessEstimate]) -> [FitnessEstimate] {
+        var byID: [String: FitnessEstimate] = [:]
+        for estimate in remote { byID[PlanSync.id(for: estimate)] = estimate }
+        for estimate in local { byID[PlanSync.id(for: estimate)] = estimate }
+        return byID.values.sorted { $0.measuredAt < $1.measuredAt }
     }
 
     /// Both lists, one entry per session. Where both have it, the one with a note wins.

@@ -89,6 +89,9 @@ public enum BenchmarkTest: String, Hashable, Codable, Sendable, CaseIterable {
 
 /// A VO2 max value with its source and date. The source and date are always shown with it.
 public struct FitnessEstimate: Hashable, Codable, Sendable {
+    /// VO2 max values (ml/kg/min) a person can have; firestore.rules accepts the same range.
+    public static let validVO2Max: ClosedRange<Double> = 10...100
+
     public var vo2Max: Double
     public var source: VO2Source
     public var measuredAt: Date
@@ -107,6 +110,8 @@ public struct FitnessEstimate: Hashable, Codable, Sendable {
             bodyMassIndex: profile.bodyMassIndex,
             sex: profile.sex
         )
-        return FitnessEstimate(vo2Max: value, source: .nonExercise, measuredAt: date)
+        // The regression runs outside human values at extreme answers; the estimate stays
+        // inside the range any measured adult falls in (and the account accepts).
+        return FitnessEstimate(vo2Max: min(max(value, FitnessEstimate.validVO2Max.lowerBound), FitnessEstimate.validVO2Max.upperBound), source: .nonExercise, measuredAt: date)
     }
 }

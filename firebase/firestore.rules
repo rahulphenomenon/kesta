@@ -50,8 +50,9 @@ service cloud.firestore {
       match /blocks/{blockId} {
         allow read: if isOwner(uid);
         allow create: if isOwner(uid) && isValidBlock(blockId);
+        // A block from before revisions were kept (schemaVersion 1) can be replaced.
         allow update: if isOwner(uid) && isValidBlock(blockId)
-          && request.resource.data.revision >= resource.data.revision;
+          && (!('revision' in resource.data) || request.resource.data.revision >= resource.data.revision);
         allow delete: if false;
       }
 

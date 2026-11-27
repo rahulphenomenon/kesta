@@ -93,7 +93,7 @@ final class LensSync {
         let lensQuery = database.collection("lenses").whereField("ownerUid", isEqualTo: uid)
         listeners.append(Task { [weak self] in
             do {
-                for try await snapshot in lensQuery.snapshots {
+                for try await snapshot in lensQuery.snapshots(includeMetadataChanges: true) {
                     self?.lensesChanged(snapshot)
                 }
             } catch {
@@ -135,7 +135,11 @@ final class LensSync {
             resultListeners[lensUid] = nil
             for machine in LensMachine.allCases { sent[Self.key(lensUid, machine)] = nil }
         }
-        for lens in linked where resultListeners[lens.id] == nil {
+        // A link this iPhone just wrote shows here before the server has it, and the server
+        // refuses to share that Lens's results until it does, so listening waits for the
+        // confirmed copy.
+        let confirmed = Set(snapshot.documents.filter { !$0.metadata.hasPendingWrites }.map(\.documentID))
+        for lens in linked where resultListeners[lens.id] == nil && confirmed.contains(lens.id) {
             listenForResults(lensUid: lens.id)
         }
         lenses = linked
@@ -248,6 +252,12 @@ final class LensSync {
         sendWorkouts(snapshot)
     }
 
+    /// Picks each station's workout again for today, so a day that passed with its session
+    /// undone doesn't leave the glasses on it. Only what changed is sent.
+    func refresh() {
+        planChanged(training.snapshot)
+    }
+
     /// The workout each station runs for `snapshot`, checked by the rules.
     static func workouts(for snapshot: TrainingStore.Snapshot?, on date: Date = .now) -> [LensMachine: Result<LensWorkout, LensWorkoutError>] {
         guard let snapshot else { return [:] }
@@ -335,15 +345,26 @@ final class LensSync {
     private func listenForResults(lensUid: String) {
         let results = database.collection("lenses").document(lensUid).collection("results")
         resultListeners[lensUid] = Task { [weak self] in
-            do {
-                for try await snapshot in results.snapshots {
-                    for document in snapshot.documents {
-                        self?.importResult(document, lensUid: lensUid)
+            // A refusal right after linking clears once the link reaches the server, so the
+            // listener tries again a few times before giving up until the next start.
+            for attempt in 1...5 {
+                do {
+                    for try await snapshot in results.snapshots {
+                        for document in snapshot.documents {
+                            self?.importResult(document, lensUid: lensUid)
+                        }
                     }
+                    return
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    if attempt < 5, UserStore.map(error) == .permissionDenied {
+                        try? await Task.sleep(for: .seconds(2 * attempt))
+                        continue
+                    }
+                    self?.listenerFailed = true
+                    self?.log(error, "Results listener stopped")
+                    return
                 }
-            } catch {
-                self?.listenerFailed = true
-                self?.log(error, "Results listener stopped")
             }
         }
     }
@@ -353,8 +374,15 @@ final class LensSync {
     /// done, so the next one goes to the glasses.
     private func importResult(_ document: QueryDocumentSnapshot, lensUid: String) {
         guard let uid, !importing.contains(document.documentID) else { return }
-        importing.insert(document.documentID)
         var data = document.data()
+        // Left from before this account linked the Lens (another owner's, unimported): never
+        // copied into this account, only cleared from the glasses.
+        if let linkedAt = lenses.first(where: { $0.id == lensUid })?.linkedAt,
+           let created = (data["createdAt"] as? Timestamp)?.dateValue(), created < linkedAt {
+            document.reference.delete { _ in }
+            return
+        }
+        importing.insert(document.documentID)
         let planned = plannedSession(for: data)
         data["origin"] = "lens"
         data["lensUid"] = lensUid
@@ -395,6 +423,9 @@ final class LensSync {
         guard let session = data["session"] as? [String: Any],
               session["workoutSource"] as? String == "kesta",
               session["completed"] as? Bool == true,
+              let done = (session["intervalsCompleted"] as? NSNumber)?.intValue,
+              let intervals = (session["intervalsPlanned"] as? NSNumber)?.intValue,
+              intervals > 0, done == intervals,
               let machine = (session["machine"] as? String).flatMap(LensMachine.init(rawValue:)),
               let title = session["workout"] as? String,
               let finished = (data["createdAt"] as? Timestamp)?.dateValue(),

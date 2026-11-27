@@ -106,6 +106,7 @@ final class AppEnvironment {
         if training.isUnreadable { training.reload() }
         guard started else { return }
         await recoverAfterReconnect()
+        lens.refresh()
     }
 
     private func recoverAfterReconnect() async {

@@ -64,7 +64,10 @@ The iPhone app will ship as an update to an existing App Store app, renamed Kest
     - without consent, every task runs on device and the iPhone's voice speaks.
   - **Privacy:** a policy (`docs/PRIVACY.md`, linked from Settings through Remote Config), a privacy manifest, and the no-export-encryption flag.
   - **Release:** the bundle ID is one setting (`KESTA_BUNDLE_ID`). `ios/Tools/release.sh` archives and uploads with the App Store identity and the production Firebase config, both kept in a git-ignored `release.local`.
-- **Not verified:** the new onboarding step and Delete all data in the Simulator. This Mac was overloaded (load average above 100), so the Simulator wouldn't respond to input. Both build, and the rules tests cover deletion.
+- **Verified in the Simulator against the dev project:**
+  - A fresh install through onboarding, choosing "Keep it on this iPhone": the plan was built on device.
+  - Delete all data: the account was deleted, a fresh account was created, and the app returned to the welcome screen.
+  - The deletion rules are deployed to the dev project.
 - **Open:**
   - The production Firebase project.
   - A TestFlight build.

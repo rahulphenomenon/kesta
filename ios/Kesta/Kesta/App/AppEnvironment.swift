@@ -2,6 +2,7 @@ import CoachKit
 import FirebaseAILogic
 import Foundation
 import Observation
+import os
 
 /// The app's single dependency container, passed into SwiftUI with `.environment`.
 /// Created once, after Firebase is configured. No singletons elsewhere.
@@ -114,6 +115,7 @@ final class AppEnvironment {
             do {
                 try await AccountDeletion.deleteData(uid: uid)
             } catch {
+                Logger(subsystem: "app.kesta", category: "Account").error("Deleting the account's data failed: \(String(describing: UserStore.map(error)), privacy: .public)")
                 // What's left syncs again, so a second try starts from a whole account.
                 await recoverAfterReconnect()
                 throw UserStore.map(error) == .unavailable ? .offline : .incomplete

@@ -532,8 +532,9 @@ private struct ReceiptLine<Value: View>: View {
     }
 }
 
-/// The session's shape as planned, in outline, with what was done filled in over it. A rep
-/// cut short fills part of its bar; a skipped one stays empty.
+/// The session's shape as planned, in outline, with what was done filled in over it. A step
+/// cut short, or skipped part way, fills as much of its bar as was done; one skipped before it
+/// began stays empty.
 private struct ReceiptShape: View {
     let record: SessionRecord
     @ScaledMetric(relativeTo: .title) private var height: CGFloat = 72
@@ -563,7 +564,7 @@ private struct ReceiptShape: View {
                     let radius = min(2, width / 2)
                     let shape = Path(roundedRect: rect, cornerRadii: RectangleCornerRadii(topLeading: radius, bottomLeading: 0.5, bottomTrailing: 0.5, topTrailing: radius))
                     context.stroke(shape, with: .color(KestaColor.inkFaint), lineWidth: 1)
-                    if let done = steps[safe: index], !done.skipped, done.actualSeconds > 0 {
+                    if let done = steps[safe: index], done.actualSeconds > 0 {
                         let fraction = min(CGFloat(done.actualSeconds) / max(weights[index], 1), 1)
                         var filled = rect
                         filled.size.width = width * fraction

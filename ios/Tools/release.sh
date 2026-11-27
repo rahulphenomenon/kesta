@@ -34,7 +34,8 @@ backup=$(mktemp)
 had_plist=false
 if [[ -f $plist ]]; then cp "$plist" "$backup"; had_plist=true; fi
 restore() { if $had_plist; then cp "$backup" "$plist"; else rm -f "$plist"; fi; rm -f "$backup"; }
-trap restore EXIT
+# An always block, not an EXIT trap: it also runs after a zsh fatal error.
+{
 cp "$KESTA_FIREBASE_PLIST" "$plist"
 
 print "Testing KestaKit…"
@@ -52,8 +53,8 @@ xcodebuild archive \
   | grep -E "error:|warning: .*/ios/Kesta/|ARCHIVE (SUCCEEDED|FAILED)" || true
 [[ -d $archive ]] || { print -u2 "Archive failed."; exit 1; }
 
-options=$(mktemp).plist
-cat > $options <<PLIST
+export_options=$(mktemp).plist
+cat > $export_options <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -65,11 +66,18 @@ cat > $options <<PLIST
 </dict>
 </plist>
 PLIST
-xcodebuild -exportArchive -archivePath $archive -exportOptionsPlist $options \
-  -exportPath $build/export -allowProvisioningUpdates | grep -E "error:|EXPORT (SUCCEEDED|FAILED)|Upload" || true
-rm -f $options
+export_log=$(mktemp)
+xcodebuild -exportArchive -archivePath $archive -exportOptionsPlist $export_options \
+  -exportPath $build/export -allowProvisioningUpdates > $export_log 2>&1 || true
+grep -E "error:|EXPORT (SUCCEEDED|FAILED)|Upload" $export_log || true
+rm -f $export_options
+grep -q "EXPORT SUCCEEDED" $export_log || { print -u2 "Export failed. Full log: $export_log"; exit 1; }
+rm -f $export_log
 if $upload; then
   print "Uploaded $KESTA_VERSION ($build_number). It shows in TestFlight once App Store Connect has processed it."
 else
   print "Exported to $build/export."
 fi
+} always {
+  restore
+}

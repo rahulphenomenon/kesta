@@ -68,9 +68,14 @@ The iPhone app will ship as an update to an existing App Store app, renamed Kest
   - A fresh install through onboarding, choosing "Keep it on this iPhone": the plan was built on device.
   - Delete all data: the account was deleted, a fresh account was created, and the app returned to the welcome screen.
   - The deletion rules are deployed to the dev project.
+- **Production Firebase is set up** (the App Store app's existing project, on Blaze):
+  - the Kesta rules, Remote Config and Anonymous sign-in are deployed;
+  - App Attest is registered, App Check is enforced for Firestore and AI Logic, and the AI APIs are on.
+- **Verified with `release.sh --no-upload`:** tests pass, and the Release archive exports and signs for the App Store. The signed build carries the App Store bundle ID, the production Firebase config, the production App Attest environment and the privacy manifest. The run found two script bugs, now fixed: a reserved zsh name broke the export, and a failed export left the production config in the checkout.
 - **Open:**
-  - The production Firebase project.
-  - A TestFlight build.
+  - The first TestFlight upload, which runs once the App Store version is set up.
+  - The glasses in production: the Lens can't pass App Check, so it needs Firestore App Check unenforced in production (as in dev) and a production Lens config.
+  - A budget alert and a per-user AI Logic limit.
   - Sign in with Apple, so progress moves to a new iPhone.
   - Crash reporting beyond Xcode Organizer.
 

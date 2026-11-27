@@ -41,6 +41,13 @@
       },
       "description": "Prebuilt Gemini voice for spoken session cues.",
       "valueType": "STRING"
+    },
+    "privacy_policy_url": {
+      "defaultValue": {
+        "value": "https://github.com/rahulphenomenon/kesta/blob/main/docs/PRIVACY.md"
+      },
+      "description": "The privacy policy Settings links to. Must be https.",
+      "valueType": "STRING"
     }
   }
 }

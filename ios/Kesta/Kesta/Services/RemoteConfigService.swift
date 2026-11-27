@@ -24,6 +24,7 @@ final class RemoteConfigService {
         case adaptBudgetMilliseconds = "ai_adapt_budget_ms"
         case speechModel = "ai_speech_model"
         case speechVoice = "ai_speech_voice"
+        case privacyPolicy = "privacy_policy_url"
     }
 
     private(set) var state: State = .bundledDefaults
@@ -38,6 +39,8 @@ final class RemoteConfigService {
         var adaptBudget: Duration
         var speechModel: String
         var speechVoice: String
+        /// Where the privacy policy lives, so it can move without an app update.
+        var privacyPolicy: URL?
     }
 
     init(remoteConfig: RemoteConfig = RemoteConfig.remoteConfig()) {
@@ -72,7 +75,8 @@ final class RemoteConfigService {
             // Clamped so a bad remote value can't make in-session adaptation hang or never run.
             adaptBudget: .milliseconds(min(max(budget, 500), 5000)),
             speechModel: config[Key.speechModel.rawValue].stringValue,
-            speechVoice: config[Key.speechVoice.rawValue].stringValue
+            speechVoice: config[Key.speechVoice.rawValue].stringValue,
+            privacyPolicy: URL(string: config[Key.privacyPolicy.rawValue].stringValue).flatMap { $0.scheme == "https" ? $0 : nil }
         )
     }
 }

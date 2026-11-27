@@ -15,5 +15,7 @@
 	<string>gemini-3.8-flash-lite-tts</string>
 	<key>ai_speech_voice</key>
 	<string>Kore</string>
+	<key>privacy_policy_url</key>
+	<string>https://github.com/rahulphenomenon/kesta/blob/main/docs/PRIVACY.md</string>
 </dict>
 </plist>

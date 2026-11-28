@@ -53,20 +53,21 @@ cd firebase/tests && npm install && npm test
 
 **App Store Connect.**
 
-1. In the existing app's record, create a new version. Its number must be higher than the last version you shipped.
-2. Rename the app to Kesta, then update the subtitle, description, keywords and screenshots. The icon comes from the build.
-3. Set the privacy policy URL to [`docs/PRIVACY.md`](PRIVACY.md) on GitHub. It resolves once the repo is public. Settings links to the same page through the `privacy_policy_url` Remote Config value, so it can move to a website later.
-4. Answer App Privacy to match [`PrivacyInfo.xcprivacy`](../ios/Kesta/Kesta/Resources/PrivacyInfo.xcprivacy):
+1. Apps → + → New App: platform iOS, name Kesta, bundle ID `app.kesta.ios` (it's in the list once a release build has been archived), and any SKU, such as `kesta-ios`. Under User Access, choose Full Access.
+2. Add the subtitle, description, keywords and screenshots. The icon comes from the build.
+3. Fill in the age rating questionnaire, and choose Health & Fitness as the category.
+4. Set the privacy policy URL to [`docs/PRIVACY.md`](PRIVACY.md) on GitHub. It resolves once the repo is public. Settings links to the same page through the `privacy_policy_url` Remote Config value, so it can move to a website later.
+5. Answer App Privacy to match [`PrivacyInfo.xcprivacy`](../ios/Kesta/Kesta/Resources/PrivacyInfo.xcprivacy):
    - collected: Health, Fitness and User ID;
    - all linked to the user, none used for tracking, all for app functionality.
-5. In the review notes, say:
+6. In the review notes, say:
    - there's no sign-in;
    - Settings → Demo → Simulated heart rate shows coaching without a sensor, and is always labelled demo;
    - Settings → Delete all data deletes the account.
 
 **This Mac.** Copy `ios/Tools/release.local.example` to `ios/Tools/release.local` (git-ignored) and fill in:
 
-- the bundle ID, which must be the App Store app's own;
+- the bundle ID, `app.kesta.ios`, the same as in the project;
 - your team ID;
 - the version;
 - the path to the production `GoogleService-Info.plist`.

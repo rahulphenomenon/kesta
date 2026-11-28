@@ -55,7 +55,7 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
 
 ### Nov 27 notes (later): App Store readiness
 
-The iPhone app will ship as an update to an existing App Store app, renamed Kesta. See [`RELEASE.md`](RELEASE.md) for testing and releasing.
+The iPhone app ships as a new App Store app, Kesta (`app.kesta.ios`). See [`RELEASE.md`](RELEASE.md) for testing and releasing.
 
 - **Done:**
   - **Delete all data** (Settings), as Guideline 5.1.1(v) requires. It deletes the linked glasses, every document under the account, the account itself and this iPhone's copy, then starts a fresh account. The rules now let owners delete their own documents, with tests.
@@ -68,13 +68,13 @@ The iPhone app will ship as an update to an existing App Store app, renamed Kest
   - A fresh install through onboarding, choosing "Keep it on this iPhone": the plan was built on device.
   - Delete all data: the account was deleted, a fresh account was created, and the app returned to the welcome screen.
   - The deletion rules are deployed to the dev project.
-- **Production Firebase is set up** (the App Store app's existing project, on Blaze):
+- **Production Firebase is set up** (a separate project on Blaze, with `app.kesta.ios` registered):
   - the Kesta rules, Remote Config and Anonymous sign-in are deployed;
   - App Attest is registered, App Check is enforced for Firestore and AI Logic, and the AI APIs are on.
 - **Verified with `release.sh --no-upload`:** tests pass, and the Release archive exports and signs for the App Store. The signed build carries the App Store bundle ID, the production Firebase config, the production App Attest environment and the privacy manifest. The run found two script bugs, now fixed: a reserved zsh name broke the export, and a failed export left the production config in the checkout.
 - **New app icon, made in Icon Composer:** a heart built from an interval session. The work reps reach the outline and draw the heart; the recoveries between them sit low. It's one vermilion on near-black, with the reps and recoveries as two Liquid Glass layers, so iOS renders its default, dark, clear and tinted looks. Checked on the Simulator home screen.
 - **Open:**
-  - The first TestFlight upload, which runs once the App Store version is set up.
+  - The first TestFlight upload. Kesta 1.0 archives and exports with the production config; it uploads once the App Store Connect record exists.
   - The glasses in production: the Lens can't pass App Check, so it needs Firestore App Check unenforced in production (as in dev) and a production Lens config.
   - A budget alert and a per-user AI Logic limit.
   - Sign in with Apple, so progress moves to a new iPhone.

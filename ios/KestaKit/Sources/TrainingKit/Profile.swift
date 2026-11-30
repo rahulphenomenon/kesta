@@ -67,6 +67,22 @@ public struct CurrentTraining: Hashable, Codable, Sendable {
         self.usualEffort = usualEffort
     }
 
+    /// Onboarding doesn't ask about the current routine. With no measured fitness, Kesta assumes
+    /// an average adult: this routine gives the non-exercise estimate a middle activity rating and
+    /// starts the plan at the beginner level, the safe default; the week-one fitness test then
+    /// sets the real number.
+    public static let unasked = CurrentTraining(sessionsPerWeek: 2, typicalMinutes: 30, usualEffort: .moderate)
+
+    /// A routine that starts the plan at `level`, for when a measured VO2 max says where the
+    /// athlete is rather than their routine.
+    public static func matching(_ level: TrainingLevel) -> CurrentTraining {
+        switch level {
+        case .beginner: unasked
+        case .intermediate: CurrentTraining(sessionsPerWeek: 3, typicalMinutes: 40, usualEffort: .moderate)
+        case .advanced: CurrentTraining(sessionsPerWeek: 4, typicalMinutes: 50, usualEffort: .hard)
+        }
+    }
+
     /// The level this routine suggests, before safety gates.
     public var suggestedLevel: TrainingLevel {
         let weeklyMinutes = sessionsPerWeek * typicalMinutes
@@ -99,6 +115,23 @@ public struct CurrentTraining: Hashable, Codable, Sendable {
 
 /// Biological sex as used by the published formulas. The formulas are binary; when the athlete
 /// prefers not to say, Kesta uses the midpoint and labels the result an estimate.
+extension TrainingLevel {
+    /// The starting level a measured VO2 max suggests, against rough adult norms that fall about
+    /// 0.3 ml/kg/min a year after 30. Above the norm for a trained adult: intermediate; well
+    /// above: advanced. The safety gates in `TrainingRules.effectiveLevel` still apply.
+    public static func suggested(vo2Max: Double, sex: FormulaSex, age: Int) -> TrainingLevel {
+        let (intermediate, advanced): (Double, Double) = switch sex {
+        case .male: (40, 50)
+        case .female: (35, 44)
+        case .unspecified: (37.5, 47)
+        }
+        let drop = Double(max(age - 30, 0)) * 0.3
+        if vo2Max >= advanced - drop { return .advanced }
+        if vo2Max >= intermediate - drop { return .intermediate }
+        return .beginner
+    }
+}
+
 public enum FormulaSex: String, CaseIterable, Codable, Sendable {
     case female
     case male
@@ -167,6 +200,8 @@ public struct AthleteProfile: Hashable, Codable, Sendable {
     public var goal: TrainingGoal
     /// The event day, when the goal is an event. The first block is fitted to it.
     public var eventDate: Date?
+    /// What the athlete is training for, in their words ("half marathon under 2 hours").
+    public var eventGoal: String?
     public var modes: Set<CardioMode>
     public var current: CurrentTraining
     public var birthYear: Int

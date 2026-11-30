@@ -9,7 +9,7 @@
     },
     "ai_cloud_model_fast": {
       "defaultValue": {
-        "value": "gemini-3.5-flash-lite"
+        "value": "gemini-4-hydrogen"
       },
       "description": "Gemini model for latency-sensitive tasks when they fall back to the cloud.",
       "valueType": "STRING"

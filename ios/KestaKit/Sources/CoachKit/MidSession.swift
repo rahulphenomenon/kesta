@@ -155,8 +155,10 @@ extension PromptLibrary {
                 mean, then answer in three parts.
                 concern: one of
                 \(concerns.map { "- " + $0.promptDescription }.joined(separator: "\n"))
-                change: choose ONLY from the allowed changes listed for that concern. Prefer the \
-                first unless what they said fits another better.
+                change: choose ONLY from the allowed changes listed for that concern: the one that \
+                best fits what they said and where they are in the session. Easier reps keep the \
+                work; more rest helps when they can't recover; shorter reps help when they fade \
+                late in each rep; fewer reps when they're spent.
                 reply: one warm sentence, at most fifteen words, answering what they told you, \
                 like a coach running beside them. Natural words, never "You said". Kesta adds \
                 the sentence about the change itself, so DO NOT describe any change. DO NOT use \

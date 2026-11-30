@@ -428,7 +428,7 @@ public final class FirebaseCoach: Coach {
         switch (task, route) {
         case (.adaptInSession, .onDevice): configuration.adaptBudget
         // The athlete is mid-rep, waiting: a slow cloud answer hands over to the device.
-        case (.midSession, .cloud): .seconds(6)
+        case (.midSession, .cloud): .seconds(10)
         case (.midSession, .onDevice): .seconds(10)
         // The first on-device request after launch also loads the model.
         case (_, .onDevice): .seconds(20)

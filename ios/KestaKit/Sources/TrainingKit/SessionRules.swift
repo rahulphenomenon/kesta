@@ -277,7 +277,7 @@ extension TrainingRules {
         switch trigger {
         case .tooHard?:
             guard canAdapt else { return [] }
-            candidates = [.shortenReps(percent: shortenRepsPercent), .extendRecovery(seconds: tooHardExtraSeconds), .easeEffort]
+            candidates = [.easeEffort, .extendRecovery(seconds: tooHardExtraSeconds), .shortenReps(percent: shortenRepsPercent)]
         case .feelingOff?:
             guard canAdapt else { return [] }
             let left = workRepsLeft(in: steps, after: current)

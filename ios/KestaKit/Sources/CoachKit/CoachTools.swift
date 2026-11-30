@@ -81,6 +81,8 @@ struct ProfileTool: Tool {
             "Longest session: \(profile.availability.maxSessionMinutes) minutes",
         ]
         if let count = profile.availability.sessionsPerWeek { lines.append("Sessions per week: \(count)") }
+        if let event = profile.eventGoal, !event.isEmpty { lines.append("Training for: \(event)") }
+        if let date = profile.eventDate { lines.append("Event date: \(date.formatted(.dateTime.day().month(.wide).year()))") }
         if let long = profile.availability.longDay { lines.append("Long-session day: \(symbols[long - 1])") }
         if let block { lines.append("Level: \(block.level.promptName)") }
         if profile.health.hasFlag, !profile.health.clearedByDoctor {

@@ -31,24 +31,17 @@ struct PlanView: View {
                         let block = snapshot.block
                         let current = TodayView.week(containing: .now, in: block)?.index ?? 0
                         VStack(alignment: .leading, spacing: Spacing.xxLarge) {
-                            FitnessHeadline(fitness: snapshot.currentFitness, target: block.targetVO2Max)
-
-                            VStack(alignment: .leading, spacing: Spacing.small) {
-                                if let edit = store.lastEdit {
-                                    PlanUndoBar(title: edit.title) {
-                                        withAnimation(reduceMotion ? nil : .kesta) { store.undoLastEdit() }
-                                    } onDismiss: {
-                                        withAnimation(reduceMotion ? nil : .kestaFade) { store.dismissLastEdit() }
-                                    }
-                                    .transition(.opacity.combined(with: .move(edge: .top)))
-                                }
-                                Button("Edit machines, days and session length") { editingSetup = true }
-                                    .buttonStyle(.secondary)
-                                TalkToCoachBanner(action: talkToCoach.callAsFunction)
-                            }
-
                             BlockScore(block: block, currentWeek: current) { week in
                                 withAnimation(reduceMotion ? nil : .kesta) { proxy.scrollTo(week, anchor: .top) }
+                            }
+
+                            if let edit = store.lastEdit {
+                                PlanUndoBar(title: edit.title) {
+                                    withAnimation(reduceMotion ? nil : .kesta) { store.undoLastEdit() }
+                                } onDismiss: {
+                                    withAnimation(reduceMotion ? nil : .kestaFade) { store.dismissLastEdit() }
+                                }
+                                .transition(.opacity.combined(with: .move(edge: .top)))
                             }
 
                             // Spacing goes after each week: a stack's spacing would also part a header from its rows.
@@ -82,6 +75,11 @@ struct PlanView: View {
                 }
                 .background(KestaColor.ground)
                 .scrollDismissesKeyboard(.interactively)
+                .scrollEdgeEffectStyle(.soft, for: .bottom)
+                .safeAreaBar(edge: .bottom) {
+                    AskKaiCapsule(action: talkToCoach.compose)
+                        .padding(.bottom, Spacing.small)
+                }
                 .animation(reduceMotion ? nil : .kesta, value: store.snapshot?.block.revision)
                 .sheet(item: $pending) { pending in
                     PlanChangeSheet(pending: pending) {
@@ -105,7 +103,10 @@ struct PlanView: View {
                 }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Workouts", systemImage: "plus") { showingWorkouts = true }
+                        Menu("Plan options", systemImage: "slider.horizontal.3") {
+                            Button("Machines, days and session length", systemImage: "figure.indoor.cycle") { editingSetup = true }
+                            Button("Workouts", systemImage: "plus") { showingWorkouts = true }
+                        }
                     }
                 }
                 .navigationTitle("Plan")
@@ -128,79 +129,31 @@ struct PlanView: View {
     }
 }
 
-/// Points to the Coach tab, where the plan can be changed in plain words.
-private struct TalkToCoachBanner: View {
+/// One glass capsule over the tab bar: change the plan by asking Kai.
+private struct AskKaiCapsule: View {
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: Spacing.medium) {
-                Image(systemName: "bubble.left.and.text.bubble.right")
-                    .font(.body)
+            HStack(spacing: Spacing.small) {
+                CoachAvatar(size: 26)
+                Text("Ask Kai to change your plan")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(KestaColor.ink)
+                    .lineLimit(1)
+                Image(systemName: "mic.fill")
+                    .font(.subheadline)
                     .foregroundStyle(KestaColor.inkMuted)
                     .accessibilityHidden(true)
-                Text("You can also edit your workout plan by talking to the coach")
-                    .font(.subheadline)
-                    .foregroundStyle(KestaColor.ink)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: Spacing.small)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(KestaColor.inkFaint)
-                    .accessibilityHidden(true)
             }
-            .padding(.horizontal, Spacing.large)
-            .padding(.vertical, Spacing.medium)
-            .frame(maxWidth: .infinity, minHeight: HitTarget.standard, alignment: .leading)
-            .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
-            .contentShape(.rect(cornerRadius: Radius.card))
+            .padding(.leading, Spacing.small)
+            .padding(.trailing, Spacing.large)
+            .frame(minHeight: HitTarget.standard)
+            .contentShape(.capsule)
         }
-        .buttonStyle(PressableStyle())
-        .accessibilityHint(Text("Opens the Coach tab"))
-    }
-}
-
-/// The one big number: VO2 max now, the target, and where the number came from.
-private struct FitnessHeadline: View {
-    let fitness: FitnessEstimate
-    let target: Double
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            Text("vo2 max")
-                .font(.unit)
-                .foregroundStyle(KestaColor.inkMuted)
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) { figures }
-                VStack(alignment: .leading, spacing: Spacing.xSmall) { figures }
-            }
-            Text("\(Text(fitness.source.planSource)), \(Text(fitness.measuredAt, format: .dateTime.day().month(.abbreviated))). The target is what this block aims for.")
-                .font(.footnote)
-                .foregroundStyle(KestaColor.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("VO2 max \(fitness.vo2Max.formatted(.number.precision(.fractionLength(1)))), target \(target.formatted(.number.precision(.fractionLength(1)))). \(Text(fitness.source.planSource))."))
-    }
-
-    @ViewBuilder private var figures: some View {
-        Text(fitness.vo2Max.formatted(.number.precision(.fractionLength(1))))
-            .displayFont(size: 80)
-            .foregroundStyle(KestaColor.ink)
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .contentTransition(.numericText())
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
-            Text(verbatim: "→")
-                .foregroundStyle(KestaColor.inkFaint)
-            Text(target.formatted(.number.precision(.fractionLength(1))))
-                .foregroundStyle(KestaColor.inkMuted)
-            Text("target")
-                .font(.unit)
-                .foregroundStyle(KestaColor.inkMuted)
-        }
-        .font(.figure(.title))
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .accessibilityHint(Text("Opens the Coach tab, ready to type or talk"))
     }
 }
 
@@ -213,8 +166,16 @@ private struct BlockScore: View {
 
     var body: some View {
         let done = block.sessions.filter { $0.status == .completed }.count
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            GroupLabel("week \(currentWeek + 1) of \(block.weeks.count) · \(String(localized: block.weeks[safe: currentWeek]?.phase.name ?? "").lowercased())", trailing: "\(done)/\(block.sessions.count) done")
+        VStack(alignment: .leading, spacing: Spacing.large) {
+            VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                Text("Week \(currentWeek + 1) of \(block.weeks.count)")
+                    .font(.largeTitle.weight(.semibold))
+                    .foregroundStyle(KestaColor.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text("\(String(localized: block.weeks[safe: currentWeek]?.phase.name ?? "")) phase · \(done) of \(block.sessions.count) sessions done")
+                    .font(.numeral(.subheadline))
+                    .foregroundStyle(KestaColor.inkMuted)
+            }
             VStack(spacing: Spacing.xxSmall) {
                 ForEach(block.weeks) { week in
                     Button {
@@ -258,13 +219,13 @@ private struct ScoreLine: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: 16)
+                    .frame(height: 22)
                 }
             }
         }
-        .padding(.vertical, Spacing.xSmall)
-        .padding(.horizontal, Spacing.xSmall)
-        .frame(minHeight: 28)
+        .padding(.vertical, Spacing.small)
+        .padding(.horizontal, Spacing.small)
+        .frame(minHeight: 36)
         .background(isCurrent ? KestaColor.surface : .clear, in: .rect(cornerRadius: Radius.small))
         .contentShape(.rect)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -306,19 +267,6 @@ extension Phase {
         case .base: "Base"
         case .build: "Build"
         case .peak: "Peak"
-        }
-    }
-}
-
-private extension VO2Source {
-    /// Where the number came from, in a few words.
-    var planSource: LocalizedStringResource {
-        switch self {
-        case .lab: "From your lab test"
-        case .benchmark(let test): "From your \(String(localized: test.title).lowercased())"
-        case .appleHealth: "From Apple Health"
-        case .heartRateRatio: "Estimated from your heart rates"
-        case .nonExercise: "Estimated from your answers"
         }
     }
 }

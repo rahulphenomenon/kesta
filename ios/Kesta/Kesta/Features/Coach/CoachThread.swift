@@ -25,6 +25,8 @@ struct CoachMessage: Identifiable, Codable, Equatable {
     var proposal: CoachProposal?
     /// Shows the athlete's current plan as a card under the message.
     var showsPlan: Bool?
+    /// The finished session this message is a receipt for, drawn as its shape under the text.
+    var receiptFor: UUID?
 }
 
 /// A plan change in the thread: the edit, how it read when proposed, and what the athlete did.
@@ -100,6 +102,21 @@ struct CoachThread {
             logger.error("Couldn't save the coach thread: \(String(describing: type(of: error)), privacy: .public)")
         }
     }
+
+    /// The end of the last finished session Kai has mentioned, so receipts never repeat.
+    /// Kept apart from the messages, so clearing the conversation doesn't bring old ones back.
+    var receiptsThrough: Date? {
+        get {
+            guard fileURL != nil else { return nil }
+            return UserDefaults.standard.object(forKey: Self.receiptsKey) as? Date
+        }
+        nonmutating set {
+            guard fileURL != nil else { return }
+            UserDefaults.standard.set(newValue, forKey: Self.receiptsKey)
+        }
+    }
+
+    private static let receiptsKey = "coach.receiptsThrough"
 
     func erase() {
         guard let fileURL else { return }

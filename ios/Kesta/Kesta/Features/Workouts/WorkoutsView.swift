@@ -19,9 +19,14 @@ struct WorkoutsView: View {
                         .fixedSize(horizontal: false, vertical: true)
 
                     let library = store.snapshot?.library ?? []
-                    if !library.isEmpty {
-                        VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                            GroupLabel("yours")
+                    VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                        GroupLabel("yours")
+                        if library.isEmpty {
+                            NavigationLink(value: WorkoutLink(workout: blank, isSaved: false)) {
+                                BuildYourOwn()
+                            }
+                            .buttonStyle(PressableStyle())
+                        } else {
                             VStack(spacing: 0) {
                                 ForEach(Array(library.enumerated()), id: \.element.id) { index, workout in
                                     if index > 0 { Hairline() }
@@ -35,6 +40,11 @@ struct WorkoutsView: View {
                                         }
                                     }
                                 }
+                                Hairline()
+                                NavigationLink(value: WorkoutLink(workout: blank, isSaved: false)) {
+                                    NewWorkoutRow()
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -66,15 +76,12 @@ struct WorkoutsView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    NavigationLink(value: WorkoutLink(workout: blank, isSaved: false)) {
-                        Label("New workout", systemImage: "plus")
-                    }
-                }
             }
             .tint(KestaColor.ink)
         }
         .presentationBackground(KestaColor.ground)
+        // The list is short: the sheet rises as far as it needs, and pulls up for the builder.
+        .presentationDetents([.fraction(0.72), .large])
     }
 
     /// The machine a new workout starts on: one of the athlete's, preferring one that suits
@@ -98,6 +105,67 @@ struct WorkoutsView: View {
             CustomWorkout(name: String(localized: "Tempo 2 × 10 min"), mode: machine, warmUpMinutes: 10, main: .intervals(.init(reps: 2, workSeconds: 600, workEffort: .steady, recoverySeconds: 180)), coolDownMinutes: 5),
             CustomWorkout(name: String(localized: "30/30s"), mode: machine, warmUpMinutes: 10, main: .intervals(.init(reps: 10, workSeconds: 30, workEffort: .veryHard, recoverySeconds: 30, recoveryEffort: .recovery, sets: 2, setRestSeconds: 180)), coolDownMinutes: 5),
         ]
+    }
+}
+
+/// The empty "yours" section: one clear way to build a workout, with its shape to come.
+private struct BuildYourOwn: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.medium) {
+            HStack(alignment: .bottom, spacing: Spacing.xSmall) {
+                ForEach(Array([0.3, 0.45, 0.8, 0.45, 0.8, 0.45, 0.8, 0.3].enumerated()), id: \.offset) { _, height in
+                    UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3)
+                        .strokeBorder(KestaColor.inkFaint, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                        .frame(height: 40 * height)
+                }
+            }
+            .frame(height: 40, alignment: .bottom)
+            .accessibilityHidden(true)
+            HStack(spacing: Spacing.medium) {
+                VStack(alignment: .leading, spacing: Spacing.xxSmall) {
+                    Text("Build your own")
+                        .font(.headline)
+                        .foregroundStyle(KestaColor.ink)
+                    Text("Set the reps, the effort and the rest. Save it to run again.")
+                        .font(.subheadline)
+                        .foregroundStyle(KestaColor.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: Spacing.small)
+                Image(systemName: "plus")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(KestaColor.ground)
+                    .frame(width: 36, height: 36)
+                    .background(KestaColor.ink, in: .circle)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(Spacing.large)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
+        .contentShape(.rect(cornerRadius: Radius.card))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// The last row under the athlete's own workouts: build another.
+private struct NewWorkoutRow: View {
+    var body: some View {
+        HStack(spacing: Spacing.medium) {
+            Image(systemName: "plus")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(KestaColor.ink)
+                .frame(width: Spacing.xLarge)
+                .accessibilityHidden(true)
+            Text("New workout")
+                .font(.body.weight(.medium))
+                .foregroundStyle(KestaColor.ink)
+            Spacer()
+        }
+        .padding(.vertical, Spacing.medium)
+        .frame(minHeight: HitTarget.standard)
+        .contentShape(.rect)
     }
 }
 

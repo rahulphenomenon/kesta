@@ -18,12 +18,6 @@ struct CoachView: View {
             ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if model.messages.isEmpty && !model.isWorking {
-                        CoachWelcome { suggestion in
-                            model.send(String(localized: suggestion))
-                        }
-                        .transition(.opacity)
-                    }
                     ForEach(model.days) { day in
                         ChatTimestamp(date: day.messages.first?.date ?? day.day)
                         let positions = ChatGroupPosition.positions(for: day.messages.map(\.side))
@@ -32,6 +26,11 @@ struct CoachView: View {
                                 .padding(.top, index == 0 ? 0 : positions[index].topGap)
                                 .transition(.chatMessage(message.side, reduceMotion: reduceMotion))
                         }
+                    }
+                    if model.showsSuggestions {
+                        CoachSuggestions(suggestions: model.suggestions) { model.send($0) }
+                            .padding(.top, ChatMetrics.turnGap + Spacing.small)
+                            .transition(.opacity)
                     }
                     if model.isWorking {
                         ThinkingLine(activity: model.activity)
@@ -78,6 +77,7 @@ struct CoachView: View {
                 CoachComposer(model: model, focused: $composing)
             }
             .onChange(of: model.messages.count) { scrollToEnd() }
+            .onAppear { model.appeared() }
             .onChange(of: model.isWorking) { scrollToEnd() }
             .onChange(of: composing) { _, isComposing in
                 // Load the on-device model while the athlete types, so the answer comes sooner.
@@ -110,70 +110,45 @@ struct CoachView: View {
     }
 
     private static let end = "end"
-
 }
 
 extension CoachMessage {
     var side: ChatSide { speaker == .coach ? .coach : .athlete }
 }
 
-// MARK: - Welcome
+// MARK: - Suggestions
 
-/// The empty thread: Kai says hello and what it can do, and four things to ask sit on the
-/// athlete's side as outlines of their bubbles, ready to send.
-private struct CoachWelcome: View {
-    let send: (LocalizedStringResource) -> Void
-
-    private let suggestions: [LocalizedStringResource] = [
-        "I'm on vacation next week and can only train on Wednesday",
-        "Why is my next session easy?",
-        "How is my fitness trending?",
-        "Move my next session to tomorrow",
-    ]
+/// Up to three things to ask, from the plan as it is, on the athlete's side as outlines of
+/// their bubbles, ready to send.
+private struct CoachSuggestions: View {
+    let suggestions: [String]
+    let send: (String) -> Void
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            ChatTimestamp(date: .now)
-            ChatRow(.coach) {
-                ChatBubble(String(localized: "Good to see you. What's on your mind?"), side: .coach, hasTail: false)
-            }
-            ChatRow(.coach) {
-                ChatBubble(String(localized: "I can see your plan, your sessions and your fitness. Ask me about any of it, or tell me what's changed and I'll fit your plan around it."), side: .coach)
-            }
-            .padding(.top, ChatMetrics.groupGap)
-
-            Text("try asking")
-                .font(.unit)
-                .foregroundStyle(KestaColor.inkFaint)
-                .padding(.top, Spacing.xLarge)
-                .padding(.bottom, Spacing.small)
-                .padding(.trailing, ChatMetrics.tail + Spacing.xSmall)
-                .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .trailing, spacing: Spacing.small) {
-                ForEach(suggestions, id: \.key) { suggestion in
-                    ChatRow(.athlete) {
-                        Button {
-                            send(suggestion)
-                        } label: {
-                            Text(suggestion)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(KestaColor.ink)
-                                .multilineTextAlignment(.leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.horizontal, Spacing.medium + Spacing.xSmall)
-                                .padding(.vertical, Spacing.small + Spacing.xxSmall)
-                                .frame(minHeight: HitTarget.standard)
-                                .overlay(RoundedRectangle(cornerRadius: ChatMetrics.bubbleRadius, style: .continuous).strokeBorder(KestaColor.hairline, lineWidth: 1))
-                                .contentShape(.rect(cornerRadius: ChatMetrics.bubbleRadius))
-                        }
-                        .buttonStyle(PressableStyle())
-                        .padding(.trailing, ChatMetrics.tail)
-                        .accessibilityHint(Text("Sends this to the coach"))
+        VStack(alignment: .trailing, spacing: Spacing.small) {
+            ForEach(suggestions, id: \.self) { suggestion in
+                ChatRow(.athlete) {
+                    Button {
+                        send(suggestion)
+                    } label: {
+                        Text(suggestion)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(KestaColor.ink)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, Spacing.medium + Spacing.xSmall)
+                            .padding(.vertical, Spacing.small + Spacing.xxSmall)
+                            .frame(minHeight: HitTarget.standard)
+                            .overlay(RoundedRectangle(cornerRadius: ChatMetrics.bubbleRadius, style: .continuous).strokeBorder(KestaColor.hairline, lineWidth: 1))
+                            .contentShape(.rect(cornerRadius: ChatMetrics.bubbleRadius))
                     }
+                    .buttonStyle(PressableStyle())
+                    .padding(.trailing, ChatMetrics.tail)
+                    .accessibilityHint(Text("Sends this to the coach"))
                 }
             }
         }
-        .padding(.bottom, Spacing.xLarge)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 
@@ -200,6 +175,10 @@ private struct MessageRow: View {
                         .textSelection(.enabled)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(Text("Coach Kai: \(message.text)"))
+                }
+                if let id = message.receiptFor, let done = model.store.snapshot?.sessions.first(where: { $0.id == id }) {
+                    ReceiptShape(record: done.record)
+                        .padding(.leading, ChatMetrics.tail)
                 }
                 if message.showsPlan == true, let block = model.store.snapshot?.block {
                     PlanCard(block: block)
@@ -242,6 +221,20 @@ private struct MessageRow: View {
     /// Inline emphasis a model may write (**bold**, *italic*); anything else stays plain.
     static func styled(_ text: String) -> AttributedString {
         (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    }
+}
+
+/// A finished session's shape as it was done, small under Kai's receipt.
+private struct ReceiptShape: View {
+    let record: SessionRecord
+
+    var body: some View {
+        StructureStrip(steps: record.steps.map { SessionStep($0.role, .time(seconds: max($0.actualSeconds, 1)), $0.effort) }, current: nil, currentProgress: 0)
+            .frame(width: 168, height: 28)
+            .padding(.horizontal, Spacing.medium)
+            .padding(.vertical, Spacing.small + Spacing.xxSmall)
+            .background(KestaColor.surface, in: .rect(cornerRadius: ChatMetrics.bubbleRadius, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 
@@ -337,6 +330,16 @@ private struct CoachComposer: View {
             model.draft = [typedBeforeListening, heard].filter { !$0.isEmpty }.joined(separator: " ")
         }
         .onDisappear { speech.cancel() }
+        .task(id: ComposeRequest.shared.count) {
+            // Another tab asked to talk to Kai: focus the field once the tab switch settles.
+            guard ComposeRequest.shared.pending else { return }
+            ComposeRequest.shared.pending = false
+            // The tab bar can take focus back while the tab switches, so ask until it holds.
+            for _ in 0..<5 where !focused.wrappedValue {
+                try? await Task.sleep(for: .milliseconds(300))
+                focused.wrappedValue = true
+            }
+        }
     }
 
     private var isListening: Bool { speech.state != .idle }
@@ -407,6 +410,23 @@ struct TalkToCoachAction {
     var action: () -> Void = {}
 
     func callAsFunction() { action() }
+
+    /// Switches to the Coach tab with the message field focused, ready to type or talk.
+    @MainActor func compose() {
+        ComposeRequest.shared.pending = true
+        ComposeRequest.shared.count += 1
+        action()
+    }
+}
+
+/// A request from another tab to open the Coach tab with the message field focused. One per
+/// app, like the tab selection it travels with.
+@MainActor
+@Observable
+final class ComposeRequest {
+    static let shared = ComposeRequest()
+    var pending = false
+    var count = 0
 }
 
 extension EnvironmentValues {

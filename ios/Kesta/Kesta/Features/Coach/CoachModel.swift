@@ -111,7 +111,8 @@ final class CoachModel {
             // what changes, from the plan as it is now.
             switch store.preview(edit, today: .now, calendar: calendar) {
             case .success(let preview):
-                reply.proposal = CoachProposal(edit: edit, title: edit.title, changes: preview.revision.changes.map(ChangeLine.init))
+                let changes = preview.revision.changes.map(ChangeLine.init)
+                reply.proposal = CoachProposal(edit: edit, title: KaiLines.changeTitle(changes, fallback: edit.title), changes: changes)
             case .failure(let refusal):
                 reply.text += "\n\n" + String(localized: refusal.message)
             }
@@ -135,6 +136,9 @@ final class CoachModel {
             proposal.state = .applied
             lastAppliedID = id
             appliedCount += 1
+            messages[index].proposal = proposal
+            say(KaiLines.applied(proposal.changes))
+            return
         case .failure(let refusal):
             proposal.state = .expired(reason: String(localized: refusal.message))
         }
@@ -156,6 +160,14 @@ final class CoachModel {
         store.undoLastEdit()
         lastAppliedID = nil
         setState(.pending, for: id)
+        say(KaiLines.undone)
+    }
+
+    /// Adds a line Kai says from code, not from a model.
+    private func say(_ text: String, receiptFor: UUID? = nil) {
+        messages.append(CoachMessage(speaker: .coach, text: text, date: .now, receiptFor: receiptFor))
+        replyCount += 1
+        save()
     }
 
     private func setState(_ state: CoachProposal.State, for id: UUID) {
@@ -170,6 +182,82 @@ final class CoachModel {
         messages = []
         lastAppliedID = nil
         thread.erase()
+        greetIfEmpty()
+    }
+
+    // MARK: - Kai's memory
+
+    /// The tab came into view: Kai greets an empty thread, then mentions every session
+    /// finished since the last one it mentioned.
+    func appeared() {
+        greetIfEmpty()
+        mentionFinishedSessions()
+    }
+
+    /// Kai opens the conversation, so it never starts with the athlete.
+    private func greetIfEmpty() {
+        guard messages.isEmpty, !isWorking else { return }
+        let now = Date.now
+        messages = [
+            CoachMessage(speaker: .coach, text: String(localized: "Hi, I'm Kai, your coach."), date: now),
+            CoachMessage(speaker: .coach, text: String(localized: "I can see your plan, your sessions and your fitness. Ask me about any of it, or tell me what's changed and I'll fit your plan around it."), date: now),
+        ]
+        save()
+    }
+
+    /// A compact receipt for each session finished since the last one mentioned, with what
+    /// Kai changed mid-session and why.
+    private func mentionFinishedSessions() {
+        guard let snapshot = store.snapshot, !isWorking else { return }
+        let finished = snapshot.sessions.sorted { $0.record.endedAt < $1.record.endedAt }
+        let fresh: [CompletedSession]
+        if let through = thread.receiptsThrough {
+            fresh = finished.filter { $0.record.endedAt > through }
+        } else {
+            // The first time: only a session from the last day, so old history isn't replayed.
+            fresh = finished.last.map { $0.record.endedAt > .now.addingTimeInterval(-86_400) ? [$0] : [] } ?? []
+        }
+        thread.receiptsThrough = max(finished.last?.record.endedAt ?? .distantPast, thread.receiptsThrough ?? .now)
+        guard !fresh.isEmpty else { return }
+        for done in fresh {
+            messages.append(CoachMessage(speaker: .coach, text: KaiLines.receipt(done, in: snapshot.block), date: .now, receiptFor: done.id))
+            if let why = KaiLines.adaptations(done.record) {
+                messages.append(CoachMessage(speaker: .coach, text: why, date: .now))
+            }
+        }
+        replyCount += 1
+        save()
+    }
+
+    /// Up to three things to ask, from the plan as it is: the next session's real effort,
+    /// today's rest, and how the last session felt.
+    var suggestions: [String] {
+        guard let snapshot = store.snapshot else { return [] }
+        let calendar = Calendar.current
+        let now = Date.now
+        var asks: [String] = []
+        if let next = snapshot.block.sessions.first(where: { $0.status == .planned && $0.date >= calendar.startOfDay(for: now) }) {
+            if next.benchmark != nil {
+                asks.append(String(localized: "What does my test measure?"))
+            } else {
+                let effort = String(localized: next.structure.peakEffort.name).lowercased()
+                asks.append(String(localized: "Why is my next session \(effort)?"))
+            }
+        }
+        let trainsToday = snapshot.block.sessions.contains { calendar.isDate($0.date, inSameDayAs: now) && $0.status == .planned }
+        asks.append(trainsToday ? String(localized: "Can I move today's session to tomorrow?") : String(localized: "What should I do on a rest day?"))
+        switch snapshot.sessions.first?.record.rating {
+        case .hard?, .tooHard?: asks.append(String(localized: "My last session felt too hard"))
+        case .easy?: asks.append(String(localized: "My last session felt easy"))
+        default: asks.append(String(localized: "How is my fitness trending?"))
+        }
+        return Array(asks.prefix(3))
+    }
+
+    /// Whether to offer the suggestions: after a line Kai wrote itself, with nothing pending.
+    var showsSuggestions: Bool {
+        guard !isWorking, let last = messages.last, last.speaker == .coach, last.source == nil else { return false }
+        return !messages.contains { $0.proposal?.state == .pending }
     }
 
     private func save() {

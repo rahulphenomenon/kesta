@@ -4,7 +4,7 @@
 
 # Kesta
 
-**An interval-training coach that plans your cardio, talks you through every session, and keeps coaching with no signal.**
+**Improve your VO2 max with AI-powered coaching.**
 
 [![Join the Kesta beta on TestFlight](https://img.shields.io/badge/TestFlight-Join%20the%20beta-0A84FF?logo=apple&logoColor=white)](https://testflight.apple.com/join/vwFAxmBH)
 &nbsp;

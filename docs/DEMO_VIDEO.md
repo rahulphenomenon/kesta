@@ -35,7 +35,7 @@ Each part names what's on screen, then what to say. Say it the way you'd tell a 
 
 > But workouts rarely go exactly to plan. Maybe you slept badly, or an old injury starts acting up. So you just tell the coach.
 > *(say it on camera)* "I didn't sleep great last night and I'm feeling it."
-> It answers out loud and changes the rest of the workout: same reps, each one a notch easier.
+> It answers out loud and changes the rest of the workout: same reps, each one a notch easier. That answer came from Gemini in about four seconds.
 > This is where hybrid AI shines. With signal, Gemini reads what I said. Out on a trail or in a basement gym, Firebase AI Logic falls back to Apple's on-device model, with the same prompt and the same structured output, and the coach still answers. Either way Kesta's rules decide what's allowed: pain ends the hard work, and nothing ever makes a session harder.
 
 **6. The Coach tab** (2:05–2:35)
@@ -50,6 +50,21 @@ Each part names what's on screen, then what to say. Say it the way you'd tell a 
 
 > Under the hood: Firebase AI Logic puts Gemini and Apple's on-device model behind one API, App Check protects every call, and Remote Config can move any task between the cloud and the device without an app update.
 > Kesta: the plan, the coach in your ear, and a coach you can talk to, online or off. It's on TestFlight now. Thanks for watching.
+
+## Screenshots
+
+In `demo-screenshots/` at the repo root (not committed). Simulated heart rate was off, so none carry a demo label. Taken in the Simulator, which has no speech recognition, so the mid-workout message was typed; on an iPhone the panel opens listening.
+
+| File | Use it for |
+|---|---|
+| `00-welcome.png` | Title, or the start of the Kesta section |
+| `02-equipment.png`, `03-apple-health.png` | "You connect Apple Health and say what equipment you have" |
+| `04-plan-reveal-rules-badge.png`, `05-how-it-builds.png` | The plan reveal: first week by name, how it builds. (Gemini timed out building this one in the Simulator, so its badge says built-in rules; crop the badge or record your own.) |
+| `01-today.png`, `11-session-detail.png` | The collage of main screens |
+| `12-live-session-warmup.png`, `13-live-session-hard-rep.png` | The coach in your ear: the live session |
+| `14-coach-mid-workout-reply-gemini.png` | The hybrid moment: "I didn't sleep great…", Gemini's answer, the remaining reps a level easier |
+| `06-coach-empty.png`, `07-coach-reading-plan.png`, `09-coach-vacation-reply-gemini.png`, `08-coach-vacation-card-gemini.png` | The Coach tab: empty, reading your plan, Gemini 4 Hydrogen's answer, the change card |
+| `10-plan-tab-banner.png` | The plan after the change, and the banner to the coach |
 
 ## Deck
 

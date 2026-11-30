@@ -71,7 +71,7 @@ def svg(polygons):
     paths = "\n".join(
         '  <path d="M' + " L".join(f"{px:.1f} {py:.1f}" for px, py in poly) + ' Z"/>' for poly in polygons)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {CANVAS} {CANVAS}" '
-            f'width="{CANVAS}" height="{CANVAS}">\n<g fill="#FF5B33">\n{paths}\n</g>\n</svg>\n')
+            f'width="{CANVAS}" height="{CANVAS}">\n<g fill="#FF5A5F">\n{paths}\n</g>\n</svg>\n')
 
 
 out = Path(__file__).resolve().parent.parent / "Kesta" / "Kesta" / "Resources" / "AppIcon.icon" / "Assets"

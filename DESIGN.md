@@ -3,14 +3,14 @@ name: Kesta (iPhone)
 description: A dark, quiet training instrument. Every session is drawn as its shape; numbers in mono, words in sans, one signal colour for what is happening now.
 appearance: dark only
 colors:
-  ground: "#0B0B0A"
-  surface: "#161615"
-  raised: "#20201E"
-  hairline: "#2A2A27"
+  ground: "#0E0E11"
+  surface: "#18181C"
+  raised: "#222227"
+  hairline: "#2C2C32"
   ink: "#F1F0EA"
   ink-muted: "#9C9B94"
   ink-faint: "#5C5B56"
-  signal: "#FF7A4F"
+  signal: "#FF5A5F"
   effort-recovery: "#2E2E2B"
   effort-easy: "#4A4945"
   effort-steady: "#7A7972"
@@ -43,7 +43,7 @@ If a screen has no shape on it, ask whether it should.
 1. **Dark only.** It is an instrument you glance at mid-rep, at 6 am and under gym lights. There is no light appearance.
 2. **One number per screen.** Each screen has one big mono figure (the countdown, VO2 max, today's minutes); everything else is small.
 3. **Mono numbers, sans words.** SF Mono for anything you could measure, and for lowercase labels under numbers. SF Pro for titles and prose. Both scale with Dynamic Type.
-4. **One accent colour.** Coral (`signal`, softened from the icon's vermilion so dark text on it stays crisp) means *now* and *go*: the live step, today, the selected tab, the one primary button, a change the coach just made, a heart-rate nudge. Never decoration; one or two coral things in view at most.
+4. **One accent colour.** Coral red (`signal`) means *now* and *go*: the live step, today, the selected tab, the one primary button, a change the coach just made, a heart-rate nudge. Never decoration; one or two coral things in view at most.
 5. **Grey carries effort.** Effort is a grey ramp plus height, always paired with its word. Never a rainbow.
 6. **Plain rows over chrome.** Lists are hairline rows on the ground, settings are text with mono values. A card (`surface`) holds one grouped thing.
 7. **Quiet until it matters.** Motion marks state changes only: a step starting, a receipt printing, a number changing.

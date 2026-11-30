@@ -68,16 +68,22 @@ public typealias CoachActivityHandler = @Sendable (CoachActivity) -> Void
 /// What the coach says about a change the rules accepted or refused, written by code from the
 /// rules' own result, so it's always true.
 public enum CoachEditSummary {
-    public static func text(for result: PlanEditResult, calendar: Calendar = .current) -> String {
-        let changes = result.revision.changes
-        let removed = changes.filter { $0.kind == .removed }.count
-        let moved = changes.filter { $0.kind == .added || ($0.kind == .changed && $0.before?.archetype != $0.after?.archetype) }.count
-        let eased = changes.filter { $0.kind == .changed && $0.before?.archetype == $0.after?.archetype }.count
+    public static func text(for result: PlanEditResult, edit: PlanEdit, calendar: Calendar = .current) -> String {
         var parts: [String] = []
-        if moved > 0 { parts.append(String(localized: "I've put your most important session on the day you're free.", bundle: .module, comment: "Coach chat: a key session moved to a free day.")) }
-        if removed > 0 { parts.append(String(localized: "The sessions you can't do are skipped, not crammed in later.", bundle: .module, comment: "Coach chat: sessions skipped.")) }
-        if eased > 0 { parts.append(String(localized: "Your first hard session back is a little lighter, so you ease back in.", bundle: .module, comment: "Coach chat: the first hard session after time away is lighter.")) }
-        if parts.isEmpty { parts.append(String(localized: "Here's your plan with that change.", bundle: .module, comment: "Coach chat: generic change summary.")) }
+        switch edit {
+        case .away, .skip:
+            let free: Set<Date> = if case .away(_, _, let days) = edit { days } else { [] }
+            let eased = result.revision.changes.contains { $0.kind == .changed && $0.before?.archetype == $0.after?.archetype }
+            if !free.isEmpty { parts.append(String(localized: "I've put your most important session on the day you're free.", bundle: .module, comment: "Coach chat: a key session moved to a free day.")) }
+            parts.append(String(localized: "The sessions you can't do are skipped, not crammed in later.", bundle: .module, comment: "Coach chat: sessions skipped."))
+            if eased { parts.append(String(localized: "Your first hard session back is a little lighter, so you ease back in.", bundle: .module, comment: "Coach chat: the first hard session after time away is lighter.")) }
+        case .move:
+            parts.append(String(localized: "Here's that session on its new day, still clear of your other hard days.", bundle: .module, comment: "Coach chat: a session moved."))
+        case .swapMachine:
+            parts.append(String(localized: "Same session, on the other machine.", bundle: .module, comment: "Coach chat: a session's machine changed."))
+        case .setMachines, .setDays, .setDaysPerWeek, .setLongDay, .setLongestSession, .place:
+            parts.append(String(localized: "I've rebuilt the rest of your plan around that, keeping your progress.", bundle: .module, comment: "Coach chat: the plan rebuilt for a new setup."))
+        }
         parts.append(String(localized: "Check it below and apply it if it looks right.", bundle: .module, comment: "Coach chat: asks the athlete to confirm a change."))
         return parts.joined(separator: " ")
     }

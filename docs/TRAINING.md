@@ -70,7 +70,7 @@ The athlete can change machines, days, days a week, the long day and the longest
 - No hard session moves next to another, across the edit too.
 - Intervals never go to swimming or walking, and a fitness test stays on a machine its protocol allows.
 - Missed days are skipped, never stacked later (§4, missed sessions).
-- **Time away with free days** ("on vacation next week, I can only train Wednesday"): every session in the stretch is skipped except on the free days. Each free day gets the most valuable session near it: a fitness test, then the hard session with the most hard work, then the long session, then an easy one. A hard session only goes where it keeps a clear day from other hard days and tests; otherwise the next in line goes there. When the stretch takes out more than one session, the first hard session after it has one rep fewer, so the athlete eases back in.
+- **Time away with free days** ("on vacation next week, I can only train Wednesday"): every session in the stretch is skipped except on the free days. Each free day gets the most valuable session near it: a fitness test, then the hard session with the most hard work, then the long session, then an easy one. A hard session only goes where it keeps a clear day from other hard days and tests; otherwise the next in line goes there. When the stretch takes out more than one session, the first hard session after it has one rep fewer (or 30 s more rest between reps when the reps are already at their minimum), so the athlete eases back in.
 
 The model only proposes one of these edits; the rules decide, and the athlete sees the change before it applies, with Undo.
 

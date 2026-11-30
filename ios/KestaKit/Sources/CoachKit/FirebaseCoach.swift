@@ -200,6 +200,7 @@ public final class FirebaseCoach: Coach {
             return CoachResult(value: CoachTurn(text: CoachAnswers.fallback), source: .rules, task: .answerQuestion, promptVersion: 1, attempts: [])
         }
         activity(.readingPlan)
+        activity(.readingHistory)
         let recent = await request.data.recentSessions(limit: 3)
         let chat = CoachChatRequest(text: request.text, today: request.today, profile: profile, block: block, recent: recent, history: request.history, calendar: request.calendar)
         let reply = await self.chat(chat)
@@ -211,7 +212,7 @@ public final class FirebaseCoach: Coach {
             let text: String
             switch await request.data.preview(edit, today: request.today) {
             case .success(let result):
-                text = CoachEditSummary.text(for: result, calendar: request.calendar)
+                text = CoachEditSummary.text(for: result, edit: edit, calendar: request.calendar)
             case .failure(let refusal):
                 return CoachResult(value: CoachTurn(text: CoachEditSummary.text(for: refusal)), source: reply.source, task: reply.task, promptVersion: reply.promptVersion, attempts: reply.attempts)
             }

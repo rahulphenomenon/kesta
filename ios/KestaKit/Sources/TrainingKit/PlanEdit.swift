@@ -205,9 +205,11 @@ extension RuleBasedPlanner {
         }
 
         // Easing back in after a lighter stretch.
+        // One rep fewer, or more rest between reps when the reps are already at their minimum.
         if affected.count - placed.count >= 2,
            let back = revised.sessions.filter({ $0.status == .planned && $0.isHard && $0.benchmark == nil && calendar.startOfDay(for: $0.date) > end }).min(by: { $0.date < $1.date }),
-           let lighter = back.structure.withMainSetReps(delta: -1, minimum: TrainingRules.minimumReps(for: back.archetype)) {
+           let lighter = back.structure.withMainSetReps(delta: -1, minimum: TrainingRules.minimumReps(for: back.archetype))
+               ?? back.structure.withMainSetRecovery(extraSeconds: TrainingRules.slowRecoveryExtraSeconds) {
             revised.mutateSession(back.id) { $0.structure = lighter }
         }
 

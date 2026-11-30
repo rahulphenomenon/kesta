@@ -91,9 +91,13 @@ struct CoachRulesTests {
         // Nothing is stacked later: the block has the same planned sessions outside the week.
         let outside = { (block: TrainingBlock) in block.sessions.filter { ($0.date < monday || $0.date > sunday) }.map(\.id) }
         #expect(Set(outside(block)) == Set(outside(revised)))
-        // Easing back in: the first hard session after the week has one rep fewer.
+        // Easing back in: the first hard session after the week has one rep fewer, or more
+        // rest when its reps are already at the minimum. Never more work.
         let firstBack = { (block: TrainingBlock) in block.sessions.filter { $0.date > sunday && $0.isHard && $0.benchmark == nil && $0.status == .planned }.min { $0.date < $1.date } }
-        if let before = firstBack(block), let after = firstBack(revised), let reps = before.structure.mainSetReps, reps > TrainingRules.minimumReps(for: before.archetype) {
+        let before = try #require(firstBack(block)), after = try #require(firstBack(revised))
+        #expect(after.structure != before.structure)
+        #expect(after.structure.hardSeconds <= before.structure.hardSeconds)
+        if let reps = before.structure.mainSetReps, reps > TrainingRules.minimumReps(for: before.archetype) {
             #expect(after.structure.mainSetReps == reps - 1)
         }
         #expect(result.revision.changes.allSatisfy { $0.date >= Self.start })

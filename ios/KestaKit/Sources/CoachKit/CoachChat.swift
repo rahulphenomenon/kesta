@@ -141,11 +141,10 @@ extension PromptLibrary {
             }
         }
         lines.append("Rules Kesta follows: never two hard days in a row; easy sessions build the aerobic base; a lighter week every few weeks; missed sessions are not made up later; after a tough or cut-short session the next similar one eases off.")
-        if !request.history.isEmpty {
-            lines.append("Conversation so far:")
-            for turn in request.history.suffix(6) {
-                lines.append("\(turn.speaker == .athlete ? "Athlete" : "Coach"): \(turn.text)")
-            }
+        // Only the athlete's previous message, for follow-ups: given earlier coach replies, the
+        // on-device model copies them instead of answering.
+        if let previous = request.history.last(where: { $0.speaker == .athlete }) {
+            lines.append("The athlete's previous message: \(previous.text)")
         }
         lines.append("Athlete's latest message: \(request.text)")
         return lines.joined(separator: "\n")

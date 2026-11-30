@@ -68,3 +68,10 @@ leaf_plugin_settings.json
 
 # Firestore rules tests
 firebase/tests/node_modules/
+
+# Signing keys and certificates: never commit
+*.p8
+*.p12
+*.pem
+*.mobileprovision
+*.cer

@@ -16,7 +16,7 @@
 
 <img src="docs/media/hero-strip.png" width="860" alt="Three Kesta screens: Coach Kai's welcome, Kai easing a workout mid-rep, and the workout receipt with the route on a map">
 
-<sub>Built for <b>#BuildHybridAI 2026</b> with Firebase AI Logic. The repo also holds Kesta's SPECS Lens.</sub>
+<sub>Built with Firebase AI Logic. The repo also holds Kesta's SPECS Lens.</sub>
 
 </div>
 

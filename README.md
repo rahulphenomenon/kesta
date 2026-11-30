@@ -4,6 +4,8 @@
 
 > Built for #BuildHybridAI 2026 (Firebase) and Learn AR with SPECS (Snap).
 
+**Try it on iPhone:** [Kesta on TestFlight](https://testflight.apple.com/join/vwFAxmBH) (iOS 27).
+
 ## Why
 
 VO2 max is one of the strongest measurable predictors of long-term health, and interval training is the most time-efficient way to raise it. But doing intervals well is hard:
@@ -18,9 +20,9 @@ Kesta handles all of that, on any cardio: running, cycling, rowing, ski erg, ell
 
 - **A plan that fits your week.** About two minutes of onboarding gives you a 6–12 week block built on proven interval formats (such as the Norwegian 4 × 4), sized to your fitness and your days, using every machine you train on, with a long day where you want it. The first and last sessions are fitness tests on whatever equipment you have.
 - **Hands-free guided sessions.** Kesta talks you through each session from your plan and history (Off, Minimal or Guided), with distinct haptics for work and rest, a live view readable mid-rep, the Lock Screen and Dynamic Island, and GPS distance and pace outdoors.
-- **Adapts mid-workout, even offline.** If your heart rate runs high, the rules shorten the remaining reps at once and the on-device model says why. Heart rate comes from heart-rate AirPods or a Bluetooth strap through Apple Health.
+- **Talk to your coach mid-workout, even offline.** Tap Coach and say how you feel: "I didn't sleep well", "my old knee injury is flaring up". Gemini reads what you mean when there's signal; Apple's on-device model does when there isn't. Kesta's rules decide what's allowed (pain ends the hard work; nothing makes a session harder), the rest of the session changes at once, and the coach answers out loud. If your heart rate runs high, the rules shorten the remaining reps on their own. Heart rate comes from heart-rate AirPods or a Bluetooth strap through Apple Health.
 - **A receipt after every session.** The shape you planned with what you did over it, your route, and a coach's note; the rules adjust your next session from how it felt.
-- **Talk to your plan.** "I'm away Monday to Wednesday", "add swimming", "only 40 minutes per session": the on-device model reads it, the rules check it, and you see every changed session before it applies, with Undo.
+- **A coach you can talk to.** The Coach tab is one ongoing conversation with Gemini (`gemini-4-hydrogen`) as an agent with tools over your profile, plan, sessions and fitness. Ask why a session is easy, or say "I'm on vacation next week and can only train Wednesday": the coach proposes the change, Kesta's rules check it (your key session moves to Wednesday, the rest are skipped, the first hard session back eases in), and you apply it with one tap, with Undo. Offline, the on-device model handles the same requests.
 - **Build your own workouts** when you want to train off-plan; they count toward your week and records.
 - **Honest progress.** VO2 max over time with its source (fitness test, Apple Health or estimate), best efforts from GPS, records per machine, and consistency. Kesta never invents a number.
 - **Eyes-up on SPECS.** Link SPECS glasses with a six-character code; sessions go to the glasses and finished workouts come back to Kesta.
@@ -32,7 +34,9 @@ Kesta runs on iOS 27, where Apple's Foundation Models framework accepts third-pa
 
 | Moment | Preferred path | Why |
 |---|---|---|
-| Mid-session adaptation and cues | On-device | Instant, works with no signal, heart-rate data stays on the phone |
+| Talking to the coach mid-workout | Gemini, falling back to on-device the moment there's no signal | Best reading of messy spoken words; still works on a trail or in a basement gym |
+| The Coach tab | Gemini as an agent with tools, falling back to on-device | Multi-step reasoning over your plan, then one change the rules check |
+| Heart-rate adaptation lines | On-device | Instant, and heart-rate data stays on the phone |
 | Post-session debrief | On-device | Private health data; no network needed after a trail run |
 | Quick plan edits | On-device, falling back to the cloud | Fast. Larger edits fall back automatically. |
 | Building a full training block | Cloud, falling back to on-device | Needs more reasoning and context than the on-device model allows |

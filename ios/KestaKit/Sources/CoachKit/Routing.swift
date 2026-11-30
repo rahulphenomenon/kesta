@@ -15,13 +15,15 @@ public enum CoachTask: String, CaseIterable, Hashable, Sendable, Codable {
     case midSession
     /// The athlete asks the coach a question about their training.
     case answerQuestion
+    /// A turn in the Coach tab: Gemini as an agent with tools.
+    case coachChat
 
     /// The default routing policy (docs/ARCHITECTURE.md §4.1). Remote Config can override it.
     public var defaultMode: InferenceMode {
         switch self {
         // Mid-workout, Gemini reads messy spoken words best when there's signal; with none, the
         // on-device model answers at once, so the coach still works on a trail or in a basement gym.
-        case .outlineBlock, .explainProgress, .midSession:
+        case .outlineBlock, .explainProgress, .midSession, .coachChat:
             .preferCloud
         case .connectionCheck, .detailWeek, .prepareSessionPlaybook, .debrief, .interpretEdit, .answerQuestion:
             .preferOnDevice
@@ -34,7 +36,7 @@ public enum CoachTask: String, CaseIterable, Hashable, Sendable, Codable {
     /// they fall back to the cloud.
     var usesFastCloudModel: Bool {
         switch self {
-        case .outlineBlock, .explainProgress: false
+        case .outlineBlock, .explainProgress, .coachChat: false
         default: true
         }
     }

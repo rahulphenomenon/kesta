@@ -74,7 +74,7 @@ struct MidSessionOutput: Sendable {
     var concern: ConcernOutput
     @Guide(description: "The change to make, only one of the allowed changes for that concern")
     var change: SessionChangeOutput
-    @Guide(description: "What you say back: one or two short spoken sentences, at most thirty words, no digits")
+    @Guide(description: "One warm sentence answering what they told you, at most fifteen words, no digits. It must not describe any change.")
     var reply: String
 }
 
@@ -149,7 +149,7 @@ extension PromptLibrary {
         let changeList = SessionChangeOutput.allCases.map { "- " + $0.promptDescription }
         return CoachPrompt(
             task: .midSession,
-            version: 1,
+            version: 2,
             instructions: coachRole + "\n\n" + """
                 The athlete is in the middle of a workout and just spoke to you. Read what they \
                 mean, then answer in three parts.
@@ -157,11 +157,10 @@ extension PromptLibrary {
                 \(concerns.map { "- " + $0.promptDescription }.joined(separator: "\n"))
                 change: choose ONLY from the allowed changes listed for that concern. Prefer the \
                 first unless what they said fits another better.
-                reply: what you say back through their headphones. One or two short sentences, at \
-                most thirty words, using "you". First show you heard them, in their own terms. \
-                Then say the change plainly, without numbers. Calm and kind. DO NOT use digits. \
-                DO NOT tell them to push through pain or go harder. DO NOT diagnose. If nothing \
-                changes, say so and encourage the planned effort.
+                reply: one warm sentence, at most fifteen words, answering what they told you, \
+                like a coach running beside them. Natural words, never "You said". Kesta adds \
+                the sentence about the change itself, so DO NOT describe any change. DO NOT use \
+                digits. DO NOT tell them to push through pain or go harder. DO NOT diagnose.
                 """,
             text: """
                 Workout: \(request.archetype.promptName) on the \(request.mode.promptName)
@@ -179,10 +178,10 @@ extension PromptLibrary {
             cloudReasoning: .light,
             cloudExamples: """
                 Examples of good replies:
-                Said: "I didn't sleep well last night and I'm feeling it" -> concern feelingOff, change easierReps, reply: "Poor sleep makes everything feel harder. Same reps, but each one a notch easier, so you still get the work in."
-                Said: "my old knee injury is starting to flare up" -> concern pain, change coolDownNow, reply: "Let's not risk that knee. No more hard work today, ease into your cool-down."
-                Said: "this is way too much" -> concern tooHard, change shorterReps, reply: "Fair enough. The rest of the reps are shorter, so hold good form and finish strong."
-                Said: "I feel amazing" -> concern feelingGood, change noChange, reply: "Good to hear. Stay at the planned effort and bank the quality."
+                Said: "I didn't sleep well last night and I'm feeling it" -> concern feelingOff, change easierReps, reply: "A rough night makes everything feel heavier, and that's okay."
+                Said: "my old knee injury is starting to flare up" -> concern pain, change coolDownNow, reply: "Thanks for telling me, let's look after that knee."
+                Said: "this is way too much" -> concern tooHard, change shorterReps, reply: "Fair enough, some days the legs just aren't there."
+                Said: "I feel amazing" -> concern feelingGood, change noChange, reply: "Love that, you're moving well today."
                 """,
             fitsOnDevice: true
         )
@@ -208,10 +207,8 @@ enum MidSessionRules {
         if trigger == .unwell {
             return MidSessionResponse(trigger: .unwell, change: change, line: template(trigger: .unwell, change: change, request: request))
         }
-        var line = modelStood ? output.flatMap { validatedReply($0.reply, changes: change != nil) } : nil
-        if trigger == .pain, let reply = line {
-            line = reply + " " + String(localized: "If it's sharp or getting worse, stop.", bundle: .module, comment: "Added after the coach's reply when the athlete reports pain mid-session.")
-        }
+        let acknowledgement = modelStood ? output.flatMap { validatedReply($0.reply) } : nil
+        let line = acknowledgement.map { $0 + " " + changeSentence(trigger: change == nil ? nil : trigger, change: change, request: request) }
         return MidSessionResponse(
             trigger: change == nil ? nil : trigger,
             change: change,
@@ -219,15 +216,35 @@ enum MidSessionRules {
         )
     }
 
-    /// A reply that passes the copy rules. A reply for no change mustn't sound like a change.
-    static func validatedReply(_ raw: String, changes: Bool) -> String? {
-        guard let text = CopyRules.validatedText(CopyRules.asSentence(raw), maxSentences: 2, maxWords: 32, allowsDigits: false),
+    /// What changes, said by code, so it always matches what the rules did.
+    static func changeSentence(trigger: AdaptationTrigger?, change: AdaptationChange?, request: MidSessionRequest) -> String {
+        switch change {
+        case .easeEffort?:
+            String(localized: "Same reps, each one a notch easier, so you still get the work in.", bundle: .module, comment: "Coach mid-session: the remaining reps are one effort level easier.")
+        case .shortenReps?:
+            String(localized: "The rest of your reps are a little shorter, so hold good form.", bundle: .module, comment: "Coach mid-session: the remaining reps are shorter.")
+        case .extendRecovery?:
+            String(localized: "You'll get more rest between the remaining reps.", bundle: .module, comment: "Coach mid-session: longer rests.")
+        case .dropReps?:
+            String(localized: "We'll drop the last few reps and keep the quality high.", bundle: .module, comment: "Coach mid-session: fewer reps.")
+        case .coolDownNow?:
+            String(localized: "No more hard work today, so ease into your cool-down. If it's sharp or getting worse, stop.", bundle: .module, comment: "Coach mid-session: straight to the cool-down because something hurts.")
+        case nil where !request.canAdapt:
+            String(localized: "The session has had all the changes it can take, so skip a step or end whenever you need.", bundle: .module, comment: "Coach mid-session: no more changes allowed.")
+        case nil:
+            String(localized: "The session stays as planned, so keep to the planned effort.", bundle: .module, comment: "Coach mid-session: nothing changes.")
+        }
+    }
+
+    /// The model's one sentence, if it passes the copy rules and doesn't describe a change: the
+    /// change is said by code.
+    static func validatedReply(_ raw: String) -> String? {
+        guard let text = CopyRules.validatedText(CopyRules.asSentence(raw), maxSentences: 1, maxWords: 18, allowsDigits: false),
               !CopyRules.mentionsStrength(text), !CopyRules.mentionsEvent(text)
         else { return nil }
         let words = Set(text.lowercased().split { !$0.isLetter }.map(String.init))
-        // Never pushes harder mid-session.
-        guard words.isDisjoint(with: ["harder", "faster", "extra", "push", "through"]) else { return nil }
-        if !changes, !words.isDisjoint(with: ["shorter", "fewer", "longer", "easier", "cool", "drop", "dropping"]) { return nil }
+        // Never pushes harder mid-session, and leaves the change to code.
+        guard words.isDisjoint(with: ["harder", "faster", "extra", "push", "through", "shorter", "fewer", "longer", "easier", "cool", "drop", "dropping", "rest", "reps", "rep", "stop"]) else { return nil }
         return text
     }
 

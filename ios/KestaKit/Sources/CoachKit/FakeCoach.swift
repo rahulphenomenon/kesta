@@ -78,8 +78,29 @@ public struct FakeCoach: Coach {
         return CoachResult(value: MidSessionRules.response(for: nil, request: request), source: source, task: .midSession, promptVersion: 1, attempts: attempts)
     }
 
-    /// Previews and tests: edits by keyword, otherwise a fixed answer.
-    public func chat(_ request: CoachChatRequest) async -> CoachResult<CoachChatReply> {
+    /// Previews and tests: edits by keyword, otherwise a fixed answer, with the activity a real
+    /// turn would report.
+    public func converse(_ request: CoachConversationRequest, activity: @escaping CoachActivityHandler) async -> CoachResult<CoachTurn> {
+        activity(.readingPlan)
+        if latency > .zero { try? await Task.sleep(for: latency / 2) }
+        guard let profile = await request.data.profile(), let block = await request.data.block() else {
+            return CoachResult(value: CoachTurn(text: CoachAnswers.fallback), source: .rules, task: .answerQuestion, promptVersion: 1, attempts: attempts)
+        }
+        let chat = CoachChatRequest(text: request.text, today: request.today, profile: profile, block: block, recent: [], history: request.history, calendar: request.calendar)
+        let reply = await self.chat(chat)
+        activity(.writing)
+        if latency > .zero { try? await Task.sleep(for: latency / 2) }
+        switch reply.value {
+        case .answer(let text):
+            return CoachResult(value: CoachTurn(text: text), source: source, task: .answerQuestion, promptVersion: 1, attempts: attempts)
+        case .edit(let edit):
+            activity(.checkingChange)
+            let text = "Here's your plan with that change. The rules checked it; tap Apply to make it yours."
+            return CoachResult(value: CoachTurn(text: text, edit: edit), source: source, task: .coachChat, promptVersion: 1, attempts: attempts)
+        }
+    }
+
+    func chat(_ request: CoachChatRequest) async -> CoachResult<CoachChatReply> {
         let edit = await interpretPlanEdit(request.planEdit)
         if let value = edit.value {
             return CoachResult(value: .edit(value), source: source, task: .interpretEdit, promptVersion: 1, attempts: attempts)

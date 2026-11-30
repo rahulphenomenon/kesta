@@ -114,7 +114,99 @@ public final class FirebaseCoach: Coach {
         )
     }
 
-    public func chat(_ request: CoachChatRequest) async -> CoachResult<CoachChatReply> {
+    /// Gemini as an agent with tools when the route allows the cloud and there's signal; the
+    /// on-device path otherwise, or when the agent fails or its answer breaks the rules.
+    public func converse(_ request: CoachConversationRequest, activity: @escaping CoachActivityHandler) async -> CoachResult<CoachTurn> {
+        let configuration = await environment.configuration()
+        let mode = configuration.mode(for: .coachChat)
+        let model = configuration.cloudModel(for: .coachChat)
+        var attempts: [CoachAttempt] = []
+        let online = await environment.isOnline()
+        if mode != .onDeviceOnly, online {
+            let clock = ContinuousClock()
+            let start = clock.now
+            do {
+                let turn = try await agentTurn(request, model: model, activity: activity)
+                attempts.append(CoachAttempt(route: .cloud(model: model), outcome: turn == nil ? .failed(.rejectedByRules) : .succeeded, duration: clock.now - start))
+                if let turn {
+                    logger.info("coachChat answered by Gemini with tools")
+                    return CoachResult(value: turn, source: .cloud(model: model), task: .coachChat, promptVersion: PromptLibrary.coachAgentVersion, attempts: attempts)
+                }
+            } catch {
+                if Task.isCancelled {
+                    return CoachResult(value: CoachTurn(text: CoachAnswers.fallback), source: .rules, task: .coachChat, promptVersion: PromptLibrary.coachAgentVersion, attempts: attempts)
+                }
+                let reason = Self.fallbackReason(for: error)
+                attempts.append(CoachAttempt(route: .cloud(model: model), outcome: .failed(reason), duration: clock.now - start))
+                logger.notice("coachChat failed on Gemini: \(String(describing: reason), privacy: .public)")
+            }
+        } else if mode != .onDeviceOnly {
+            attempts.append(CoachAttempt(route: .cloud(model: model), outcome: .skipped(.offline)))
+        }
+        guard mode != .cloudOnly else {
+            return CoachResult(value: CoachTurn(text: CoachAnswers.fallback), source: .rules, task: .coachChat, promptVersion: PromptLibrary.coachAgentVersion, attempts: attempts)
+        }
+        let result = await converseOnDevice(request, activity: activity)
+        return CoachResult(value: result.value, source: result.source, task: result.task, promptVersion: result.promptVersion, attempts: attempts + result.attempts)
+    }
+
+    /// One agent turn on Gemini: tools for reading and proposing, then a reply checked against
+    /// what the tools returned. `nil` when the reply breaks the rules.
+    private func agentTurn(_ request: CoachConversationRequest, model name: String, activity: @escaping CoachActivityHandler) async throws -> CoachTurn? {
+        let dates = CoachDates(calendar: request.calendar, today: request.today)
+        let ledger = CoachTurnLedger()
+        let data = request.data
+        let tools: [any Tool] = [
+            ProfileTool(data: data, ledger: ledger, activity: activity),
+            PlanTool(data: data, dates: dates, ledger: ledger, activity: activity),
+            HistoryTool(data: data, dates: dates, ledger: ledger, activity: activity),
+            FitnessTool(data: data, dates: dates, ledger: ledger, activity: activity),
+            ProposeChangeTool(data: data, dates: dates, ledger: ledger, activity: activity),
+        ]
+        let instructions = PromptLibrary.coachAgentInstructions(dates: dates)
+        let prompt = PromptLibrary.coachAgentPrompt(request)
+        let ai = self.ai
+        let session = LanguageModelSession(model: ai.geminiLanguageModel(name: name), tools: tools, instructions: Instructions(instructions))
+        let context = ContextOptions(reasoningLevel: .light)
+        let response = try await withDeadline(.seconds(45)) {
+            try await session.respond(to: prompt, options: GenerationOptions(), contextOptions: context)
+        }
+        activity(.writing)
+        let hasEvent = await data.profile()?.eventDate != nil
+        let facts = [instructions, prompt, ledger.facts].joined(separator: "\n")
+        guard let text = CoachAgentReplies.validated(response.content, facts: facts, hasEvent: hasEvent) else { return nil }
+        return CoachTurn(text: text, edit: ledger.edit)
+    }
+
+    /// The Coach tab without Gemini: the two-step on-device path over the same facts.
+    func converseOnDevice(_ request: CoachConversationRequest, activity: @escaping CoachActivityHandler) async -> CoachResult<CoachTurn> {
+        activity(.readingProfile)
+        guard let profile = await request.data.profile(), let block = await request.data.block() else {
+            return CoachResult(value: CoachTurn(text: CoachAnswers.fallback), source: .rules, task: .answerQuestion, promptVersion: 1, attempts: [])
+        }
+        activity(.readingPlan)
+        let recent = await request.data.recentSessions(limit: 3)
+        let chat = CoachChatRequest(text: request.text, today: request.today, profile: profile, block: block, recent: recent, history: request.history, calendar: request.calendar)
+        let reply = await self.chat(chat)
+        switch reply.value {
+        case .answer(let text):
+            return CoachResult(value: CoachTurn(text: text), source: reply.source, task: reply.task, promptVersion: reply.promptVersion, attempts: reply.attempts)
+        case .edit(let edit):
+            activity(.checkingChange)
+            let text: String
+            switch await request.data.preview(edit, today: request.today) {
+            case .success(let result):
+                text = CoachEditSummary.text(for: result, calendar: request.calendar)
+            case .failure(let refusal):
+                return CoachResult(value: CoachTurn(text: CoachEditSummary.text(for: refusal)), source: reply.source, task: reply.task, promptVersion: reply.promptVersion, attempts: reply.attempts)
+            }
+            return CoachResult(value: CoachTurn(text: text, edit: edit), source: reply.source, task: reply.task, promptVersion: reply.promptVersion, attempts: reply.attempts)
+        }
+    }
+
+    /// The on-device path for the Coach tab: two small steps (what kind of message, then its
+    /// details) that fit the on-device context, answering from a compact set of facts.
+    func chat(_ request: CoachChatRequest) async -> CoachResult<CoachChatReply> {
         let edit = await interpretPlanEdit(request.planEdit, allowsQuestions: true)
         if let value = edit.value {
             return CoachResult(value: .edit(value), source: edit.source, task: .interpretEdit, promptVersion: edit.promptVersion, attempts: edit.attempts)

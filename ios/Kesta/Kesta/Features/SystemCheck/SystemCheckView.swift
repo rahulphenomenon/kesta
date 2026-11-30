@@ -214,8 +214,8 @@ private struct RunCheckButton: View {
             .font(.headline)
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.glassProminent)
-        .controlSize(.large)
+        // The app's primary style: dark label on the accent, which white on the accent can't match for contrast.
+        .buttonStyle(.primary)
         // Stays tinted while checking; the model ignores taps until the run finishes.
         .accessibilityValue(model.isRunning ? Text("In progress") : Text(verbatim: ""))
     }

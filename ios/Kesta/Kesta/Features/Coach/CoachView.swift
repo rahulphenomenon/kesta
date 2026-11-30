@@ -327,6 +327,11 @@ private struct CoachComposer: View {
             } accessory: {
                 micButton
             }
+            Text("Kai is AI and can make mistakes.")
+                .font(.caption2)
+                .foregroundStyle(KestaColor.inkFaint)
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         // The same side inset as the tab bar below it.

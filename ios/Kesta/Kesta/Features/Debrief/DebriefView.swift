@@ -19,24 +19,14 @@ struct DebriefView: View {
     let onDone: () -> Void
     @State private var rating: EffortRating?
     @State private var adjustment: PlanAdjustment?
-    @State private var note: CoachResult<String>?
-    /// Set a beat after the rating, so the choice is seen landing before the bar becomes Done.
-    @State private var rated = false
+    @State private var note: DebriefNote?
     /// While a result is being typed, the bar steps aside so it can't cover the field.
     @State private var editing = false
     /// A fitness test's result has been saved, so VO2 max is up to date.
     @State private var testSaved = false
     /// Leaving a fitness test without its result: asked once, so it is never lost silently.
-    @State private var confirmingLeave: LeaveAction?
+    @State private var confirmingLeave = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// How the athlete is leaving the debrief.
-    private enum LeaveAction {
-        /// Rated, and done.
-        case done
-        /// Saved without a rating.
-        case saveUnrated
-    }
 
     /// Sessions shorter than this can be discarded instead of saved.
     static let discardableSeconds = 120
@@ -63,18 +53,9 @@ struct DebriefView: View {
                     }
                 }
 
-                if let rating, rated {
+                if rating != nil {
                     VStack(alignment: .leading, spacing: Spacing.large) {
-                        VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                            Text("how it felt")
-                                .font(.unit)
-                                .foregroundStyle(KestaColor.inkMuted)
-                            Text(rating.name)
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(KestaColor.ink)
-                        }
-                        .accessibilityElement(children: .combine)
-                        CoachNoteCard(note: note?.value, source: note?.source, adjustment: adjustment)
+                        CoachNoteCard(note: note?.text, source: note?.source, adjustment: adjustment, change: changeLine)
                         if let next = nextSession {
                             NextSessionLine(session: next)
                         }
@@ -88,79 +69,81 @@ struct DebriefView: View {
             .padding(.horizontal, Spacing.page)
             .padding(.top, Spacing.xLarge)
             .padding(.bottom, Spacing.huge)
-            .animation(reduceMotion ? nil : .kesta, value: rated)
-            .animation(reduceMotion ? nil : .kestaFade, value: note?.value)
+            .animation(reduceMotion ? nil : .kesta, value: rating)
+            .animation(reduceMotion ? nil : .kestaFade, value: note?.text)
         }
-        .onChange(of: note?.value) { _, value in
+        .onChange(of: note?.text) { _, value in
             guard value != nil else { return }
             withAnimation(reduceMotion ? nil : .kesta) { proxy.scrollTo("note", anchor: .bottom) }
         }
         }
+        // Soft under the status bar; a firm bar under the rating tray, so the receipt never
+        // reads through the choices.
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
         .background(KestaColor.ground)
         .onPreferenceChange(EditingFieldKey.self) { value in
             withAnimation(reduceMotion ? nil : .kestaFade) { editing = value }
         }
-        // The next step is always in the bar: rate it, then Done.
+        // The bar holds the optional rating above the one way out: Save.
         .safeAreaBar(edge: .bottom) {
             Group {
                 if editing {
                     EmptyView()
-                } else if !rated {
+                } else {
                     VStack(alignment: .leading, spacing: Spacing.medium) {
-                        Text("How did it feel?")
-                            .font(.headline)
-                            .foregroundStyle(KestaColor.ink)
-                            .accessibilityAddTraits(.isHeader)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("How did it feel?")
+                                .font(.headline)
+                                .foregroundStyle(KestaColor.ink)
+                                .accessibilityAddTraits(.isHeader)
+                            Spacer(minLength: Spacing.small)
+                            if rating == nil {
+                                Text("optional")
+                                    .font(.unit)
+                                    .foregroundStyle(KestaColor.inkMuted)
+                                    .transition(.opacity)
+                            }
+                        }
                         RatingPicker(selection: rating, enabled: rating == nil) { choice in
                             rate(choice)
                         }
-                        HStack {
-                            if record.activeSeconds < Self.discardableSeconds {
-                                // Barely started: most likely a false start, so it can go.
-                                Button("Discard") {
-                                    onDiscard()
-                                    onDone()
-                                }
-                            }
-                            Spacer()
-                            Button(record.activeSeconds < Self.discardableSeconds ? "Save" : "Save without rating") {
-                                leave(.saveUnrated)
-                            }
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(KestaColor.inkMuted)
-                        .frame(minHeight: HitTarget.standard)
-                        .disabled(rating != nil)
-                    }
-                    .transition(.opacity)
-                } else {
-                    // The note keeps writing and saves even if the athlete leaves first.
-                    VStack(alignment: .leading, spacing: Spacing.small) {
                         if needsTestResult {
                             Text("Save your test result above to update your VO2 max.")
                                 .font(.footnote)
                                 .foregroundStyle(KestaColor.inkMuted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        Button("Done") { leave(.done) }
-                            .buttonStyle(.primary)
+                        HStack(spacing: Spacing.medium) {
+                            if rating == nil, record.activeSeconds < Self.discardableSeconds {
+                                // Barely started: most likely a false start, so it can go.
+                                Button("Discard") {
+                                    onDiscard()
+                                    onDone()
+                                }
+                                .font(.subheadline)
+                                .foregroundStyle(KestaColor.inkMuted)
+                                .frame(minWidth: HitTarget.standard, minHeight: HitTarget.standard)
+                            }
+                            // The note keeps writing and saves even if the athlete leaves first.
+                            Button("Save", action: leave)
+                                .buttonStyle(.primary)
+                                .accessibilityHint(rating == nil ? Text("Saves the session without a rating") : Text("Saves the session"))
+                        }
                     }
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
+                    .transition(.opacity)
                 }
             }
             .padding(.horizontal, Spacing.page)
             .padding(.top, Spacing.small)
             .padding(.bottom, Spacing.small)
-            .animation(reduceMotion ? nil : .kesta, value: rated)
+            .animation(reduceMotion ? nil : .kesta, value: rating)
         }
         .sensoryFeedback(.success, trigger: rating)
-        .confirmationDialog("Leave without a result?", isPresented: Binding(
-            get: { confirmingLeave != nil },
-            set: { if !$0 { confirmingLeave = nil } }
-        ), titleVisibility: .visible, presenting: confirmingLeave) { action in
-            Button("Leave without a result", role: .destructive) { finish(action) }
+        .confirmationDialog("Leave without a result?", isPresented: $confirmingLeave, titleVisibility: .visible) {
+            Button("Leave without a result", role: .destructive) { finish() }
             Button("Enter the result", role: .cancel) {}
-        } message: { _ in
+        } message: {
             Text("Your VO2 max stays as it is until a test result is saved.")
         }
     }
@@ -173,24 +156,36 @@ struct DebriefView: View {
     /// A fitness test whose result hasn't been saved yet.
     private var needsTestResult: Bool { benchmark != nil && !testSaved }
 
-    /// Leaves the debrief, first asking when a test result would be left behind.
-    private func leave(_ action: LeaveAction) {
+    /// Saves and leaves, first asking when a test result would be left behind.
+    private func leave() {
         if needsTestResult {
-            confirmingLeave = action
+            confirmingLeave = true
         } else {
-            finish(action)
+            finish()
         }
     }
 
-    private func finish(_ action: LeaveAction) {
-        switch action {
-        case .done:
-            onDone()
-        case .saveUnrated:
+    /// A rated session is already saved; an unrated one is saved now. Kai reports what it
+    /// changed in the Coach thread either way.
+    private func finish() {
+        if rating == nil {
             store.complete(record)
             onKeep()
-            onDone()
         }
+        onDone()
+    }
+
+    /// What the session changed, in Kai's words, once rated: the plan change, or for a fitness
+    /// test, the VO2 max it measured and the target it set.
+    private var changeLine: String? {
+        guard rating != nil, let snapshot = store.snapshot else { return nil }
+        if benchmark != nil {
+            return testSaved
+                ? KaiLines.afterTest(record, snapshot: snapshot)
+                : String(localized: "Save your result above and I'll set your target from it.")
+        }
+        guard let done = snapshot.sessions.first(where: { $0.id == record.id }) else { return nil }
+        return KaiLines.planChange(done, block: snapshot.block)
     }
 
     /// The next planned session that isn't done yet, after this one.
@@ -210,10 +205,6 @@ struct DebriefView: View {
         adjustment = store.complete(rated)
         onKeep()
         Task {
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 550))
-            self.rated = true
-        }
-        Task {
             let context = DebriefContext(
                 archetype: record.archetype,
                 mode: record.mode,
@@ -225,10 +216,43 @@ struct DebriefView: View {
                 endedEarly: record.endedEarly,
                 adjustment: adjustment?.kind
             )
-            let result = await coach.debriefNote(context)
-            note = result
-            store.attachNote(result.value, source: result.source, to: record.id)
+            // A session with little or no hard work done gets an honest line written in code:
+            // the model's note would credit it with fitness it didn't build.
+            let written: DebriefNote
+            if let honest = DebriefNote.honest(for: record) {
+                written = honest
+            } else {
+                let result = await coach.debriefNote(context)
+                written = DebriefNote(text: result.value, source: result.source)
+            }
+            note = written
+            store.attachNote(written.text, source: written.source, to: record.id)
         }
+    }
+}
+
+/// The coach's note after a session, and what wrote it.
+struct DebriefNote: Equatable {
+    var text: String
+    var source: CoachSource
+
+    /// An honest line, written by the rules, for a session that did little of its hard work:
+    /// no rep done, more than half skipped, or ended early. `nil` when the coach can write it.
+    static func honest(for record: SessionRecord) -> DebriefNote? {
+        let planned = record.plannedWorkReps
+        let done = record.completedWorkReps
+        let skipped = record.workSteps.filter(\.skipped).count
+        let line: String
+        if planned > 0, done == 0 {
+            line = String(localized: "Short one today. Every bit counts, and your plan carries on.")
+        } else if planned > 0, skipped * 2 > planned {
+            line = String(localized: "Lighter than planned today. That's fine. Your plan carries on, and the next one is there when you're ready.")
+        } else if record.endedEarly {
+            line = String(localized: "You stopped early today, and that's fine. Every bit counts, and your plan carries on.")
+        } else {
+            return nil
+        }
+        return DebriefNote(text: line, source: .rules)
     }
 }
 
@@ -426,7 +450,7 @@ struct SessionReceipt: View {
                     ReceiptLine(label: "pace", value: Text("\(pace.value) \(Text(pace.unit))"))
                 }
             }
-            if let average = record.averageWorkHeartRate {
+            if let average = record.averageWorkHeartRate, record.plannedWorkReps == 0 || record.completedWorkReps > 0 {
                 ReceiptLine(label: record.plannedWorkReps > 1 ? "rep heart rate" : "heart rate", value: {
                     HStack(spacing: 0) {
                         Tally(value: printed ? Double(average) : 0) { "\(Int($0))" }
@@ -631,7 +655,7 @@ private struct RepRow: View {
                 }
             }
             .frame(minWidth: 48, alignment: .trailing)
-            Text(rep.averageHeartRate.map { "\($0)" } ?? "--")
+            Text(rep.skipped ? "--" : rep.averageHeartRate.map { "\($0)" } ?? "--")
                 .font(.numeral(.subheadline))
                 .foregroundStyle(KestaColor.inkMuted)
                 .frame(minWidth: 32, alignment: .trailing)
@@ -696,94 +720,107 @@ private struct HeartRateTrace: View {
     }
 }
 
-/// Four ratings in a row; the chosen one fills. At accessibility sizes they stack, so each
-/// word stays whole.
+/// Four ratings in a row as glass capsules; the chosen one fills with ink. At accessibility
+/// sizes they stack, so each word stays whole.
 private struct RatingPicker: View {
     let selection: EffortRating?
     let enabled: Bool
     let onSelect: (EffortRating) -> Void
-    @Namespace private var namespace
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: Spacing.small))
             : AnyLayout(HStackLayout(spacing: Spacing.small))
-        layout {
-            ForEach(EffortRating.allCases, id: \.self) { rating in
-                let selected = rating == selection
-                Button {
-                    onSelect(rating)
-                } label: {
-                    Text(rating.name)
-                        .font(.subheadline.weight(.medium))
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                        .minimumScaleFactor(0.7)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(selected ? KestaColor.ground : KestaColor.ink)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .background {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: Radius.small + 4)
-                                    .fill(KestaColor.surface)
-                                if selected {
-                                    RoundedRectangle(cornerRadius: Radius.small + 4)
-                                        .fill(KestaColor.ink)
-                                        .matchedGeometryEffect(id: "rating", in: namespace)
-                                }
-                            }
-                        }
-                        .compositingGroup()
-                        .scaleEffect(selected ? 1.04 : 1)
-                        .opacity(selection == nil || selected ? 1 : 0.4)
+        GlassEffectContainer(spacing: Spacing.small) {
+            layout {
+                ForEach(EffortRating.allCases, id: \.self) { rating in
+                    let selected = rating == selection
+                    Button {
+                        onSelect(rating)
+                    } label: {
+                        Text(rating.name)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                            .minimumScaleFactor(0.7)
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(selected ? KestaColor.ground : KestaColor.ink)
+                            .frame(maxWidth: .infinity, minHeight: HitTarget.standard + Spacing.small)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(PressScale())
+                    .glassEffect(selected ? .regular.tint(KestaColor.ink).interactive() : .regular.interactive(), in: .capsule)
+                    .opacity(selection == nil || selected ? 1 : 0.4)
+                    .disabled(!enabled)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
-                .buttonStyle(PressScale())
-                .disabled(!enabled)
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
     }
 }
 
-/// The coach's note and what the rules changed in the plan.
+/// The coach's note as a message from Kai, with what wrote it and what the rules changed.
 private struct CoachNoteCard: View {
     let note: String?
     let source: CoachSource?
     let adjustment: PlanAdjustment?
+    /// What the session changed, as Kai says it. When set, it follows the note as a second
+    /// message in place of the compact summary.
+    var change: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
-            if let note {
-                Text(note)
-                    .font(.body)
-                    .foregroundStyle(KestaColor.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .transition(.opacity.combined(with: .offset(y: Spacing.small)))
-            } else {
-                HStack(spacing: Spacing.small) {
-                    Image(systemName: "ellipsis")
-                        .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !reduceMotion)
-                        .foregroundStyle(KestaColor.inkMuted)
+        VStack(alignment: .leading, spacing: Spacing.small) {
+            HStack(alignment: .bottom, spacing: Spacing.small) {
+                CoachAvatar(size: 30)
+                    .opacity(note != nil && change != nil ? 0 : 1)
+                    .accessibilityHidden(true)
+                Group {
+                    if let note {
+                        ChatBubble(note, side: .coach, hasTail: change == nil)
+                            .transition(.chatMessage(.coach, reduceMotion: reduceMotion))
+                    } else {
+                        VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                            TypingIndicator()
+                            Text("Analyzing your workout…")
+                                .font(.footnote)
+                                .foregroundStyle(KestaColor.inkMuted)
+                                .padding(.leading, ChatMetrics.tail + Spacing.medium)
+                        }
+                    }
+                }
+                Spacer(minLength: Spacing.xLarge)
+            }
+            if note != nil, let change {
+                HStack(alignment: .bottom, spacing: Spacing.small) {
+                    CoachAvatar(size: 30)
                         .accessibilityHidden(true)
-                    Text("Writing your note")
-                        .font(.subheadline)
-                        .foregroundStyle(KestaColor.inkMuted)
+                    ChatBubble(change, side: .coach)
+                        .transition(.chatMessage(.coach, reduceMotion: reduceMotion))
+                    Spacer(minLength: Spacing.xLarge)
                 }
             }
-            if let adjustment, let line = adjustment.summary {
-                DottedRule()
-                Text(line)
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                if let source, note != nil {
+                    SourceBadge(source: source)
+                }
+                if change == nil, let adjustment, let line = adjustment.summary {
+                    Label {
+                        Text(line)
+                    } icon: {
+                        Image(systemName: "arrow.turn.down.right")
+                    }
                     .font(.numeral(.subheadline))
                     .foregroundStyle(KestaColor.ink)
                     .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            if let source, note != nil {
-                SourceBadge(source: source)
-            }
+            .padding(.leading, 30 + Spacing.small + ChatMetrics.tail + Spacing.xSmall)
         }
-        .card()
+        .animation(reduceMotion ? .chatFade : .chatMessage, value: note)
+        .animation(reduceMotion ? .chatFade : .chatMessage, value: change)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(note.map { Text("Coach Kai: \($0) \(change ?? "")") } ?? Text("Coach Kai is analyzing your workout"))
     }
 }
 
@@ -835,7 +872,7 @@ extension SessionRecord {
 
     /// Average heart rate across work reps, when there was one.
     var averageWorkHeartRate: Int? {
-        let readings = workSteps.compactMap(\.averageHeartRate)
+        let readings = workSteps.filter { !$0.skipped }.compactMap(\.averageHeartRate)
         guard !readings.isEmpty else { return nil }
         return readings.reduce(0, +) / readings.count
     }

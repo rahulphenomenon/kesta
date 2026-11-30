@@ -54,6 +54,14 @@ final class UserStore {
         }
     }
 
+    /// Forgets the account document, so `ensureAccountDocument(uid:)` runs again for the next
+    /// account.
+    func signOut() {
+        pendingCreate?.cancel()
+        pendingCreate = nil
+        state = .idle
+    }
+
     /// The server's copy, or the offline cache when the server can't be reached.
     private func fetch(_ document: DocumentReference) async throws -> DocumentSnapshot {
         do {

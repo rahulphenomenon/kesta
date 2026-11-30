@@ -145,7 +145,8 @@ enum SessionTemplates {
         }
         // What comes next is a plan fact, so code says it (as with the plan's own explanation).
         guard words.isDisjoint(with: ["next", "tomorrow", "repeat", "progress", "plan"]) else { return nil }
-        return today + " " + next(context)
+        // What comes next is said by the app, from the rules' own change.
+        return today
     }
 
     static func adaptation(_ context: AdaptationContext) -> String {
@@ -158,6 +159,20 @@ enum SessionTemplates {
             String(localized: "You asked for easier, so the next reps are a little shorter.", bundle: .module, comment: "Spoken when the athlete taps Easier and picks shorter reps.")
         case (.tooHard, .extendRecovery):
             String(localized: "You asked for easier, so the rest between reps is longer.", bundle: .module, comment: "Spoken when the athlete taps Easier and picks more rest.")
+        case (_, .coolDownNow) where context.trigger == .unwell:
+            String(localized: "Stop the hard work and slow right down. If you feel faint or have chest pain, stop completely and get help.", bundle: .module, comment: "Spoken when the athlete says they feel unwell mid-session.")
+        case (_, .coolDownNow):
+            String(localized: "Let's not risk it. No more hard work today, so ease into your cool-down. If it's sharp or getting worse, stop.", bundle: .module, comment: "Spoken when Kesta ends the hard work because something hurts.")
+        case (.feelingOff, .easeEffort):
+            String(localized: "Off days happen. Same reps, each one a notch easier, so you still get the work in.", bundle: .module, comment: "Spoken when the athlete says they're off today and Kesta lowers the effort.")
+        case (_, .easeEffort):
+            String(localized: "Let's bring it down a notch. Same reps, a little easier on each one.", bundle: .module, comment: "Spoken when Kesta lowers the effort of the remaining reps.")
+        case (_, .dropReps):
+            String(localized: "We'll do fewer reps today. Quality over quantity.", bundle: .module, comment: "Spoken when Kesta removes some of the remaining reps.")
+        case (_, .shortenReps):
+            String(localized: "The next reps are a little shorter. Keep the effort honest.", bundle: .module, comment: "Spoken when Kesta shortens the remaining reps after the athlete's report.")
+        case (_, .extendRecovery):
+            String(localized: "You'll get more rest between the remaining reps.", bundle: .module, comment: "Spoken when Kesta lengthens rests after the athlete's report.")
         }
     }
 
@@ -170,7 +185,7 @@ enum SessionTemplates {
         case .tooHard:
             String(localized: "Easing off today was the right call, and the work you did still counts.", bundle: .module, comment: "Debrief note when the session felt too hard.")
         }
-        return today + " " + next(context)
+        return today
     }
 
     /// What the rules did to the next similar session, said plainly. Always true, because the
@@ -244,7 +259,10 @@ extension AdaptationTrigger {
         switch self {
         case .heartRateHigh: "heart rate stayed above the target zone during a rep"
         case .slowRecovery: "heart rate did not come down enough during the rest"
-        case .tooHard: "the athlete tapped Easier because it feels too hard"
+        case .tooHard: "the athlete says it feels too hard"
+        case .feelingOff: "the athlete says they're off today, from poor sleep, stress or tiredness"
+        case .pain: "the athlete says something hurts"
+        case .unwell: "the athlete says they feel unwell"
         }
     }
 }
@@ -254,6 +272,9 @@ extension AdaptationChange {
         switch self {
         case .shortenReps: "the remaining hard reps are a quarter shorter"
         case .extendRecovery: "the rest between the remaining reps is longer"
+        case .easeEffort: "the remaining reps are one effort level easier, same length"
+        case .dropReps: "the last few reps are dropped"
+        case .coolDownNow: "no more hard work, straight to the cool-down"
         }
     }
 }

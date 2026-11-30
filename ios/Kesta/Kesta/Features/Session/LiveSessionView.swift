@@ -97,8 +97,13 @@ struct LiveSessionView: View {
     let model: LiveSessionModel
     let onClose: () -> Void
     @State private var confirmingEnd = false
-    @State private var choosingEasier = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppEnvironment.self) private var environment
+    /// The coach sheet's height follows its content.
+    @State private var coachHeight: CGFloat = 420
+    /// Just after the coach panel closes, the tiles ignore taps for a moment, so a tap meant
+    /// for the panel can't land on Pause as it slides away.
+    @State private var tilesResting = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -130,15 +135,35 @@ struct LiveSessionView: View {
         } message: {
             Text("What you've done so far is saved.")
         }
-        .confirmationDialog("Make it easier", isPresented: $choosingEasier, titleVisibility: .visible) {
-            ForEach(model.tooHardOptions, id: \.self) { change in
-                Button(change.choiceTitle) { model.tooHard(change) }
+        .sheet(isPresented: coachOpen) {
+            // The sheet fits its content; at large text sizes the content scrolls.
+            ScrollView {
+                SessionCoachPanel(model: model, speech: environment.speech)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { coachHeight = $0 }
             }
-            Button("Skip this step") { model.skip() }
-            Button("Keep going", role: .cancel) {}
-        } message: {
-            Text("Each step keeps its effort level. The remaining reps get shorter, or the rests between them get longer.")
+            .scrollBounceBehavior(.basedOnSize)
+            .presentationDetents([.height(coachHeight)])
+            .presentationDragIndicator(.hidden)
+            .presentationBackgroundInteraction(.enabled)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
+        .onAppear { model.attach(speech: environment.speech) }
+        .onChange(of: model.coachTalk.isOpen) { _, open in
+            guard !open else { return }
+            tilesResting = true
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                tilesResting = false
+            }
+        }
+    }
+
+    /// The coach sheet is open while there's a conversation; closing it ends listening.
+    private var coachOpen: Binding<Bool> {
+        Binding(
+            get: { model.coachTalk.isOpen },
+            set: { if !$0 { model.closeCoach() } }
+        )
     }
 
     /// Ready, count-in or running, for animating between them (the count itself doesn't count).
@@ -161,7 +186,7 @@ struct LiveSessionView: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.body.weight(.medium))
-                    .frame(width: HitTarget.session, height: HitTarget.session)
+                    .frame(width: closeSize, height: closeSize)
             }
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)
@@ -179,11 +204,17 @@ struct LiveSessionView: View {
         .padding(.top, Spacing.small)
     }
 
+    /// The close button: a standard size before the start, and big while running, mid-rep.
+    private var closeSize: CGFloat {
+        model.phase == .running ? HitTarget.session : HitTarget.standard - Spacing.medium
+    }
+
     private var controls: some View {
         HStack(spacing: Spacing.medium) {
-            ControlButton(title: "Easier", symbol: "minus.circle", enabled: model.phase == .running && !model.tooHardOptions.isEmpty, disabledHint: "Nothing left in this session to make shorter or easier.") {
-                choosingEasier = true
+            ControlButton(title: "Coach", symbol: "waveform", enabled: model.phase == .running) {
+                model.openCoach()
             }
+            .accessibilityHint(Text("Tell your coach how it's going. The session keeps running."))
             ControlButton(
                 title: model.engine.isPaused ? "Resume" : "Pause",
                 symbol: model.engine.isPaused ? "play.fill" : "pause.fill",
@@ -204,6 +235,7 @@ struct LiveSessionView: View {
         }
         .padding(.horizontal, Spacing.page)
         .padding(.bottom, Spacing.large)
+        .allowsHitTesting(!tilesResting)
     }
 }
 
@@ -251,6 +283,7 @@ private struct ReadyView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .safeAreaBar(edge: .bottom) {
             Button("Start") { model.begin() }
                 .buttonStyle(.primary)
@@ -473,9 +506,11 @@ private struct VoiceStatus: View {
             StatusValue(title: "preparing coach voice \(done)/\(total)", symbol: "cloud")
         case .ready:
             StatusValue(title: "coach voice", symbol: "cloud")
+        case .partial(let cloud, let total) where cloud > 0:
+            // The coach voice says every line it has; the iPhone's voice reads the rest.
+            StatusValue(title: "coach voice \(cloud)/\(total)", detail: "The iPhone's voice reads the rest.", symbol: "cloud")
         case .partial:
-            // One voice per session: the coach voice only when every line is ready.
-            StatusValue(title: "iPhone voice", detail: "The coach voice is used once every line of a session is ready.", symbol: "iphone")
+            StatusValue(title: "iPhone voice", symbol: "iphone")
         }
     }
 }
@@ -575,7 +610,8 @@ private struct RunningView: View {
                 // One message at a time, under the countdown: the coach's change, then a
                 // heart-rate nudge, then the guided transcript.
                 Group {
-                    if let announcement = model.announcement {
+                    // While the coach panel shows a reply, the card waits for it to close.
+                    if let announcement = model.announcement, !model.coachTalk.isOpen {
                         AnnouncementView(announcement: announcement)
                             .id(announcement.id)
                             .transition(.opacity.combined(with: .move(edge: .top)))
@@ -608,6 +644,7 @@ private struct RunningView: View {
         }
         .padding(.horizontal, Spacing.page)
         .animation(reduceMotion ? nil : .kesta, value: model.announcement)
+        .animation(reduceMotion ? nil : .kesta, value: model.coachTalk.isOpen)
         .animation(reduceMotion ? nil : .kestaFade, value: model.transcript)
         .animation(reduceMotion ? nil : .kesta, value: model.heartAlert)
     }
@@ -709,21 +746,18 @@ private struct HeartAlertCard: View {
     }
 }
 
+/// What Kai just said about the session: a small message with Kai's picture, and what wrote it.
 private struct AnnouncementView: View {
     let announcement: LiveSessionModel.Announcement
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
-            Text(announcement.line)
-                .font(.headline)
-                .foregroundStyle(KestaColor.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            KaiRow { ChatBubble(announcement.line, side: .coach) }
             if let source = announcement.source {
                 SourceBadge(source: source)
+                    .padding(.leading, KaiRowMetrics.indent)
             }
         }
-        .card()
-        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(KestaColor.inkMuted))
         .accessibilityElement(children: .combine)
     }
 }
@@ -965,15 +999,6 @@ struct PressScale: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
-    }
-}
-
-extension AdaptationChange {
-    var choiceTitle: LocalizedStringResource {
-        switch self {
-        case .shortenReps(let percent): "Remaining reps \(percent)% shorter"
-        case .extendRecovery(let seconds): "+\(seconds) s rest between reps"
-        }
     }
 }
 

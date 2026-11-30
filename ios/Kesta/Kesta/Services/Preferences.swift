@@ -35,6 +35,7 @@ enum AudioGuidance: String, CaseIterable, Identifiable {
 final class Preferences {
     private static let audioKey = "preferences.audio"
     private static let heartAlertsKey = "preferences.heartRateAlerts"
+    private static let cloudCoachingKey = "preferences.cloudCoaching"
     private let defaults: UserDefaults
 
     var audio: AudioGuidance {
@@ -46,9 +47,17 @@ final class Preferences {
         didSet { defaults.set(heartRateAlerts, forKey: Self.heartAlertsKey) }
     }
 
+    /// Whether coaching may use the cloud: answers, plan and session summaries go to Google's
+    /// Gemini through Firebase AI Logic, with the on-device model as the fallback. On unless the
+    /// athlete turns it off in Settings.
+    var cloudCoaching: Bool {
+        didSet { defaults.set(cloudCoaching, forKey: Self.cloudCoachingKey) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         audio = defaults.string(forKey: Self.audioKey).flatMap(AudioGuidance.init) ?? .guided
         heartRateAlerts = defaults.object(forKey: Self.heartAlertsKey) as? Bool ?? true
+        cloudCoaching = defaults.object(forKey: Self.cloudCoachingKey) as? Bool ?? true
     }
 }

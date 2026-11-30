@@ -11,8 +11,11 @@ public struct PlanEditRequest: Sendable {
     public var weekdays: Set<Int>
     public var upcoming: [PlannedSession]
     public var calendar: Calendar
+    /// Earlier messages in a conversation, as "Athlete: …" and "Coach: …" lines, for follow-ups.
+    public var earlier: [String]
 
-    public init(text: String, today: Date, machines: Set<CardioMode>, weekdays: Set<Int>, upcoming: [PlannedSession], calendar: Calendar = .current) {
+    public init(text: String, today: Date, machines: Set<CardioMode>, weekdays: Set<Int>, upcoming: [PlannedSession], calendar: Calendar = .current, earlier: [String] = []) {
+        self.earlier = earlier
         self.text = text
         self.today = today
         self.machines = machines
@@ -35,6 +38,7 @@ enum PlanEditKindOutput: String, CaseIterable, Sendable {
     case daysPerWeek
     case longDay
     case longestSession
+    case question
     case unclear
 }
 
@@ -75,10 +79,21 @@ struct MoveOutput: Sendable {
     var newDay: WeekdayOutput
 }
 
-@Generable(description: "Days the athlete can't train")
+@Generable(description: "Which week")
+enum AwayWeekOutput: String, CaseIterable, Sendable {
+    case thisWeek, nextWeek, weekAfter
+}
+
+@Generable(description: "A stretch of days the athlete is away")
 struct AwayOutput: Sendable {
-    @Guide(description: "The days the athlete names, in order", .minimumCount(1), .maximumCount(7))
-    var days: [WeekdayOutput]
+    @Guide(description: "The week the time away starts in")
+    var week: AwayWeekOutput
+    @Guide(description: "The first day away. A whole week: monday")
+    var firstDay: WeekdayOutput
+    @Guide(description: "The last day away. A whole week: sunday")
+    var lastDay: WeekdayOutput
+    @Guide(description: "Only the days they say they CAN still train while away. Empty if they name none.", .maximumCount(6))
+    var canTrain: [WeekdayOutput]
 }
 
 @Generable(description: "Days of the week")
@@ -95,23 +110,50 @@ struct NumberOutput: Sendable {
 
 extension PromptLibrary {
     static func planEditFacts(_ request: PlanEditRequest) -> String {
+        var lines = ["Today: \(dayFormat(request).string(from: request.today))"]
+        lines.append("Machines now: \(request.machines.map(\.promptName).sorted().joined(separator: ", "))")
+        lines.append(calendarFacts(request))
+        if !request.earlier.isEmpty {
+            lines.append("Earlier in this conversation:")
+            lines += request.earlier
+        }
+        lines.append("Request: \(request.text)")
+        return lines.joined(separator: "\n")
+    }
+
+    static func dayFormat(_ request: PlanEditRequest) -> DateFormatter {
         let format = DateFormatter()
         format.calendar = request.calendar
         format.timeZone = request.calendar.timeZone
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd (EEEE)"
-        let days = (0..<14).compactMap { request.calendar.date(byAdding: .day, value: $0, to: request.today) }
-        let calendarLines = days.map { day -> String in
-            let session = request.upcoming.first { request.calendar.isDate($0.date, inSameDayAs: day) }
-            return "\(format.string(from: day)): \(session.map { "\($0.archetype.promptName) on the \($0.mode.promptName)" } ?? "no session")"
+        return format
+    }
+
+    /// The days from today to the end of the week after next, grouped into Monday-to-Sunday weeks
+    /// labelled "this week", "next week" and "the week after", each day with its session. Dates
+    /// come from here, so "next week" and "Wednesday" resolve to real days.
+    static func calendarFacts(_ request: PlanEditRequest) -> String {
+        let calendar = request.calendar
+        let format = dayFormat(request)
+        let today = calendar.startOfDay(for: request.today)
+        // Days until the end of this Monday-to-Sunday week (Sunday is weekday 1).
+        let toSunday = (8 - calendar.component(.weekday, from: today)) % 7
+        let labels = ["This week", "Next week", "The week after"]
+        var lines: [String] = ["Calendar:"]
+        var offset = 0
+        for (week, label) in labels.enumerated() {
+            let last = toSunday + 7 * week
+            lines.append("\(label):")
+            while offset <= last {
+                guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { break }
+                let session = request.upcoming.first { calendar.isDate($0.date, inSameDayAs: day) }
+                let what = session.map { "\($0.archetype.promptName) on the \($0.mode.promptName)" } ?? "no session"
+                lines.append("- \(format.string(from: day))\(offset == 0 ? ", today" : ""): \(what)")
+                offset += 1
+            }
         }
-        return """
-            Today: \(format.string(from: request.today))
-            Machines now: \(request.machines.map(\.promptName).sorted().joined(separator: ", "))
-            The next two weeks:
-            \(calendarLines.joined(separator: "\n"))
-            Request: \(request.text)
-            """
+        return lines.joined(separator: "\n")
     }
 
     static func interpretEditKind(_ request: PlanEditRequest) -> CoachPrompt {
@@ -124,12 +166,13 @@ extension PromptLibrary {
                 removeMachines: can no longer use a machine ("no rower anymore", "my gym closed the treadmills").
                 swapMachine: one session on a different machine ("do Monday's session on the bike").
                 moveSession: one session to another day ("move Saturday's run to Sunday").
-                away: can't train for some days ("travelling Monday to Wednesday", "sick this week").
+                away: a trip, holiday or illness on particular dates, even with a free day in it ("travelling Monday to Wednesday", "sick this week", "on vacation next week but free Wednesday").
                 trainingDays: which days of the week they can train ("only weekdays", "Mondays and Thursdays").
-                daysPerWeek: how many days a week ("3 days a week").
+                daysPerWeek: how many days a week from now on ("I can only train 3 days a week").
                 longDay: which day the long session is on ("long day Sunday").
-                longestSession: how long a session can be ("only 40 minutes", "an hour max").
-                unclear: anything else, such as harder or easier sessions, more intervals, or several changes at once.
+                longestSession: how long a session can be ("I only have 40 minutes per session", "an hour max").
+                question: a question about their plan, a session or their training that asks for no change ("why is Thursday easy?", "what is this week for?", "how should the intervals feel?").
+                unclear: a change Kesta can't make, such as harder or easier sessions, more intervals, or several unrelated changes at once.
                 """,
             text: planEditFacts(request),
             maximumResponseTokens: 20,
@@ -144,13 +187,14 @@ extension PromptLibrary {
         case .removeMachines: "List only the machines the athlete can no longer use."
         case .swapMachine: "Give the day of the session they mean and the machine they want instead."
         case .moveSession: "Give the day the session is on now and the day they want it on."
-        case .away: "List the days they name, in order. A whole week: monday and sunday."
+        case .away: ""
         case .trainingDays: "List every day of the week they can train."
         case .daysPerWeek: "Give the number of days a week."
         case .longDay: "List the one day for the long session."
         case .longestSession: "Give the longest session in minutes. An hour is 60."
-        case .unclear: ""
+        case .question, .unclear: ""
         }
+        if kind == .away { return awayDetails(request) }
         return CoachPrompt(
             task: .interpretEdit,
             version: 2,
@@ -160,6 +204,33 @@ extension PromptLibrary {
                 ? "The athlete's machines: \(request.machines.map(\.promptName).sorted().joined(separator: ", "))\n"
                 : "") + "Request: \(request.text)",
             maximumResponseTokens: 60,
+            greedy: true,
+            fitsOnDevice: true
+        )
+    }
+}
+
+extension PromptLibrary {
+    /// Away, read as a week and weekdays, which the on-device model gets right far more often
+    /// than copying dates; code turns them into dates.
+    static func awayDetails(_ request: PlanEditRequest) -> CoachPrompt {
+        let format = DateFormatter()
+        format.calendar = request.calendar
+        format.timeZone = request.calendar.timeZone
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "EEEE d MMMM"
+        return CoachPrompt(
+            task: .interpretEdit,
+            version: 4,
+            instructions: """
+                You read when an athlete will be away from training. Weeks run Monday to Sunday. \
+                week: thisWeek, nextWeek or weekAfter. "Next week" is nextWeek. \
+                firstDay and lastDay: the days away; a whole week is monday to sunday. \
+                canTrain: only the days they say they can still train while away, else empty. \
+                DO NOT add anything they didn't say.
+                """,
+            text: "Today is \(format.string(from: request.today)).\nRequest: \(request.text)",
+            maximumResponseTokens: 80,
             greedy: true,
             fitsOnDevice: true
         )
@@ -184,9 +255,7 @@ enum PlanEditInterpreter {
             guard let from = session(on: output.day, request: request) else { return nil }
             return .move(session: from, to: nearest(output.newDay, to: from, request: request))
         case (.away, let output as AwayOutput):
-            guard let first = output.days.first, let last = output.days.last else { return nil }
-            let from = next(first, onOrAfter: request.calendar.startOfDay(for: request.today), request: request)
-            return .skip(from: from, through: next(last, onOrAfter: from, request: request))
+            return away(output, request: request)
         case (.trainingDays, let output as DaysOutput):
             let days = Set(output.days.map(\.calendarWeekday))
             return days.isEmpty ? nil : .setDays(days)
@@ -199,6 +268,36 @@ enum PlanEditInterpreter {
         default:
             return nil
         }
+    }
+
+    /// The stretch away as dates. Days that have already gone this week mean next week.
+    static func away(_ output: AwayOutput, request: PlanEditRequest) -> PlanEdit? {
+        let calendar = request.calendar
+        let today = calendar.startOfDay(for: request.today)
+        // Monday of this week (weekday 2), whatever the calendar's first weekday.
+        let sinceMonday = (calendar.component(.weekday, from: today) + 5) % 7
+        guard let monday = calendar.date(byAdding: .day, value: -sinceMonday, to: today) else { return nil }
+        func date(_ weekday: WeekdayOutput, week: Int) -> Date? {
+            calendar.date(byAdding: .day, value: 7 * week + (weekday.calendarWeekday + 5) % 7, to: monday)
+        }
+        var week = switch output.week {
+        case .thisWeek: 0
+        case .nextWeek: 1
+        case .weekAfter: 2
+        }
+        if week == 0, let last = date(output.lastDay, week: 0), last < today { week = 1 }
+        guard var first = date(output.firstDay, week: week), var last = date(output.lastDay, week: week) else { return nil }
+        if last < first { last = calendar.date(byAdding: .day, value: 7, to: last) ?? last }
+        first = max(first, today)
+        guard last >= first else { return nil }
+        let free = Set(output.canTrain.compactMap { day in
+            (0...13).compactMap { calendar.date(byAdding: .day, value: $0, to: first) }
+                .first { $0 <= last && calendar.component(.weekday, from: $0) == day.calendarWeekday }
+        })
+        // Every day free isn't time away.
+        let span = (calendar.dateComponents([.day], from: first, to: last).day ?? 0) + 1
+        guard free.count < span else { return nil }
+        return .away(from: first, through: last, trainOn: free)
     }
 
     /// The next upcoming session on that weekday.

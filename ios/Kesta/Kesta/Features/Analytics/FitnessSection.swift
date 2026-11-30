@@ -46,7 +46,7 @@ struct FitnessSection: View {
             .accessibilityValue(changeText)
 
             VStack(alignment: .leading, spacing: Spacing.medium) {
-                FitnessChart(points: points, target: target, start: chartStart, end: chartEnd, nextTest: nextTest?.date, projection: projection)
+                FitnessChart(points: points, target: target, start: chartStart, end: chartEnd, nextTest: nextTest?.date, projection: projection, goalDate: block.endDate)
                     .frame(height: 200)
                 if let projection {
                     ProjectionLine(projection: projection, target: target)
@@ -185,7 +185,15 @@ struct FitnessChart: View {
     let end: Date
     let nextTest: Date?
     var projection: FitnessTrend.Projection?
+    /// The block's last day. With a single estimate and no projection, a faint dashed path runs
+    /// from it to the target there: the plan's goal, not a forecast.
+    var goalDate: Date?
     @State private var drawn = false
+
+    private var goalPath: (from: FitnessEstimate, to: Date)? {
+        guard points.count == 1, projection == nil, let last = points.last, let goalDate, goalDate > last.measuredAt else { return nil }
+        return (last, goalDate)
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -206,7 +214,8 @@ struct FitnessChart: View {
                 RuleMark(x: .value("Next test", nextTest))
                     .foregroundStyle(KestaColor.inkFaint)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                    .annotation(position: .leading, alignment: .bottom, spacing: Spacing.xSmall) {
+                    // The label sits on whichever side has room, so the plot's edges never cut it.
+                    .annotation(position: nextTest.timeIntervalSince(start) > end.timeIntervalSince(start) / 2 ? .leading : .trailing, alignment: .top, spacing: Spacing.xSmall) {
                         Text("next test")
                             .font(.unit)
                             .foregroundStyle(KestaColor.inkMuted)
@@ -233,6 +242,27 @@ struct FitnessChart: View {
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                     .accessibilityLabel(Text("Projection"))
                     .accessibilityValue(Text("\(ProgressCopy.vo2(projection.value)), from \(ProgressCopy.vo2(projection.low)) to \(ProgressCopy.vo2(projection.high)), \(Text(projection.date, format: ProgressCopy.shortDate))"))
+            }
+
+            // One estimate: the path to the goal, and a soft halo so the start reads as a start.
+            if let goalPath {
+                LineMark(x: .value("Date", goalPath.from.measuredAt), y: .value("VO2 max", goalPath.from.vo2Max), series: .value("Series", "goal"))
+                    .foregroundStyle(KestaColor.inkFaint)
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [1, 5]))
+                    .accessibilityHidden(true)
+                LineMark(x: .value("Date", goalPath.to), y: .value("VO2 max", target), series: .value("Series", "goal"))
+                    .foregroundStyle(KestaColor.inkFaint)
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [1, 5]))
+                    .accessibilityHidden(true)
+                PointMark(x: .value("Date", goalPath.to), y: .value("VO2 max", target))
+                    .symbol(Circle().strokeBorder(lineWidth: 1.5))
+                    .symbolSize(70)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .accessibilityHidden(true)
+                PointMark(x: .value("Date", goalPath.from.measuredAt), y: .value("VO2 max", goalPath.from.vo2Max))
+                    .symbolSize(520)
+                    .foregroundStyle(KestaColor.ink.opacity(0.12))
+                    .accessibilityHidden(true)
             }
 
             ForEach(Array(points.enumerated()), id: \.offset) { index, estimate in

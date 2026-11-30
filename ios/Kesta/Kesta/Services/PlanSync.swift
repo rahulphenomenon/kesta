@@ -430,6 +430,16 @@ final class PlanSync {
         }
     }
 
+    /// Forgets the account: listeners stop and nothing more is sent. Used when the athlete
+    /// deletes their data; `start(uid:)` begins again with the next account.
+    func signOut() {
+        stopListening()
+        uid = nil
+        accountPointer = nil
+        generation += 1
+        state = .idle
+    }
+
     private func stopListening() {
         listeners.forEach { $0.cancel() }
         listeners = []

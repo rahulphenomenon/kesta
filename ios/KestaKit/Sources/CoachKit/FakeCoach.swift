@@ -62,10 +62,52 @@ public struct FakeCoach: Coach {
         let text = request.text.lowercased()
         var edit: PlanEdit?
         if text.contains("swim"), text.contains("add") { edit = .setMachines(request.machines.union([.swim])) }
-        if text.contains("away") || text.contains("travel"), let first = request.upcoming.first {
-            edit = .skip(from: first.date, through: first.date.addingTimeInterval(6 * 86_400))
+        if text.contains("away") || text.contains("travel") || text.contains("holiday") || text.contains("vacation"), let first = request.upcoming.first {
+            let from = request.calendar.startOfDay(for: first.date)
+            let through = request.calendar.date(byAdding: .day, value: 6, to: from) ?? from
+            let wednesday = (0...6).compactMap { request.calendar.date(byAdding: .day, value: $0, to: from) }
+                .first { request.calendar.component(.weekday, from: $0) == 4 }
+            edit = .away(from: from, through: through, trainOn: text.contains("wednesday") ? Set([wednesday].compactMap(\.self)) : [])
         }
         return CoachResult(value: edit, source: source, task: .interpretEdit, promptVersion: 1, attempts: attempts)
+    }
+
+    /// Previews and tests: the rules read the words by keyword.
+    public func respondMidSession(_ request: MidSessionRequest) async -> CoachResult<MidSessionResponse> {
+        if latency > .zero { try? await Task.sleep(for: latency) }
+        return CoachResult(value: MidSessionRules.response(for: nil, request: request), source: source, task: .midSession, promptVersion: 1, attempts: attempts)
+    }
+
+    /// Previews and tests: edits by keyword, otherwise a fixed answer, with the activity a real
+    /// turn would report.
+    public func converse(_ request: CoachConversationRequest, activity: @escaping CoachActivityHandler) async -> CoachResult<CoachTurn> {
+        activity(.readingPlan)
+        if latency > .zero { try? await Task.sleep(for: latency / 2) }
+        guard let profile = await request.data.profile(), let block = await request.data.block() else {
+            return CoachResult(value: CoachTurn(text: CoachAnswers.fallback), source: .rules, task: .answerQuestion, promptVersion: 1, attempts: attempts)
+        }
+        let chat = CoachChatRequest(text: request.text, today: request.today, profile: profile, block: block, recent: [], history: request.history, calendar: request.calendar)
+        let reply = await self.chat(chat)
+        activity(.writing)
+        if latency > .zero { try? await Task.sleep(for: latency / 2) }
+        switch reply.value {
+        case .answer(let text):
+            return CoachResult(value: CoachTurn(text: text), source: source, task: .answerQuestion, promptVersion: 1, attempts: attempts)
+        case .edit(let edit):
+            activity(.checkingChange)
+            let text = "Done. The rules checked it and your plan is updated."
+            return CoachResult(value: CoachTurn(text: text, edit: edit), source: source, task: .coachChat, promptVersion: 1, attempts: attempts)
+        }
+    }
+
+    func chat(_ request: CoachChatRequest) async -> CoachResult<CoachChatReply> {
+        let edit = await interpretPlanEdit(request.planEdit)
+        if let value = edit.value {
+            return CoachResult(value: .edit(value), source: source, task: .interpretEdit, promptVersion: 1, attempts: attempts)
+        }
+        if latency > .zero { try? await Task.sleep(for: latency) }
+        let answer = "Thursday is easy so your legs are fresh for Saturday's intervals. Easy days build the aerobic base that makes the hard days count."
+        return CoachResult(value: .answer(answer), source: source, task: .answerQuestion, promptVersion: 1, attempts: attempts)
     }
 
     /// Previews and tests always use the iPhone's voice.

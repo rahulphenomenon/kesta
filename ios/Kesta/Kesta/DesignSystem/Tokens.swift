@@ -170,27 +170,31 @@ struct StatRow<Content: View>: View {
     }
 }
 
-/// The primary action: a full-width ink capsule.
+/// The primary action: a full-width floating coral capsule on signal-tinted Liquid Glass, with
+/// ground text, the one accent. One per screen. The glass is interactive, so it lights and flexes
+/// under the finger.
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
-            .foregroundStyle(KestaColor.ground)
+            .foregroundStyle(isEnabled ? KestaColor.ground : KestaColor.inkMuted)
             .multilineTextAlignment(.center)
             .padding(.vertical, Spacing.small)
+            .padding(.horizontal, Spacing.large)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(KestaColor.ink.opacity(isEnabled ? 1 : 0.3), in: .capsule)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            // A solid coral body keeps the label crisp over any content scrolling behind; the
+            // interactive glass gives it the system's lift, rim light and press response.
+            .background(isEnabled ? KestaColor.signal : KestaColor.raised, in: .capsule)
             .contentShape(.capsule)
+            .glassEffect(isEnabled ? .regular.tint(KestaColor.signal).interactive() : .regular, in: .capsule)
             // Button labels stop growing at AX1, so they stay inside their capsule.
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 
-/// A secondary action: an outlined capsule.
+/// A secondary action: a capsule of plain interactive Liquid Glass with ink text.
 struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -198,12 +202,10 @@ struct SecondaryButtonStyle: ButtonStyle {
             .foregroundStyle(KestaColor.ink)
             .multilineTextAlignment(.center)
             .padding(.vertical, Spacing.small)
+            .padding(.horizontal, Spacing.large)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(KestaColor.surface.opacity(configuration.isPressed ? 0.6 : 1), in: .capsule)
-            .overlay(Capsule().strokeBorder(KestaColor.hairline))
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
             .contentShape(.capsule)
+            .glassEffect(.regular.interactive(), in: .capsule)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }

@@ -49,6 +49,8 @@ GoogleService-Info.plist
 .firebaserc
 firebase-debug.log
 *.secrets.xcconfig
+# The App Store app's identity and production Firebase config path (ios/Tools/release.sh)
+ios/Tools/release.local
 .env
 .env.*
 
@@ -66,3 +68,10 @@ leaf_plugin_settings.json
 
 # Firestore rules tests
 firebase/tests/node_modules/
+
+# Signing keys and certificates: never commit
+*.p8
+*.p12
+*.pem
+*.mobileprovision
+*.cer

@@ -3,14 +3,14 @@ name: Kesta (iPhone)
 description: A dark, quiet training instrument. Every session is drawn as its shape; numbers in mono, words in sans, one signal colour for what is happening now.
 appearance: dark only
 colors:
-  ground: "#0B0B0A"
-  surface: "#161615"
-  raised: "#20201E"
-  hairline: "#2A2A27"
+  ground: "#0E0E11"
+  surface: "#18181C"
+  raised: "#222227"
+  hairline: "#2C2C32"
   ink: "#F1F0EA"
   ink-muted: "#9C9B94"
   ink-faint: "#5C5B56"
-  signal: "#FF5A2C"
+  signal: "#FF5A5F"
   effort-recovery: "#2E2E2B"
   effort-easy: "#4A4945"
   effort-steady: "#7A7972"
@@ -43,7 +43,7 @@ If a screen has no shape on it, ask whether it should.
 1. **Dark only.** It is an instrument you glance at mid-rep, at 6 am and under gym lights. There is no light appearance.
 2. **One number per screen.** Each screen has one big mono figure (the countdown, VO2 max, today's minutes); everything else is small.
 3. **Mono numbers, sans words.** SF Mono for anything you could measure, and for lowercase labels under numbers. SF Pro for titles and prose. Both scale with Dynamic Type.
-4. **One signal colour.** Vermilion means *now*: the live step, today, a change the coach just made, a heart-rate nudge. Two vermilion things on one screen means one is wrong.
+4. **One accent colour.** Coral red (`signal`) means *now* and *go*: the live step, today, the one primary button on a screen, a change the coach just made, a heart-rate nudge. Selected tabs, send buttons and the athlete's own chat bubbles stay neutral. Never decoration; one or two coral things in view at most.
 5. **Grey carries effort.** Effort is a grey ramp plus height, always paired with its word. Never a rainbow.
 6. **Plain rows over chrome.** Lists are hairline rows on the ground, settings are text with mono values. A card (`surface`) holds one grouped thing.
 7. **Quiet until it matters.** Motion marks state changes only: a step starting, a receipt printing, a number changing.
@@ -58,10 +58,10 @@ All colours live in `Resources/Assets.xcassets`, dark values only. Feature code 
 | `surface` | Cards, the receipt paper, grouped rows |
 | `raised` | Controls on a surface: chips, segmented tracks, the pressed state |
 | `hairline` | Dividers, tracks, dotted rules |
-| `ink` | Primary text and numbers; the primary button fill |
+| `ink` | Primary text and numbers |
 | `inkMuted` | Secondary text and units |
 | `inkFaint` | Done steps, empty tracks, placeholders |
-| `signal` | Now. Never decoration |
+| `signal` | Now, and the primary button: the one action that moves you forward. Never decoration |
 | `effort*` | The five levels, dark grey to ink |
 
 ## Typography
@@ -86,9 +86,11 @@ No weight above semibold. No letter-spaced uppercase eyebrows. Mono labels are l
 
 ## Components
 
-- **Session shape** (`StructureStrip`): one bar per step, width by time, height and grey by effort, rounded tops. Sizes: hero 96–140 pt, card 64 pt, row 20 pt, week 14 pt. Live: the current step in signal, done steps faint, a hairline at the position.
+- **Session shape** (`StructureStrip`): one bar per step, width by time, height and grey by effort, rounded tops (6 pt at hero size). At hero size bars shade slightly darker toward the baseline, and a shape of four steps or fewer is drawn in minute bars so a long steady block reads as time, not a slab. Sizes: hero 96–140 pt, card 64 pt, row 20 pt, week 14 pt. Live: the current step in signal, done steps faint, a hairline at the position.
 - **Session row** (`SessionRow`): day in mono, the machine glyph, the name, a row-size shape, minutes. No separate effort meter: the shape is the effort.
-- **Primary button:** ink capsule with ground text, 56 pt, press scale 0.98. **Secondary:** `surface` capsule with a hairline.
+- **Primary button:** a floating 56 pt capsule of Liquid Glass tinted `signal`, with `ground` text, interactive (it lights and flexes under the finger). One per screen. **Secondary:** a capsule of plain interactive Liquid Glass with `ink` text.
+- **Toggle:** the system switch, on in `signal` (`KestaToggleStyle`).
+- **Settings footers:** one short line each. Destructive rows (Delete all data, Start a new plan, Unlink) are system red.
 - **Chip:** `raised` capsule; selected is ink with ground text.
 - **Receipt:** `surface` paper, mono throughout, dotted rules, a torn zigzag bottom edge. It prints in from the top once (masked reveal, 0.9 s), skipped with Reduce Motion.
 - **Source badge:** mono caption with an icon on every AI output: "on device", "cloud", "built-in rules".
@@ -109,5 +111,5 @@ Calm, short, specific. Numbers over adjectives. No exclamation marks, no hype, n
 
 - Don't add a light appearance or a second accent.
 - Don't use colour to mean effort.
-- Don't put Liquid Glass on content: navigation chrome and the close button only.
+- Don't put Liquid Glass on content: navigation chrome, floating buttons and the close button only.
 - Don't show a heart rate, zone or VO2 max without its source.

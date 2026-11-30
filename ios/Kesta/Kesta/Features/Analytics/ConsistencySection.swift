@@ -22,7 +22,7 @@ struct ConsistencySection: View {
             VStack(alignment: .leading, spacing: Spacing.medium) {
                 ProgressLabel(title: "sessions", trailing: current.map { "week \($0.index + 1) of \(consistency.weeks.count)" })
                 if consistency.done == 0 {
-                    Text("Nothing finished yet. Each session you finish adds up here.")
+                    Text("Nothing finished yet. Each session adds up here.")
                         .font(.subheadline)
                         .foregroundStyle(KestaColor.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -94,7 +94,7 @@ private struct WeeklyHardChart: View {
     var body: some View {
         Chart(weeks) { week in
             BarMark(x: .value("Week", label(week)), yStart: .value("Start", 0), yEnd: .value("Planned", week.plannedHardMinutes), width: .ratio(0.55))
-                .foregroundStyle(KestaColor.surface)
+                .foregroundStyle(KestaColor.raised)
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2))
                 .accessibilityHidden(true)
             BarMark(x: .value("Week", label(week)), yStart: .value("Start", 0), yEnd: .value("Done", grown ? week.doneHardMinutes : 0), width: .ratio(0.55))

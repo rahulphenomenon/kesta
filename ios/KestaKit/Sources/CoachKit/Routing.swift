@@ -11,27 +11,23 @@ public enum CoachTask: String, CaseIterable, Hashable, Sendable, Codable {
     case debrief
     case interpretEdit
     case explainProgress
+    /// The athlete speaks to the coach mid-workout.
+    case midSession
+    /// The athlete asks the coach a question about their training.
+    case answerQuestion
+    /// A turn in the Coach tab: Gemini as an agent with tools.
+    case coachChat
 
     /// The default routing policy (docs/ARCHITECTURE.md §4.1). Remote Config can override it.
     public var defaultMode: InferenceMode {
-        switch self {
-        case .outlineBlock, .explainProgress:
-            .preferCloud
-        case .connectionCheck, .detailWeek, .prepareSessionPlaybook, .debrief, .interpretEdit:
-            .preferOnDevice
-        case .adaptInSession:
-            .onDeviceOnly
-        }
+        // Gemini 4 Hydrogen first for every task, for the best coaching; Apple's on-device model
+        // the moment there's no signal or Gemini is slow, then the rules.
+        .preferCloud
     }
 
     /// Planning tasks use the main cloud model; latency-sensitive tasks use the fast one when
     /// they fall back to the cloud.
-    var usesFastCloudModel: Bool {
-        switch self {
-        case .outlineBlock, .explainProgress: false
-        default: true
-        }
-    }
+    var usesFastCloudModel: Bool { false }
 }
 
 /// How a task may use the two models.

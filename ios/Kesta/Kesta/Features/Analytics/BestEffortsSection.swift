@@ -12,6 +12,16 @@ struct BestEffortsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
             ForEach(groups) { group in
+                if let first = group.entries.first, group.entries.allSatisfy({ $0.best == nil }) {
+                    // Nothing set yet: one honest line instead of a column of dashes.
+                    VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                        ProgressLabel(title: title(for: group.kind))
+                        Text(firstRecordPrompt(for: first.distance, kind: group.kind))
+                            .font(.subheadline)
+                            .foregroundStyle(KestaColor.inkMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
                 VStack(alignment: .leading, spacing: Spacing.xSmall) {
                     ProgressLabel(title: title(for: group.kind))
                     // Only the shortest distance still to set says how; the rest wait quietly.
@@ -30,11 +40,22 @@ struct BestEffortsSection: View {
                         }
                     }
                 }
+                }
             }
-            Text("The fastest stretch of any outdoor session, timed by GPS. Paused time counts.")
-                .font(.footnote)
-                .foregroundStyle(KestaColor.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
+            if groups.contains(where: { $0.entries.contains { $0.best != nil } }) {
+                Text("The fastest stretch of any outdoor session, timed by GPS. Paused time counts.")
+                    .font(.footnote)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func firstRecordPrompt(for distance: BestEffortDistance, kind: ProgressModel.EffortGroup.Kind) -> LocalizedStringResource {
+        let name = String(localized: distance.name)
+        switch kind {
+        case .onBike: return "Ride \(name) outdoors to set your first record."
+        case .onFoot: return walksOnly ? "Walk \(name) outdoors to set your first record." : "Run \(name) outdoors to set your first record."
         }
     }
 

@@ -35,7 +35,8 @@ struct PlanEditEvalTests {
         ("I don't have access to a rower anymore", .setMachines([.outdoorRun, .indoorBike])),
         ("Do Monday's session on the bike instead", .swapMachine(session: day(4), to: .indoorBike)),
         ("Move Saturday's long run to Sunday", .move(session: day(2), to: day(3))),
-        ("I'm travelling from Monday to Wednesday", .skip(from: day(4), through: day(6))),
+        ("I'm travelling from Monday to Wednesday", .away(from: day(4), through: day(6), trainOn: [])),
+        ("I'm on vacation next week and can only train on Wednesday", .away(from: day(4), through: day(10), trainOn: [day(6)])),
         ("I can only train 3 days a week now", .setDaysPerWeek(3)),
         ("Make my long day Sunday", .setLongDay(1)),
         ("I only have 40 minutes per session", .setLongestSession(minutes: 40)),
@@ -58,7 +59,7 @@ struct PlanEditEvalTests {
         let kind = try await respond(PromptLibrary.interpretEditKind(request), PlanEditKindChoice.self).kind
         let details = PromptLibrary.interpretEditDetails(request, kind: kind)
         let output: (any Sendable)? = switch kind {
-        case .unclear: nil
+        case .unclear, .question: nil
         case .addMachines, .removeMachines: try await respond(details, MachinesOutput.self)
         case .swapMachine: try await respond(details, SwapOutput.self)
         case .moveSession: try await respond(details, MoveOutput.self)

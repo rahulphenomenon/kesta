@@ -29,13 +29,18 @@ struct StructureStrip: View {
             let widths = steps.map { CGFloat($0.endsByAthlete ? 600 : $0.seconds) }
             let total = widths.reduce(0, +)
             guard total > 0 else { return }
-            let gap: CGFloat = steps.count > 40 || size.height < 24 ? 1 : 2
+            let hero = size.height > 40
+            // A hero shape with only a few steps is drawn in minute bars, so a long steady block
+            // reads as time passing rather than as one flat slab.
+            let ticked = hero && steps.count <= 4
+            let gap: CGFloat = ticked ? 8 : (steps.count > 40 || size.height < 24 ? 1 : 2)
             let usable = size.width - gap * CGFloat(max(steps.count - 1, 0))
+            // About one bar a minute, never thinner than 5 pt.
+            let tickSeconds = max(60, (total / max(usable / 7, 1) / 60).rounded(.up) * 60)
             var x: CGFloat = 0
             for (index, step) in steps.enumerated() {
                 let width = max(usable * widths[index] / total, 1)
                 let height = size.height * step.effort.profileHeight
-                let rect = CGRect(x: x, y: size.height - height, width: width, height: height)
                 var color = step.effort.color
                 if let current {
                     if index == current {
@@ -44,9 +49,23 @@ struct StructureStrip: View {
                         color = KestaColor.inkFaint.opacity(0.4)
                     }
                 }
+                let shading: GraphicsContext.Shading = hero
+                    ? .linearGradient(Gradient(colors: [color, color.opacity(0.72)]), startPoint: CGPoint(x: 0, y: size.height - height), endPoint: CGPoint(x: 0, y: size.height))
+                    : .color(color)
                 // Rounded tops, square feet: the shape stands on its baseline.
-                let radius = min(size.height > 40 ? 3 : 1.5, width / 2)
-                context.fill(Path(roundedRect: rect, cornerRadii: RectangleCornerRadii(topLeading: radius, bottomLeading: 0.5, bottomTrailing: 0.5, topTrailing: radius)), with: .color(color))
+                let bars: [CGRect]
+                if ticked {
+                    let count = max(1, Int((widths[index] / tickSeconds).rounded()))
+                    let tickGap: CGFloat = 2
+                    let tickWidth = (width - tickGap * CGFloat(count - 1)) / CGFloat(count)
+                    bars = (0..<count).map { CGRect(x: x + CGFloat($0) * (tickWidth + tickGap), y: size.height - height, width: tickWidth, height: height) }
+                } else {
+                    bars = [CGRect(x: x, y: size.height - height, width: width, height: height)]
+                }
+                for bar in bars {
+                    let radius = min(hero ? 8 : 1.5, bar.width / 2)
+                    context.fill(Path(roundedRect: bar, cornerRadii: RectangleCornerRadii(topLeading: radius, bottomLeading: hero ? 1.5 : 0.5, bottomTrailing: hero ? 1.5 : 0.5, topTrailing: radius)), with: shading)
+                }
                 if index == current {
                     let marker = CGRect(x: x + width * currentProgress - 0.75, y: 0, width: 1.5, height: size.height)
                     context.fill(Path(marker), with: .color(KestaColor.ink))

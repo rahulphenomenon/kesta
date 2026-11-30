@@ -105,11 +105,12 @@ struct CoachConfigurationTests {
         #expect(CoachConfiguration.parseRouting(json: "not json").isEmpty)
     }
 
-    @Test("Planning tasks use the main cloud model; the rest use the fast one")
+    @Test("Every task uses the main cloud model, cloud first")
     func modelChoice() {
-        #expect(base.cloudModel(for: .outlineBlock) == "big")
-        #expect(base.cloudModel(for: .explainProgress) == "big")
-        #expect(base.cloudModel(for: .adaptInSession) == "fast")
+        for task in CoachTask.allCases {
+            #expect(base.cloudModel(for: task) == "big")
+            #expect(task.defaultMode == .preferCloud)
+        }
     }
 }
 

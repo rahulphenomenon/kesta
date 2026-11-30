@@ -56,6 +56,21 @@ final class AccountService {
         }
     }
 
+    /// Deletes the signed-in account. Its data must be gone first (`AccountDeletion`). If Firebase
+    /// asks for a recent sign-in, which an anonymous account can't give, the account is signed
+    /// out instead: it holds nothing, and nothing can reach it again.
+    func deleteAccount() async {
+        defer { state = .signedOut }
+        guard let user = auth.currentUser else { return }
+        do {
+            try await user.delete()
+            logger.info("Deleted the account")
+        } catch {
+            logger.notice("Account delete refused, signing out: \(String(describing: Self.map(error)), privacy: .public)")
+            try? auth.signOut()
+        }
+    }
+
     private static func map(_ error: any Error) -> AccountError {
         let nsError = error as NSError
         guard nsError.domain == AuthErrorDomain, let code = AuthErrorCode(rawValue: nsError.code) else {

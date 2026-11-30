@@ -98,7 +98,150 @@ public final class FirebaseCoach: Coach {
         )
     }
 
+    public func respondMidSession(_ request: MidSessionRequest) async -> CoachResult<MidSessionResponse> {
+        let result = await run(
+            PromptLibrary.midSession(request),
+            generating: MidSessionOutput.self,
+            validate: { output -> MidSessionOutput? in output },
+            fallback: nil
+        )
+        return CoachResult(
+            value: MidSessionRules.response(for: result.value, request: request),
+            source: result.source,
+            task: .midSession,
+            promptVersion: result.promptVersion,
+            attempts: result.attempts
+        )
+    }
+
+    /// Gemini as an agent with tools when the route allows the cloud and there's signal; the
+    /// on-device path otherwise, or when the agent fails or its answer breaks the rules.
+    public func converse(_ request: CoachConversationRequest, activity: @escaping CoachActivityHandler) async -> CoachResult<CoachTurn> {
+        let configuration = await environment.configuration()
+        let mode = configuration.mode(for: .coachChat)
+        let model = configuration.cloudModel(for: .coachChat)
+        var attempts: [CoachAttempt] = []
+        let online = await environment.isOnline()
+        if mode != .onDeviceOnly, online {
+            let clock = ContinuousClock()
+            let start = clock.now
+            do {
+                let turn = try await agentTurn(request, model: model, activity: activity)
+                attempts.append(CoachAttempt(route: .cloud(model: model), outcome: turn == nil ? .failed(.rejectedByRules) : .succeeded, duration: clock.now - start))
+                if let turn {
+                    logger.info("coachChat answered by Gemini with tools")
+                    return CoachResult(value: turn, source: .cloud(model: model), task: .coachChat, promptVersion: PromptLibrary.coachAgentVersion, attempts: attempts)
+                }
+            } catch {
+                if Task.isCancelled {
+                    return CoachResult(value: CoachTurn(text: CoachAnswers.fallback), source: .rules, task: .coachChat, promptVersion: PromptLibrary.coachAgentVersion, attempts: attempts)
+                }
+                let reason = Self.fallbackReason(for: error)
+                attempts.append(CoachAttempt(route: .cloud(model: model), outcome: .failed(reason), duration: clock.now - start))
+                logger.notice("coachChat failed on Gemini: \(String(describing: reason), privacy: .public)")
+            }
+        } else if mode != .onDeviceOnly {
+            attempts.append(CoachAttempt(route: .cloud(model: model), outcome: .skipped(.offline)))
+        }
+        guard mode != .cloudOnly else {
+            return CoachResult(value: CoachTurn(text: CoachAnswers.fallback), source: .rules, task: .coachChat, promptVersion: PromptLibrary.coachAgentVersion, attempts: attempts)
+        }
+        let result = await converseOnDevice(request, activity: activity)
+        return CoachResult(value: result.value, source: result.source, task: result.task, promptVersion: result.promptVersion, attempts: attempts + result.attempts)
+    }
+
+    /// One agent turn on Gemini: tools for reading and proposing, then a reply checked against
+    /// what the tools returned. `nil` when the reply breaks the rules.
+    private func agentTurn(_ request: CoachConversationRequest, model name: String, activity: @escaping CoachActivityHandler) async throws -> CoachTurn? {
+        let dates = CoachDates(calendar: request.calendar, today: request.today)
+        let ledger = CoachTurnLedger()
+        let data = request.data
+        let tools: [any Tool] = [
+            ProfileTool(data: data, ledger: ledger, activity: activity),
+            PlanTool(data: data, dates: dates, ledger: ledger, activity: activity),
+            HistoryTool(data: data, dates: dates, ledger: ledger, activity: activity),
+            FitnessTool(data: data, dates: dates, ledger: ledger, activity: activity),
+            ProposeChangeTool(data: data, dates: dates, ledger: ledger, activity: activity),
+        ]
+        let instructions = PromptLibrary.coachAgentInstructions(dates: dates)
+        // The profile and the next three weeks go in the prompt, read by the same tools, so most
+        // turns need one round trip instead of three. The tools stay for anything further.
+        let today = request.calendar.startOfDay(for: request.today)
+        let horizon = request.calendar.date(byAdding: .day, value: 20, to: today) ?? today
+        let profileFacts = try await ProfileTool(data: data, ledger: ledger, activity: activity).call(arguments: .init())
+        let planFacts = try await PlanTool(data: data, dates: dates, ledger: ledger, activity: activity)
+            .call(arguments: .init(from: dates.isoDay(today), to: dates.isoDay(horizon)))
+        let prompt = """
+            The athlete's profile:
+            \(profileFacts)
+
+            Their plan for the next three weeks:
+            \(planFacts)
+
+            """ + PromptLibrary.coachAgentPrompt(request)
+        let ai = self.ai
+        let session = LanguageModelSession(model: ai.geminiLanguageModel(name: name), tools: tools, instructions: Instructions(instructions))
+        // No reasoning level: with tools, Gemini rejects it (tested 2026-11-30), and its default
+        // thinking reads the tool results well.
+        let response = try await withDeadline(.seconds(60)) {
+            try await session.respond(to: prompt)
+        }
+        activity(.writing)
+        let hasEvent = await data.profile()?.eventDate != nil
+        let facts = [instructions, prompt, ledger.facts].joined(separator: "\n")
+        guard let text = CoachAgentReplies.validated(response.content, facts: facts, hasEvent: hasEvent) else { return nil }
+        return CoachTurn(text: text, edit: ledger.edit)
+    }
+
+    /// The Coach tab without Gemini: the two-step on-device path over the same facts.
+    func converseOnDevice(_ request: CoachConversationRequest, activity: @escaping CoachActivityHandler) async -> CoachResult<CoachTurn> {
+        activity(.readingProfile)
+        guard let profile = await request.data.profile(), let block = await request.data.block() else {
+            return CoachResult(value: CoachTurn(text: CoachAnswers.fallback), source: .rules, task: .answerQuestion, promptVersion: 1, attempts: [])
+        }
+        activity(.readingPlan)
+        activity(.readingHistory)
+        let recent = await request.data.recentSessions(limit: 3)
+        let chat = CoachChatRequest(text: request.text, today: request.today, profile: profile, block: block, recent: recent, history: request.history, calendar: request.calendar)
+        let reply = await self.chat(chat)
+        switch reply.value {
+        case .answer(let text):
+            return CoachResult(value: CoachTurn(text: text), source: reply.source, task: reply.task, promptVersion: reply.promptVersion, attempts: reply.attempts)
+        case .edit(let edit):
+            activity(.checkingChange)
+            let text: String
+            switch await request.data.preview(edit, today: request.today) {
+            case .success(let result):
+                text = CoachEditSummary.text(for: result, edit: edit, calendar: request.calendar)
+            case .failure(let refusal):
+                return CoachResult(value: CoachTurn(text: CoachEditSummary.text(for: refusal)), source: reply.source, task: reply.task, promptVersion: reply.promptVersion, attempts: reply.attempts)
+            }
+            return CoachResult(value: CoachTurn(text: text, edit: edit), source: reply.source, task: reply.task, promptVersion: reply.promptVersion, attempts: reply.attempts)
+        }
+    }
+
+    /// The on-device path for the Coach tab: two small steps (what kind of message, then its
+    /// details) that fit the on-device context, answering from a compact set of facts.
+    func chat(_ request: CoachChatRequest) async -> CoachResult<CoachChatReply> {
+        let edit = await interpretPlanEdit(request.planEdit, allowsQuestions: true)
+        if let value = edit.value {
+            return CoachResult(value: .edit(value), source: edit.source, task: .interpretEdit, promptVersion: edit.promptVersion, attempts: edit.attempts)
+        }
+        let prompt = PromptLibrary.answerQuestion(request)
+        let hasEvent = request.profile.eventDate != nil
+        return await run(
+            prompt,
+            generating: CoachAnswerOutput.self,
+            validate: { CoachAnswers.validated($0, facts: prompt.text, hasEvent: hasEvent).map(CoachChatReply.answer) },
+            fallback: .answer(CoachAnswers.fallback)
+        )
+    }
+
     public func interpretPlanEdit(_ request: PlanEditRequest) async -> CoachResult<PlanEdit?> {
+        await interpretPlanEdit(request, allowsQuestions: false)
+    }
+
+    private func interpretPlanEdit(_ request: PlanEditRequest, allowsQuestions: Bool) async -> CoachResult<PlanEdit?> {
         // Two small steps read better on device than one wide form: the kind, then its details.
         let kind = await run(
             PromptLibrary.interpretEditKind(request),
@@ -111,7 +254,7 @@ public final class FirebaseCoach: Coach {
         }
         let prompt = PromptLibrary.interpretEditDetails(request, kind: kind.value)
         switch kind.value {
-        case .unclear:
+        case .unclear, .question:
             return answer(nil)
         case .addMachines, .removeMachines:
             return await details(prompt, MachinesOutput.self, kind: kind.value, request: request)
@@ -284,10 +427,13 @@ public final class FirebaseCoach: Coach {
     private func timeout(for task: CoachTask, route: ModelRoute, configuration: CoachConfiguration) -> Duration {
         switch (task, route) {
         case (.adaptInSession, .onDevice): configuration.adaptBudget
+        // The athlete is mid-rep, waiting: a slow cloud answer hands over to the device.
+        case (.midSession, .cloud): .seconds(10)
+        case (.midSession, .onDevice): .seconds(10)
         // The first on-device request after launch also loads the model.
         case (_, .onDevice): .seconds(20)
         // The athlete watches the plan being built; a stalled request falls back quickly.
-        case (.outlineBlock, .cloud): .seconds(15)
+        case (.outlineBlock, .cloud): .seconds(25)
         case (_, .cloud): .seconds(30)
         }
     }

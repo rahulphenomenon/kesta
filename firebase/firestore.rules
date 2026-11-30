@@ -12,7 +12,8 @@ service cloud.firestore {
 
     // users/{uid}: the account root, created once on first launch. Onboarding adds the profile
     // and a pointer to the current plan; Start over removes them. createdAt and schemaVersion
-    // never change.
+    // never change. The owner can delete everything under their account: the app does that
+    // only when the athlete deletes their data in Settings.
     match /users/{uid} {
       allow read: if isOwner(uid);
       allow create: if isOwner(uid)
@@ -25,13 +26,13 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && (!('profile' in request.resource.data) || request.resource.data.profile is map)
         && (!('currentBlockId' in request.resource.data) || request.resource.data.currentBlockId is string);
-      allow delete: if false;
+      allow delete: if isOwner(uid);
 
       // users/{uid}/blocks/{blockId}: a training block with its profile, notes, authorship and
       // the last change the rules made. The app validates every session with TrainingRules
       // before it writes one. A block never goes back to an older revision, so a device that
       // was offline can't overwrite a newer plan from another device. Old blocks stay as
-      // history; the app never deletes one.
+      // history; the app deletes one only with the rest of the account.
       function isValidBlock(blockId) {
         let data = request.resource.data;
         return data.keys().hasAll(['schemaVersion', 'updatedAt', 'revision', 'block', 'profile', 'notes'])
@@ -53,12 +54,12 @@ service cloud.firestore {
         // A block from before revisions were kept (schemaVersion 1) can be replaced.
         allow update: if isOwner(uid) && isValidBlock(blockId)
           && (!('revision' in resource.data) || request.resource.data.revision >= resource.data.revision);
-        allow delete: if false;
+        allow delete: if isOwner(uid);
       }
 
       // users/{uid}/history, fitness and workouts: one finished session, one VO2 max estimate,
       // or one built workout per document, so devices merge by ID and nothing is lost when two
-      // write at once. Finished sessions and estimates are never deleted by the app.
+      // write at once. The app deletes them only with the rest of the account.
       function isItem(key) {
         let data = request.resource.data;
         return data.keys().hasOnly(['schemaVersion', 'updatedAt', key])
@@ -71,14 +72,14 @@ service cloud.firestore {
         allow read: if isOwner(uid);
         allow create, update: if isOwner(uid) && isItem('session')
           && request.resource.data.session.record.id == sessionId;
-        allow delete: if false;
+        allow delete: if isOwner(uid);
       }
       match /fitness/{estimateId} {
         allow read: if isOwner(uid);
         allow create, update: if isOwner(uid) && isItem('estimate')
           && request.resource.data.estimate.vo2Max is number
           && request.resource.data.estimate.vo2Max >= 10 && request.resource.data.estimate.vo2Max <= 100;
-        allow delete: if false;
+        allow delete: if isOwner(uid);
       }
       match /workouts/{workoutId} {
         allow read, delete: if isOwner(uid);

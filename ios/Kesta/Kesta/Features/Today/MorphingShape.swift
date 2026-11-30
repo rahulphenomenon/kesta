@@ -97,7 +97,7 @@ nonisolated struct BarLayer: Shape {
             guard height > 0.5, width > 0.5 else { continue }
             let x = CGFloat(values[slot * 3]) * rect.width
             let bar = CGRect(x: x, y: rect.maxY - height, width: width, height: height)
-            let radius = min(rect.height > 40 ? 3 : 1.5, width / 2)
+            let radius = min(rect.height > 40 ? 8 : 1.5, width / 2)
             path.addRoundedRect(in: bar, cornerRadii: RectangleCornerRadii(topLeading: radius, bottomLeading: 0.5, bottomTrailing: 0.5, topTrailing: radius))
         }
         return path

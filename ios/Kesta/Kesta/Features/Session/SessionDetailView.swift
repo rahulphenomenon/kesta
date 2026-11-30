@@ -42,29 +42,37 @@ struct SessionDetailView: View {
                 VStack(alignment: .leading, spacing: Spacing.small) {
                     MorphingShape(structure: session.structure, grown: drawn || reduceMotion)
                         .frame(height: 140)
-                    HStack {
-                        Text(verbatim: "0′")
-                        Spacer()
-                        Text("\(session.structure.totalMinutes)′")
+                    if isSingleStep {
+                        // One even effort: its length and how it feels, said once.
+                        MinutesAndEffort(minutes: session.displayMinutes, effort: session.structure.peakEffort)
+                            .padding(.top, Spacing.medium)
+                    } else {
+                        HStack {
+                            Text(verbatim: "0′")
+                            Spacer()
+                            Text("\(session.structure.totalMinutes)′")
+                        }
+                        .font(.unit)
+                        .foregroundStyle(KestaColor.inkFaint)
+                        .accessibilityHidden(true)
+                        MinutesAndPeak(minutes: session.displayMinutes, peak: session.structure.peakEffort)
+                            .padding(.top, Spacing.small)
                     }
-                    .font(.unit)
-                    .foregroundStyle(KestaColor.inkFaint)
-                    .accessibilityHidden(true)
-                    MinutesAndPeak(minutes: session.displayMinutes, peak: session.structure.peakEffort)
-                        .padding(.top, Spacing.small)
                 }
 
                 if session.benchmark != nil {
                     TestChooser(session: session, store: store)
                 }
 
-                // What you'll do, part by part.
-                VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                    GroupLabel("the session", trailing: "\(session.structure.totalMinutes) min")
-                    StepBreakdown(structure: session.structure, details: true)
-                }
+                // What you'll do, part by part. A one-step session already said it all above.
+                if !isSingleStep {
+                    VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                        GroupLabel("the session", trailing: "\(session.structure.totalMinutes) min")
+                        StepBreakdown(structure: session.structure, details: true)
+                    }
 
-                EffortGuide(level: session.structure.peakEffort)
+                    EffortGuide(level: session.structure.peakEffort)
+                }
             }
             .padding(.horizontal, Spacing.page)
             .padding(.top, Spacing.small)
@@ -109,6 +117,11 @@ struct SessionDetailView: View {
 }
 
 extension SessionDetailView {
+    /// One continuous effort, with no warm-up, reps or cool-down.
+    private var isSingleStep: Bool {
+        session.benchmark == nil && SessionSection.sections(of: session.structure).count == 1
+    }
+
     /// Sessions start on their day; a missed one is never made up later (TRAINING.md §4). Debug
     /// builds can start any session, to review the session screens without waiting for the day.
     private var canStart: Bool {
@@ -261,5 +274,27 @@ private struct EffortGuide: View {
         }
         .card()
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A one-step session's length and its effort: "25 min", then "easy" over "rpe 3–4".
+private struct MinutesAndEffort: View {
+    let minutes: Int
+    let effort: EffortLevel
+
+    var body: some View {
+        HStack(alignment: .lastTextBaseline) {
+            BigFigure(value: "\(minutes)", unit: "min")
+            Spacer(minLength: Spacing.medium)
+            VStack(alignment: .trailing, spacing: Spacing.xxSmall) {
+                Text(String(localized: effort.name).lowercased())
+                    .font(.numeral(.title3))
+                    .foregroundStyle(KestaColor.ink)
+                Text(String(localized: effort.rpeLabel).lowercased())
+                    .font(.unit)
+                    .foregroundStyle(KestaColor.inkMuted)
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
 }

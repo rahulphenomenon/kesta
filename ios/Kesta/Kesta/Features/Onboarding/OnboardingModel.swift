@@ -7,7 +7,6 @@ import TrainingKit
 enum OnboardingStep: Int, CaseIterable, Hashable {
     case goal
     case cardio
-    case routine
     /// Connect Apple Health, before the steps it can fill in.
     case appleHealth
     case fitness
@@ -43,12 +42,10 @@ final class OnboardingModel {
     // Step 1
     var goal: TrainingGoal?
     var eventDate: Date?
+    /// What the athlete is training for, in their words. Empty when they skipped it.
+    var eventGoal = ""
     // Step 2
     var modes: Set<CardioMode> = []
-    // Step 3
-    var sessionsPerWeek = 2
-    var typicalMinutes: Int? = 30
-    var usualEffort: UsualEffort?
     // Step 4
     var fitnessAnswer: FitnessAnswer = .notSure
     var cooperDistance = ""
@@ -78,6 +75,8 @@ final class OnboardingModel {
     // From Apple Health, when the athlete connects it.
     private(set) var healthVO2Max: Measured<Double>?
     private(set) var healthRestingHeartRate: Measured<Int>?
+    /// The sex Apple Health has, said back for the athlete to confirm. Never chosen for them.
+    private(set) var healthSex: FormulaSex?
     /// Whether Apple Health has been read, so "nothing found" can be said honestly.
     private(set) var checkedHealth = false
     private(set) var filledBodyFromHealth = false
@@ -109,7 +108,7 @@ final class OnboardingModel {
         if choosingFitness, healthVO2Max != nil { fitnessAnswer = .appleHealth }
         var filled = false
         if birthYear.isEmpty, let year = snapshot.birthYear { birthYear = String(year); filled = true }
-        if sex == nil, let value = snapshot.sex { sex = value; filled = true }
+        healthSex = snapshot.sex
         if let cm = snapshot.heightCm {
             if usesMetric, heightCm.isEmpty { heightCm = String(Int(cm.rounded())); filled = true }
             if !usesMetric, heightFeet.isEmpty {
@@ -138,7 +137,6 @@ final class OnboardingModel {
         switch step {
         case .goal: goal != nil && (goal != .trainForEvent || eventDate != nil)
         case .cardio: !modes.isEmpty
-        case .routine: sessionsPerWeek == 0 || (typicalMinutes != nil && usualEffort != nil)
         case .fitness: fitnessValue != nil || fitnessAnswer == .notSure
         case .body: bodyIssue == nil && parsedBody != nil
         case .schedule: weekdays.count >= daysPerWeek && daysPerWeek >= 2 && maxSessionMinutes != nil
@@ -172,13 +170,34 @@ final class OnboardingModel {
         guard let year = Int(birthYear), birthYear.count == 4, let sex else { return nil }
         let age = calendar.component(.year, from: now()) - year
         guard (TrainingRules.minimumAge...100).contains(age) else { return nil }
-        let height: Double? = usesMetric
-            ? Self.number(heightCm)
-            : Self.number(heightFeet).map { feet in (feet * 12 + (Self.number(heightInches) ?? 0)) * 2.54 }
-        let weightKg: Double? = Self.number(weight).map { usesMetric ? $0 : $0 / 2.20462 }
-        guard let height, (120...230).contains(height), let weightKg, (35...250).contains(weightKg) else { return nil }
+        guard let height = typedHeightCm, Self.heightRange.contains(height), let weightKg = typedWeightKg, Self.weightRange.contains(weightKg) else { return nil }
         return Body(birthYear: year, sex: sex, heightCm: height, weightKg: weightKg)
     }
+
+    /// Plausible heights and weights, in centimetres and kilograms.
+    static let heightRange = 120.0...230.0
+    static let weightRange = 35.0...250.0
+
+    /// The typed height in centimetres, whichever units it was typed in.
+    var typedHeightCm: Double? {
+        usesMetric
+            ? Self.number(heightCm)
+            : Self.number(heightFeet).map { feet in (feet * 12 + (Self.number(heightInches) ?? 0)) * 2.54 }
+    }
+
+    /// The typed weight in kilograms.
+    var typedWeightKg: Double? {
+        Self.number(weight).map { usesMetric ? $0 : $0 / 2.20462 }
+    }
+
+    /// The age the typed birth year gives this year, once all four digits are in.
+    var typedAge: Int? {
+        guard let year = Int(birthYear), birthYear.count == 4 else { return nil }
+        return calendar.component(.year, from: now()) - year
+    }
+
+    /// Whether the typed heart rates are in range. Either may be left empty.
+    var heartRatesInRange: Bool { parsedHeartRates != nil }
 
     private var parsedHeartRates: (max: Int?, rest: Int?)? {
         let maxValue = Int(hrMax)
@@ -223,10 +242,10 @@ final class OnboardingModel {
         guard let goal, let body = parsedBody, let maxSessionMinutes else { return nil }
         let date = now()
         let heartRates = knowsHeartRates ? parsedHeartRates : nil
-        return AthleteProfile(
+        var profile = AthleteProfile(
             goal: goal,
             modes: modes,
-            current: CurrentTraining(sessionsPerWeek: sessionsPerWeek, typicalMinutes: sessionsPerWeek == 0 ? 0 : (typicalMinutes ?? 0), usualEffort: usualEffort ?? .easy),
+            current: currentTraining(sex: body.sex, age: calendar.component(.year, from: date) - body.birthYear),
             birthYear: body.birthYear,
             sex: body.sex,
             weightKg: body.weightKg,
@@ -242,6 +261,17 @@ final class OnboardingModel {
             health: health,
             eventDate: goal == .trainForEvent ? eventDate : nil
         )
+        let typedGoal = eventGoal.trimmingCharacters(in: .whitespacesAndNewlines)
+        profile.eventGoal = goal == .trainForEvent && !typedGoal.isEmpty ? typedGoal : nil
+        return profile
+    }
+
+    /// Onboarding doesn't ask about the current routine. A measured fitness (a test, a lab or
+    /// Apple Health's VO2 max) sets the starting level; without one the plan starts from the
+    /// population estimate and the safe beginner routine (docs/TRAINING.md §3).
+    private func currentTraining(sex: FormulaSex, age: Int) -> CurrentTraining {
+        guard fitnessAnswer != .notSure, let vo2Max = fitnessValue else { return .unasked }
+        return .matching(.suggested(vo2Max: vo2Max, sex: sex, age: age))
     }
 
     /// Builds the first plan: the rules set the frame, the coach shapes it, and the rules check

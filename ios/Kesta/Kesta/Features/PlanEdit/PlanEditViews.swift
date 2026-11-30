@@ -11,135 +11,6 @@ struct PendingPlanEdit: Identifiable {
     var source: CoachSource? = nil
 }
 
-// MARK: - Talk to the plan
-
-/// "Tell Kesta what changed": the athlete's words become one edit, the rules check it, and the
-/// change is shown before anything happens.
-struct AskThePlan: View {
-    let store: TrainingStore
-    @Binding var pending: PendingPlanEdit?
-    @State private var text = ""
-    @State private var state: AskState = .idle
-    @FocusState private var focused: Bool
-    @Environment(AppEnvironment.self) private var environment
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    enum AskState: Equatable {
-        case idle
-        case reading
-        case message(LocalizedStringResource)
-    }
-
-    private let suggestions: [LocalizedStringResource] = [
-        "I'm away next Monday to Wednesday",
-        "Add swimming",
-        "Move Saturday's session to Sunday",
-        "Only 40 minutes per session",
-    ]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
-            HStack(spacing: Spacing.small) {
-                TextField("Tell Kesta what changed", text: $text, axis: .vertical)
-                    .lineLimit(1...3)
-                    .font(.body)
-                    .foregroundStyle(KestaColor.ink)
-                    .focused($focused)
-                    .submitLabel(.send)
-                    .onSubmit(submit)
-                    // A vertical field takes Return as a new line; here Return sends.
-                    .onChange(of: text) { _, typed in
-                        if typed.hasSuffix("\n") {
-                            text = String(typed.dropLast()).trimmingCharacters(in: .whitespaces)
-                            submit()
-                        }
-                    }
-                    .disabled(state == .reading)
-                Button(action: submit) {
-                    Group {
-                        if state == .reading {
-                            ProgressView().tint(KestaColor.ground)
-                        } else {
-                            Image(systemName: "arrow.up")
-                                .font(.headline)
-                        }
-                    }
-                    .foregroundStyle(KestaColor.ground)
-                    .frame(width: HitTarget.standard, height: HitTarget.standard)
-                    .background(canSend || state == .reading ? KestaColor.ink : KestaColor.inkFaint, in: .circle)
-                }
-                .buttonStyle(PressableStyle())
-                .disabled(!canSend)
-                .accessibilityLabel(Text("Change the plan"))
-            }
-            .padding(.leading, Spacing.large)
-            .padding(.trailing, Spacing.xSmall)
-            .padding(.vertical, Spacing.xSmall)
-            .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(focused ? KestaColor.inkMuted : KestaColor.hairline))
-
-            switch state {
-            case .message(let message):
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(KestaColor.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .transition(.opacity)
-            case .reading:
-                Text("Reading that…")
-                    .font(.footnote)
-                    .foregroundStyle(KestaColor.inkMuted)
-                    .transition(.opacity)
-            case .idle:
-                if focused, text.isEmpty {
-                    FlowRow(suggestions.map { String(localized: $0) }) { suggestion in
-                        ChoiceChip(title: "\(suggestion)", isSelected: false, isNumeric: false) {
-                            text = suggestion
-                        }
-                    }
-                    .transition(.opacity)
-                }
-            }
-        }
-        .animation(reduceMotion ? nil : .kestaFade, value: state)
-        .animation(reduceMotion ? nil : .kestaFade, value: focused)
-        // Load the on-device model while the athlete types, so the answer comes quickly.
-        .onChange(of: focused) { _, isFocused in
-            if isFocused { Task { await environment.coach.prewarm() } }
-        }
-    }
-
-    private var canSend: Bool { state != .reading && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-
-    private func submit() {
-        guard canSend, let snapshot = store.snapshot else { return }
-        focused = false
-        state = .reading
-        let request = PlanEditRequest(
-            text: text,
-            today: .now,
-            machines: snapshot.profile.modes,
-            weekdays: snapshot.profile.availability.weekdays,
-            upcoming: snapshot.block.sessions.filter { $0.status == .planned && $0.date >= Calendar.current.startOfDay(for: .now) }
-        )
-        Task {
-            let result = await environment.coach.interpretPlanEdit(request)
-            guard let edit = result.value else {
-                state = .message("Kesta can change machines, days, the long day, how long sessions are, move or swap a session, or skip days you're away. Try one of those.")
-                return
-            }
-            switch store.preview(edit) {
-            case .success(let preview):
-                state = .idle
-                text = ""
-                pending = PendingPlanEdit(title: edit.title, result: preview, source: result.source)
-            case .failure(let refusal):
-                state = .message(refusal.message)
-            }
-        }
-    }
-}
-
 // MARK: - The change, before it happens
 
 /// The sessions an edit changes, before and after, with Apply and Cancel.
@@ -167,7 +38,7 @@ struct PlanChangeSheet: View {
                     VStack(spacing: 0) {
                         ForEach(Array(pending.result.revision.changes.prefix(12).enumerated()), id: \.offset) { index, change in
                             if index > 0 { Hairline() }
-                            ChangeRow(change: change)
+                            ChangeRow(change: change, in: pending.result.revision.changes)
                         }
                     }
                     if pending.result.revision.changes.count > 12 {
@@ -208,9 +79,39 @@ struct PlanChangeSheet: View {
     }
 }
 
-private struct ChangeRow: View {
-    let change: PlanChange
+/// One changed session: the day, the session before (struck through when it changes or goes)
+/// and after, or "skipped".
+struct ChangeRow: View {
+    let date: Date
+    let before: PlannedSession?
+    let after: PlannedSession?
+    /// The same session reshaped, rather than one swapped for another.
+    let isChanged: Bool
+    /// Where a session that leaves this day went, when it moved rather than being skipped.
+    let movedTo: Date?
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(change: PlanChange, in changes: [PlanChange]) {
+        date = change.date
+        before = change.before
+        after = change.after
+        isChanged = change.kind == .changed
+        movedTo = Self.movedTo(change.before, leaving: change.date, afters: changes.map { ($0.date, $0.after) }, removed: change.after == nil)
+    }
+
+    init(line: ChangeLine, in lines: [ChangeLine]) {
+        date = line.date
+        before = line.before
+        after = line.after
+        isChanged = line.kind == .changed
+        movedTo = Self.movedTo(line.before, leaving: line.date, afters: lines.map { ($0.date, $0.after) }, removed: line.after == nil)
+    }
+
+    /// The day the same session lands on elsewhere in the change, if it does.
+    private static func movedTo(_ before: PlannedSession?, leaving day: Date, afters: [(Date, PlannedSession?)], removed: Bool) -> Date? {
+        guard removed, let id = before?.id else { return nil }
+        return afters.first { $0.1?.id == id && !Calendar.current.isDate($0.0, inSameDayAs: day) }?.0
+    }
 
     var body: some View {
         // At accessibility sizes the date sits above the sessions, so names keep the width.
@@ -220,11 +121,11 @@ private struct ChangeRow: View {
         layout {
             Group {
                 if typeSize.isAccessibilitySize {
-                    Text(change.date, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
+                    Text(date, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(change.date, format: .dateTime.weekday(.abbreviated))
-                        Text(change.date, format: .dateTime.day().month(.abbreviated))
+                        Text(date, format: .dateTime.weekday(.abbreviated))
+                        Text(date, format: .dateTime.day().month(.abbreviated))
                     }
                     .frame(width: 64, alignment: .leading)
                 }
@@ -232,11 +133,15 @@ private struct ChangeRow: View {
             .font(.numeral(.subheadline))
             .foregroundStyle(KestaColor.inkMuted)
             VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                if let before = change.before {
-                    side(before, faded: true, struck: change.after == nil || change.kind == .changed)
+                if let before {
+                    side(before, faded: true, struck: after == nil || isChanged)
                 }
-                if let after = change.after {
+                if let after {
                     side(after, faded: false, struck: false)
+                } else if let movedTo {
+                    Text("moved to \(movedTo, format: .dateTime.weekday(.abbreviated).day())")
+                        .font(.unit)
+                        .foregroundStyle(KestaColor.inkMuted)
                 } else {
                     Text("skipped")
                         .font(.unit)
@@ -440,6 +345,13 @@ extension PlanEdit {
             return String(localized: "Move \(from.formatted(day)) to \(to.formatted(day))")
         case .place(let session, let date):
             return String(localized: "\(String(localized: SessionCopy.name(for: session))) on \(date.formatted(day))")
+        case .away(let from, let through, let free):
+            let away = Calendar.current.isDate(from, inSameDayAs: through)
+                ? String(localized: "Away \(from.formatted(day))")
+                : String(localized: "Away \(from.formatted(day)) – \(through.formatted(day))")
+            guard !free.isEmpty else { return away }
+            let days = ListFormatter.localizedString(byJoining: free.sorted().map { $0.formatted(.dateTime.weekday(.wide)) })
+            return String(localized: "\(away), training \(days)")
         case .skip(let from, let through):
             return Calendar.current.isDate(from, inSameDayAs: through)
                 ? String(localized: "Away \(from.formatted(day))")

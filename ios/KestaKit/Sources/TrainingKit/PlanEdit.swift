@@ -17,6 +17,10 @@ public enum PlanEdit: Hashable, Codable, Sendable {
     case move(session: Date, to: Date)
     /// The athlete is away: these days' sessions are skipped, never stacked later.
     case skip(from: Date, through: Date)
+    /// The athlete is away from `from` through `through` but can still train on the days in
+    /// `trainOn`. Each of those days gets the most valuable session of its week; the rest are
+    /// skipped, never stacked later. After a lighter stretch the first hard session back eases in.
+    case away(from: Date, through: Date, trainOn: Set<Date>)
     /// Put a workout the athlete built on a day: in place of that day's session, or on a free
     /// day inside the block.
     case place(PlannedSession, on: Date)
@@ -118,6 +122,8 @@ extension RuleBasedPlanner {
             }
         case .place(let workout, let date):
             return place(workout, on: date, in: block, today: today, profile: profile)
+        case .away(let from, let through, let trainOn):
+            return away(from: from, through: through, trainOn: trainOn, in: block, today: today, profile: profile)
         case .skip(let from, let through):
             let start = max(calendar.startOfDay(for: from), today)
             let end = calendar.startOfDay(for: through)
@@ -129,6 +135,88 @@ extension RuleBasedPlanner {
             let changes = affected.map { PlanChange(kind: .removed, date: calendar.startOfDay(for: $0.date), before: $0, after: nil) }
             return .success(PlanEditResult(revision: PlanRevision(block: revised, changes: changes, notes: []), profile: profile))
         }
+    }
+
+    /// A stretch away with some days still free to train (`PlanEdit.away`).
+    ///
+    /// - Every planned session in the stretch is skipped, except on the days the athlete can train.
+    /// - Each of those days gets the most valuable session of its week, in this order: a fitness
+    ///   test, the hard session with the most hard work, the long session, an easy session. A hard
+    ///   session only goes where it keeps a clear day from other hard days and tests (§3); if it
+    ///   can't, the next in line goes there instead.
+    /// - When the stretch takes out more than one session, the first hard session after it has
+    ///   one rep fewer, so the athlete eases back in rather than jumping straight back to full load.
+    private func away(from: Date, through: Date, trainOn: Set<Date>, in block: TrainingBlock, today: Date, profile: AthleteProfile) -> Result<PlanEditResult, PlanEditRefusal> {
+        let start = max(calendar.startOfDay(for: from), today)
+        let end = calendar.startOfDay(for: through)
+        guard end >= start else { return .failure(.inThePast) }
+        func inStretch(_ date: Date) -> Bool { let day = calendar.startOfDay(for: date); return day >= start && day <= end }
+        let affected = block.sessions.filter { $0.status == .planned && inStretch($0.date) }
+        guard !affected.isEmpty else { return .failure(.noSessionThatDay) }
+        let freeDays = trainOn.map { calendar.startOfDay(for: $0) }.filter(inStretch).sorted()
+
+        func value(_ session: PlannedSession) -> Int {
+            if session.benchmark != nil { return 1_000_000 }
+            if session.isHard { return 100_000 + session.structure.hardSeconds }
+            if session.archetype == .longAerobic { return 10_000 + session.structure.totalSeconds }
+            return session.structure.totalSeconds
+        }
+        func weekIndex(_ date: Date) -> Int {
+            let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: block.startDate), to: calendar.startOfDay(for: date)).day ?? 0
+            return min(max(days / 7, 0), block.weeks.count - 1)
+        }
+        func gap(_ a: Date, _ b: Date) -> Int {
+            abs(calendar.dateComponents([.day], from: calendar.startOfDay(for: a), to: calendar.startOfDay(for: b)).day ?? 7)
+        }
+
+        func nearestFreeDay(_ date: Date) -> Date? {
+            freeDays.min { gap($0, date) < gap($1, date) }
+        }
+
+        var revised = block
+        var placed: [(session: PlannedSession, day: Date)] = []
+        var used = Set<UUID>()
+        for day in freeDays {
+            // Candidates: the sessions this stretch takes out that are nearer this free day than
+            // any other, best first.
+            let candidates = affected
+                .filter { !used.contains($0.id) && nearestFreeDay($0.date) == day }
+                .sorted { value($0) > value($1) }
+            // Hard days the athlete will still do: outside the stretch, plus ones placed already.
+            let otherHard = block.sessions.filter { $0.status != .skipped && ($0.isHard || $0.benchmark != nil) && !inStretch($0.date) }.map(\.date)
+                + placed.filter { $0.session.isHard || $0.session.benchmark != nil }.map(\.day)
+            guard let pick = candidates.first(where: { candidate in
+                !(candidate.isHard || candidate.benchmark != nil) || !otherHard.contains { gap($0, day) < 2 }
+            }) else { continue }
+            used.insert(pick.id)
+            placed.append((pick, day))
+        }
+
+        for session in affected where !used.contains(session.id) {
+            revised.mutateSession(session.id) { $0.status = .skipped }
+        }
+        for (session, day) in placed where !calendar.isDate(session.date, inSameDayAs: day) {
+            for week in revised.weeks.indices { revised.weeks[week].sessions.removeAll { $0.id == session.id } }
+            var moved = session
+            moved.date = day
+            let week = weekIndex(day)
+            revised.weeks[week].sessions.append(moved)
+            revised.weeks[week].sessions.sort { $0.date < $1.date }
+        }
+
+        // Easing back in after a lighter stretch.
+        // One rep fewer, or more rest between reps when the reps are already at their minimum.
+        if affected.count - placed.count >= 2,
+           let back = revised.sessions.filter({ $0.status == .planned && $0.isHard && $0.benchmark == nil && calendar.startOfDay(for: $0.date) > end }).min(by: { $0.date < $1.date }),
+           let lighter = back.structure.withMainSetReps(delta: -1, minimum: TrainingRules.minimumReps(for: back.archetype))
+               ?? back.structure.withMainSetRecovery(extraSeconds: TrainingRules.slowRecoveryExtraSeconds) {
+            revised.mutateSession(back.id) { $0.structure = lighter }
+        }
+
+        revised.revision += 1
+        let changes = Self.changes(from: block, to: revised, after: today, calendar: calendar)
+        guard !changes.isEmpty else { return .failure(.nothingToChange) }
+        return .success(PlanEditResult(revision: PlanRevision(block: revised, changes: changes, notes: []), profile: profile))
     }
 
     /// A built workout on a day. It replaces a planned session that day (never a fitness test)

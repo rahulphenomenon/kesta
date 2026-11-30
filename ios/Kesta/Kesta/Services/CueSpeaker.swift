@@ -48,9 +48,65 @@ final class CueSpeaker: NSObject {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
+    /// While true (the athlete is talking to the coach), cues are dropped rather than spoken
+    /// into the microphone. The screen and haptics still carry them.
+    var isHeld = false {
+        didSet { if isHeld { stop() } }
+    }
+
+    /// Plays one-off audio, such as the coach's spoken reply, cutting in over anything queued.
+    /// Returns false if the audio can't be played, so the caller can speak the line instead.
+    @discardableResult
+    func play(audio data: Data) -> Bool {
+        guard isEnabled, !isHeld, let audio = try? AVAudioPlayer(data: data) else { return false }
+        stop()
+        audio.delegate = self
+        player = audio
+        return audio.play()
+    }
+
+    /// The athlete is talking to the coach: cues stop and other apps' audio, such as music,
+    /// pauses rather than ducks. `handBack()` resumes both.
+    func takeOver() {
+        isHeld = true
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .spokenAudio, options: [])
+            try session.setActive(true)
+        } catch {
+            logger.notice("Couldn't pause other audio: \(String(describing: type(of: error)), privacy: .public)")
+        }
+    }
+
+    /// Says the coach's reply while other audio stays paused, in `audio` if it plays, otherwise
+    /// in the iPhone's voice, and returns once it has been said.
+    func sayReply(_ line: String, audio: Data?) async {
+        isHeld = false
+        if !(audio.map { play(audio: $0) } ?? false) {
+            say(line, urgent: true)
+        }
+        // Wait for the reply to finish, polling: a missed callback mustn't hold the cues forever.
+        var waited: Duration = .zero
+        while isSpeaking, waited < .seconds(30) {
+            try? await Task.sleep(for: .milliseconds(200))
+            waited += .milliseconds(200)
+        }
+    }
+
+    /// Ends the take-over: other apps' audio resumes, and cues go back to ducking over it.
+    func handBack() {
+        isHeld = false
+        do {
+            try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        } catch {
+            logger.notice("Couldn't hand audio back: \(String(describing: type(of: error)), privacy: .public)")
+        }
+        activate()
+    }
+
     /// Speaks `text`, after anything already being said. An urgent cue cuts in.
     func say(_ text: String, urgent: Bool = false) {
-        guard isEnabled else { return }
+        guard isEnabled, !isHeld else { return }
         if urgent {
             stop()
         } else if isSpeaking {

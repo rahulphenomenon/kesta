@@ -97,8 +97,10 @@ struct LiveSessionView: View {
     let model: LiveSessionModel
     let onClose: () -> Void
     @State private var confirmingEnd = false
-    @State private var choosingEasier = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppEnvironment.self) private var environment
+    /// The coach sheet's height follows its content.
+    @State private var coachHeight: CGFloat = 420
 
     var body: some View {
         VStack(spacing: 0) {
@@ -130,15 +132,28 @@ struct LiveSessionView: View {
         } message: {
             Text("What you've done so far is saved.")
         }
-        .confirmationDialog("Make it easier", isPresented: $choosingEasier, titleVisibility: .visible) {
-            ForEach(model.tooHardOptions, id: \.self) { change in
-                Button(change.choiceTitle) { model.tooHard(change) }
+        .sheet(isPresented: coachOpen) {
+            // The sheet fits its content; at large text sizes the content scrolls.
+            ScrollView {
+                SessionCoachPanel(model: model, speech: environment.speech)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { coachHeight = $0 }
             }
-            Button("Skip this step") { model.skip() }
-            Button("Keep going", role: .cancel) {}
-        } message: {
-            Text("Each step keeps its effort level. The remaining reps get shorter, or the rests between them get longer.")
+            .scrollBounceBehavior(.basedOnSize)
+            .presentationDetents([.height(coachHeight)])
+            .presentationDragIndicator(.hidden)
+            .presentationBackground(KestaColor.surface)
+            .presentationBackgroundInteraction(.enabled)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
+        .onAppear { model.attach(speech: environment.speech) }
+    }
+
+    /// The coach sheet is open while there's a conversation; closing it ends listening.
+    private var coachOpen: Binding<Bool> {
+        Binding(
+            get: { model.coachTalk.isOpen },
+            set: { if !$0 { model.closeCoach() } }
+        )
     }
 
     /// Ready, count-in or running, for animating between them (the count itself doesn't count).
@@ -181,9 +196,10 @@ struct LiveSessionView: View {
 
     private var controls: some View {
         HStack(spacing: Spacing.medium) {
-            ControlButton(title: "Easier", symbol: "minus.circle", enabled: model.phase == .running && !model.tooHardOptions.isEmpty, disabledHint: "Nothing left in this session to make shorter or easier.") {
-                choosingEasier = true
+            ControlButton(title: "Coach", symbol: "waveform", enabled: model.phase == .running) {
+                model.openCoach()
             }
+            .accessibilityHint(Text("Tell your coach how it's going. The session keeps running."))
             ControlButton(
                 title: model.engine.isPaused ? "Resume" : "Pause",
                 symbol: model.engine.isPaused ? "play.fill" : "pause.fill",
@@ -575,7 +591,8 @@ private struct RunningView: View {
                 // One message at a time, under the countdown: the coach's change, then a
                 // heart-rate nudge, then the guided transcript.
                 Group {
-                    if let announcement = model.announcement {
+                    // While the coach panel shows a reply, the card waits for it to close.
+                    if let announcement = model.announcement, !model.coachTalk.isOpen {
                         AnnouncementView(announcement: announcement)
                             .id(announcement.id)
                             .transition(.opacity.combined(with: .move(edge: .top)))
@@ -608,6 +625,7 @@ private struct RunningView: View {
         }
         .padding(.horizontal, Spacing.page)
         .animation(reduceMotion ? nil : .kesta, value: model.announcement)
+        .animation(reduceMotion ? nil : .kesta, value: model.coachTalk.isOpen)
         .animation(reduceMotion ? nil : .kestaFade, value: model.transcript)
         .animation(reduceMotion ? nil : .kesta, value: model.heartAlert)
     }
@@ -965,18 +983,6 @@ struct PressScale: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
-    }
-}
-
-extension AdaptationChange {
-    var choiceTitle: LocalizedStringResource {
-        switch self {
-        case .shortenReps(let percent): "Remaining reps \(percent)% shorter"
-        case .extendRecovery(let seconds): "+\(seconds) s rest between reps"
-        case .easeEffort: "Remaining reps one level easier"
-        case .dropReps(let count): "\(count) fewer reps"
-        case .coolDownNow: "Cool down now"
-        }
     }
 }
 

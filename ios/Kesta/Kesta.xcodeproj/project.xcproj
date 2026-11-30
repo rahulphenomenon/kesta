@@ -139,6 +139,7 @@
         "INFOPLIST_KEY_NSHealthShareUsageDescription": "Kesta reads your heart rate during sessions, and your cardio fitness, resting heart rate and body measurements to fit your plan.",
         "INFOPLIST_KEY_NSHealthUpdateUsageDescription": "Kesta saves your sessions to Apple Health as workouts, with the route of outdoor sessions.",
         "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription": "Kesta uses your location during outdoor sessions to measure distance and pace and draw your route. Routes stay on your iPhone and in Apple Health.",
+        "INFOPLIST_KEY_NSMicrophoneUsageDescription": "Kesta listens when you tap Coach in a session, so you can tell your coach how it feels. Your words are turned into text on your iPhone.",
         "INFOPLIST_KEY_NSSupportsLiveActivities": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",

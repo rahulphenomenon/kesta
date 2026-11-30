@@ -1,25 +1,46 @@
 import SwiftUI
 
-/// The app after onboarding: Today, Progress and Plan as peer tabs, and a session full screen over both.
+/// The app's tabs, so any screen can switch to another.
+enum MainTab: Hashable {
+    case today
+    case coach
+    case progress
+    case plan
+}
+
+/// The app after onboarding: Today, Coach, Progress and Plan as peer tabs, and a session full
+/// screen over them.
 struct MainView: View {
     let store: TrainingStore
     let systemCheck: SystemCheckModel
     @State private var launcher = SessionLauncher()
+    @State private var selection: MainTab = .today
+    /// The conversation lives as long as the app, so switching tabs never loses it.
+    @State private var coach: CoachModel?
     @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
-        TabView {
-            Tab("Today", systemImage: "sun.max") {
+        TabView(selection: $selection) {
+            Tab("Today", systemImage: "sun.max", value: .today) {
                 TodayView(store: store, systemCheck: systemCheck)
             }
-            Tab("Progress", systemImage: "chart.line.uptrend.xyaxis") {
+            Tab("Coach", systemImage: "bubble.left.and.text.bubble.right", value: .coach) {
+                if let coach {
+                    CoachView(model: coach)
+                }
+            }
+            Tab("Progress", systemImage: "chart.line.uptrend.xyaxis", value: .progress) {
                 AnalyticsView(store: store)
             }
-            Tab("Plan", systemImage: "calendar") {
+            Tab("Plan", systemImage: "calendar", value: .plan) {
                 PlanView(store: store)
             }
         }
-        .tint(KestaColor.ink)
+        .environment(\.talkToCoach, TalkToCoachAction { selection = .coach })
+        .onAppear {
+            if coach == nil { coach = CoachModel(coach: environment.coach, store: store) }
+        }
+        .tint(KestaColor.signal)
         .environment(launcher)
         .fullScreenCover(item: $launcher.running) { launch in
             if let profile = store.snapshot?.profile {

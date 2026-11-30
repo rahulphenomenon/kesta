@@ -20,6 +20,8 @@ final class AppEnvironment {
     let planSync: PlanSync
     let lens: LensSync
     let health = HealthService()
+    /// Speech to text for talking to the coach, on this iPhone. One microphone, so one instance.
+    let speech = SpeechInput()
     let preferences: Preferences
     let coach: any Coach
     /// A session that was running when Kesta last closed, to pick up or save.

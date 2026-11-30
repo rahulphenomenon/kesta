@@ -208,7 +208,7 @@ enum MidSessionRules {
             return MidSessionResponse(trigger: .unwell, change: change, line: template(trigger: .unwell, change: change, request: request))
         }
         let acknowledgement = modelStood ? output.flatMap { validatedReply($0.reply) } : nil
-        let line = acknowledgement.map { $0 + " " + changeSentence(trigger: change == nil ? nil : trigger, change: change, request: request) }
+        let line = acknowledgement.map { $0 + " " + changeSentence(trigger: trigger, change: change, request: request) }
         return MidSessionResponse(
             trigger: change == nil ? nil : trigger,
             change: change,
@@ -229,7 +229,7 @@ enum MidSessionRules {
             String(localized: "We'll drop the last few reps and keep the quality high.", bundle: .module, comment: "Coach mid-session: fewer reps.")
         case .coolDownNow?:
             String(localized: "No more hard work today, so ease into your cool-down. If it's sharp or getting worse, stop.", bundle: .module, comment: "Coach mid-session: straight to the cool-down because something hurts.")
-        case nil where !request.canAdapt:
+        case nil where trigger != nil && !request.canAdapt:
             String(localized: "The session has had all the changes it can take, so skip a step or end whenever you need.", bundle: .module, comment: "Coach mid-session: no more changes allowed.")
         case nil:
             String(localized: "The session stays as planned, so keep to the planned effort.", bundle: .module, comment: "Coach mid-session: nothing changes.")
@@ -262,7 +262,8 @@ enum MidSessionRules {
 
     static func template(trigger: AdaptationTrigger?, change: AdaptationChange?, request: MidSessionRequest) -> String {
         guard let trigger, let change else {
-            if !request.canAdapt {
+            // Only a report that asked for a change hits the limit; feeling good never does.
+            if trigger != nil, !request.canAdapt {
                 return String(localized: "You've had all the changes one session can take. Skip a step or end whenever you need.", bundle: .module, comment: "Coach reply mid-session when no more changes are allowed.")
             }
             return String(localized: "Heard you. The session stays as it is, so keep to the planned effort.", bundle: .module, comment: "Coach reply mid-session when nothing changes.")

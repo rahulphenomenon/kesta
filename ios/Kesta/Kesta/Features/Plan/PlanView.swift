@@ -14,6 +14,7 @@ struct PlanView: View {
     /// A workout to start once the workouts sheet has closed.
     @State private var pendingStart: PlannedSession?
     @Environment(SessionLauncher.self) private var launcher
+    @Environment(\.talkToCoach) private var talkToCoach
 
     /// Starts the workout chosen in the workouts sheet, once the sheet is gone.
     private func startPending() {
@@ -41,11 +42,9 @@ struct PlanView: View {
                                     }
                                     .transition(.opacity.combined(with: .move(edge: .top)))
                                 }
-                                AskThePlan(store: store, pending: $pending)
                                 Button("Edit machines, days and session length") { editingSetup = true }
-                                    .font(.footnote.weight(.medium))
-                                    .foregroundStyle(KestaColor.inkMuted)
-                                    .frame(minHeight: HitTarget.standard)
+                                    .buttonStyle(.secondary)
+                                TalkToCoachBanner(action: talkToCoach.callAsFunction)
                             }
 
                             BlockScore(block: block, currentWeek: current) { week in
@@ -126,6 +125,39 @@ struct PlanView: View {
                 .tint(KestaColor.ink)
             }
         }
+    }
+}
+
+/// Points to the Coach tab, where the plan can be changed in plain words.
+private struct TalkToCoachBanner: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Spacing.medium) {
+                Image(systemName: "bubble.left.and.text.bubble.right")
+                    .font(.body)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .accessibilityHidden(true)
+                Text("You can also edit your workout plan by talking to the coach")
+                    .font(.subheadline)
+                    .foregroundStyle(KestaColor.ink)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: Spacing.small)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(KestaColor.inkFaint)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, Spacing.large)
+            .padding(.vertical, Spacing.medium)
+            .frame(maxWidth: .infinity, minHeight: HitTarget.standard, alignment: .leading)
+            .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
+            .contentShape(.rect(cornerRadius: Radius.card))
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityHint(Text("Opens the Coach tab"))
     }
 }
 

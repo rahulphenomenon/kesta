@@ -66,7 +66,51 @@ final class LiveSessionModel {
         var id = UUID()
     }
 
+    /// One thing the athlete told the coach mid-session, and the answer.
+    struct CoachExchange: Identifiable, Equatable {
+        var id = UUID()
+        /// What the athlete said or tapped.
+        var said: String
+        /// What the coach said back.
+        var reply: String
+        var source: CoachSource
+        /// The change made to the rest of the session, or nil when nothing changed.
+        var change: AdaptationChange?
+    }
+
+    /// Talking to the coach: the in-session panel follows this.
+    enum CoachTalk: Equatable {
+        /// The panel is closed.
+        case idle
+        /// The panel is open without the microphone: typing or a quick reply. `note` says why
+        /// the microphone isn't listening, if it tried.
+        case composing(note: ComposeNote?)
+        case listening
+        case thinking(said: String)
+        case replied(CoachExchange)
+
+        var isOpen: Bool { self != .idle }
+    }
+
+    enum ComposeNote: Equatable {
+        /// Listening ended without any words.
+        case heardNothing
+        case unavailable(SpeechInput.Problem)
+    }
+
+    /// The quiet after speech that ends the athlete's turn.
+    static let endOfTurn: Duration = .milliseconds(1500)
+    /// The longest a turn listens for.
+    static let longestTurn: Duration = .seconds(20)
+    /// How long a reply stays open before the panel gives the screen back.
+    static let replyHold: Duration = .seconds(9)
+
     private(set) var heartSource: HeartSource
+    private(set) var coachTalk: CoachTalk = .idle
+    /// This session's exchanges with the coach, oldest first.
+    private(set) var exchanges: [CoachExchange] = []
+    /// Speech to text for talking to the coach. Attached by the view from the app environment.
+    @ObservationIgnored private(set) var speech: SpeechInput?
     /// The Apple Health workout for this session.
     enum HealthWorkout: Equatable {
         case none
@@ -99,6 +143,19 @@ final class LiveSessionModel {
     @ObservationIgnored private var recorder: WorkoutRecorder?
     @ObservationIgnored private var listening: Task<Void, Never>?
     @ObservationIgnored private var stopping: Task<Void, Never>?
+    @ObservationIgnored private var talking: Task<Void, Never>?
+    @ObservationIgnored private var turnWatch: Task<Void, Never>?
+    @ObservationIgnored private var replyVoice: Task<Void, Never>?
+    @ObservationIgnored private var replyCollapse: Task<Void, Never>?
+    @ObservationIgnored private var voiceRefresh: Task<Void, Never>?
+    /// Whether cues are stopped and other audio paused for talking to the coach.
+    @ObservationIgnored private var holdsAudio = false
+    /// A reply is on its way or being said.
+    @ObservationIgnored private var answering = false
+    /// Whether this session speaks in the prepared coach voice.
+    @ObservationIgnored private var usesCoachVoice = false
+    /// For each engine step, its index in the planned structure. Changes that drop steps shift it.
+    @ObservationIgnored private var plannedIndex: [Int]
     private let health: HealthService?
     /// The coach's prepared voice for this session's cues, when there is one.
     let voice: CueVoice?
@@ -140,6 +197,7 @@ final class LiveSessionModel {
         monitor = AdaptationMonitor(hrMax: hrMax)
         samples = Array(repeating: [], count: engine.steps.count)
         stepDistances = Array(repeating: 0, count: engine.steps.count)
+        plannedIndex = Array(engine.steps.indices)
         route = session.mode.usesGPS ? RouteTracker() : nil
         liveActivity = SessionActivityController(speed: speed)
     }
@@ -202,6 +260,7 @@ final class LiveSessionModel {
         guard phase == .ready else { return }
         speaker.isEnabled = audio != .off
         if let voice { speaker.use(coachVoice: voice.files, lines: spokenLines) }
+        usesCoachVoice = speaker.usesCoachVoice
         speaker.activate()
         // Load the on-device model now, so a mid-session line comes back quickly.
         Task { [coach] in await coach.prewarm() }
@@ -328,17 +387,6 @@ final class LiveSessionModel {
         finish()
     }
 
-    /// The changes the athlete can choose when it feels too hard, in the rules' order.
-    var tooHardOptions: [AdaptationChange] {
-        guard monitor.canAdapt else { return [] }
-        return [.shortenReps(percent: TrainingRules.shortenRepsPercent), .extendRecovery(seconds: TrainingRules.tooHardExtraSeconds)]
-            .filter { TrainingRules.changes($0, steps: engine.steps, after: engine.index) }
-    }
-
-    func tooHard(_ change: AdaptationChange) {
-        adapt(.tooHard, change: change)
-    }
-
     // MARK: - The record
 
     func makeRecord() -> SessionRecord {
@@ -351,7 +399,7 @@ final class LiveSessionModel {
             return StepResult(
                 role: engine.steps[index].role,
                 effort: engine.steps[index].effort,
-                plannedSeconds: planned[safe: index]?.seconds ?? engine.steps[index].seconds,
+                plannedSeconds: planned[safe: plannedIndex[safe: index] ?? index]?.seconds ?? engine.steps[index].seconds,
                 actualSeconds: spent,
                 skipped: engine.skipped[index],
                 averageHeartRate: readings.isEmpty ? nil : readings.reduce(0, +) / readings.count,
@@ -580,6 +628,12 @@ final class LiveSessionModel {
         loop?.cancel()
         phrasing?.cancel()
         listening?.cancel()
+        closeCoach()
+        talking?.cancel()
+        replyVoice?.cancel()
+        voiceRefresh?.cancel()
+        answering = false
+        giveBackAudio()
         phase = .finished
         stepTick += 1
         endedAt = end
@@ -603,19 +657,11 @@ final class LiveSessionModel {
 
     private func adapt(_ trigger: AdaptationTrigger, change: AdaptationChange) {
         guard monitor.canAdapt, TrainingRules.changes(change, steps: engine.steps, after: engine.index) else { return }
-        engine.replaceRemaining(with: TrainingRules.apply(change, to: engine.steps, after: engine.index))
-        liveActivity.update(engine)
-        monitor.didAdapt()
-        saveJournal()
-        adaptationTick += 1
-        haptics.play(.alert)
-        let at = Int(engine.elapsed)
-        let repsLeft = engine.steps.indices.filter { $0 > engine.index && engine.steps[$0].role == .work }.count
+        let repsLeft = TrainingRules.workRepsLeft(in: TrainingRules.apply(change, to: engine.steps, after: engine.index), after: engine.index)
         let context = AdaptationContext(trigger: trigger, change: change, mode: session.mode, repsLeft: repsLeft)
         // The change is recorded now with the standard line; the coach's words replace it when
         // they arrive, so ending right away still keeps the change.
-        let recordIndex = adaptations.count
-        adaptations.append(AdaptationRecord(trigger: trigger, change: change, atSecond: at, line: SessionLines.adaptation(context)))
+        guard let recordIndex = commit(trigger, change: change, line: SessionLines.adaptation(context)) else { return }
         announcement = Announcement(line: String(localized: "Adjusting the rest of your session…"), source: nil)
         phrasing?.cancel()
         phrasing = Task { [weak self, coach] in
@@ -626,11 +672,271 @@ final class LiveSessionModel {
             self.announcement = shown
             // The coach's words are written in the moment, so they can't be in the prepared
             // coach voice; with that voice on, the card and haptic carry the change instead.
-            if !self.speaker.usesCoachVoice { self.speaker.say(result.value) }
+            if !self.usesCoachVoice { self.speaker.say(result.value) }
             // The line stays long enough to read at a glance, then gives the screen back.
             try? await Task.sleep(for: .seconds(20))
             if self.announcement == shown { self.announcement = nil }
         }
+    }
+
+    /// Applies a change the rules allowed to the rest of the session and records it: the steps,
+    /// the Live Activity, the adaptation count, the journal and a haptic. Returns the record's
+    /// index, or nil if the change couldn't be applied.
+    @discardableResult
+    private func commit(_ trigger: AdaptationTrigger, change: AdaptationChange, line: String) -> Int? {
+        let adapted = TrainingRules.apply(change, to: engine.steps, after: engine.index)
+        guard let updated = engine.replacingRemaining(with: adapted) else { return nil }
+        if adapted.count != engine.steps.count {
+            // Steps were dropped: the per-step records follow the steps that are left.
+            let kept = engine.originalIndices(of: adapted)
+            samples = kept.map { samples[safe: $0] ?? [] }
+            stepDistances = kept.map { stepDistances[safe: $0] ?? 0 }
+            plannedIndex = kept.map { plannedIndex[safe: $0] ?? $0 }
+        }
+        engine = updated
+        liveActivity.update(engine)
+        monitor.didAdapt()
+        adaptationTick += 1
+        haptics.play(.alert)
+        adaptations.append(AdaptationRecord(trigger: trigger, change: change, atSecond: Int(engine.elapsed), line: line))
+        saveJournal()
+        refreshCoachVoice()
+        return adaptations.count - 1
+    }
+
+    // MARK: - Talking to the coach
+
+    /// Attaches speech to text, once, from the app environment.
+    func attach(speech: SpeechInput) {
+        if self.speech == nil { self.speech = speech }
+    }
+
+    /// Opens the coach and starts listening. Cues stop and music pauses until the coach has
+    /// answered. Without a microphone, the panel opens for a quick reply or typing instead.
+    /// The session clock keeps running throughout.
+    func openCoach() {
+        guard phase == .running else { return }
+        // Make sure the on-device model is loaded while the athlete speaks.
+        Task { [coach] in await coach.prewarm() }
+        switch coachTalk {
+        case .idle, .composing, .replied: listen()
+        case .listening, .thinking: return
+        }
+    }
+
+    /// Listens for what the athlete says. Ends the turn after a pause in speech.
+    func listen() {
+        guard phase == .running else { return }
+        replyCollapse?.cancel()
+        takeAudio()
+        guard let speech else {
+            coachTalk = .composing(note: .unavailable(.unsupported))
+            return
+        }
+        coachTalk = .listening
+        Task { [weak self] in
+            do {
+                try await speech.start()
+                guard let self else { return }
+                if self.coachTalk == .listening, speech.state == .listening {
+                    self.watchTurn()
+                } else if self.coachTalk == .listening {
+                    self.coachTalk = .composing(note: nil)
+                }
+            } catch {
+                guard let self, self.coachTalk == .listening else { return }
+                self.coachTalk = .composing(note: .unavailable(error as? SpeechInput.Problem ?? .audioUnavailable))
+            }
+        }
+    }
+
+    /// Ends listening and sends what was heard.
+    func sendSpeech() {
+        guard coachTalk == .listening, let speech else { return }
+        turnWatch?.cancel()
+        let heard = speech.transcript
+        coachTalk = heard.isEmpty ? .composing(note: .heardNothing) : .thinking(said: heard)
+        Task { [weak self] in
+            // Music stays paused: the coach answers first.
+            let text = await speech.stop(releasingAudio: false)
+            guard let self, case .thinking = self.coachTalk else { return }
+            if text.isEmpty {
+                self.coachTalk = .composing(note: .heardNothing)
+            } else {
+                self.tellCoach(text)
+            }
+        }
+    }
+
+    /// Stops listening so the athlete can type or pick a quick reply.
+    func stopListening() {
+        guard coachTalk == .listening else { return }
+        endListening()
+        coachTalk = .composing(note: nil)
+    }
+
+    /// Closes the panel. A reply already on its way still arrives, is said, and then the audio
+    /// goes back; otherwise it goes back now.
+    func closeCoach() {
+        endListening()
+        replyCollapse?.cancel()
+        let waiting: Bool = if case .thinking = coachTalk { true } else { false }
+        coachTalk = .idle
+        if !waiting, !answering { giveBackAudio() }
+    }
+
+    /// Tells the coach how it's going ("I slept badly", "my knee hurts"). The coach answers
+    /// aloud and on screen, and the rules change the rest of the session if they allow it.
+    func tellCoach(_ text: String) {
+        let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !said.isEmpty, phase == .running else { return }
+        endListening()
+        takeAudio()
+        replyCollapse?.cancel()
+        coachTalk = .thinking(said: said)
+        let request = MidSessionRequest(
+            text: said,
+            archetype: session.archetype,
+            mode: session.mode,
+            steps: engine.steps,
+            currentIndex: engine.index,
+            canAdapt: monitor.canAdapt
+        )
+        talking?.cancel()
+        answering = true
+        talking = Task { [weak self, coach] in
+            let result = await coach.respondMidSession(request)
+            guard let self, !Task.isCancelled, self.phase == .running else { return }
+            self.coachReplied(said: said, result: result)
+        }
+    }
+
+    private func coachReplied(said: String, result: CoachResult<MidSessionResponse>) {
+        let response = result.value
+        var applied: AdaptationChange?
+        // The rules allowed the change for the session as it was asked about; the session kept
+        // running meanwhile, so it must still apply now. Pain and feeling unwell apply past the
+        // adaptation limit.
+        if let change = response.change, let trigger = response.trigger,
+           trigger == .pain || trigger == .unwell || monitor.canAdapt,
+           TrainingRules.changes(change, steps: engine.steps, after: engine.index),
+           commit(trigger, change: change, line: response.line) != nil {
+            applied = change
+            if change == .coolDownNow, let current = engine.current, current.role == .work || current.role == .recovery,
+               engine.next?.role == .coolDown {
+                // Straight into the cool-down. Quietly: the coach's reply says it.
+                quiet = true
+                handle(engine.skip(), finishing: current)
+                quiet = false
+                lastAnnounced = engine.index
+                playStepHaptic()
+                // The card shows the cool-down's words; the old step's no longer apply.
+                transcript = audio == .guided ? SessionScript.stepStarts(at: engine.index, in: engine.steps).map { Transcript(line: $0) } : nil
+            }
+        }
+        let exchange = CoachExchange(said: said, reply: response.line, source: result.source, change: applied)
+        exchanges.append(exchange)
+        if exchanges.count > 8 { exchanges.removeFirst() }
+
+        phrasing?.cancel()
+        let shown = Announcement(line: response.line, source: result.source)
+        announcement = shown
+        if case .thinking = coachTalk { coachTalk = .replied(exchange) }
+        speakReply(response.line)
+
+        replyCollapse = Task { [weak self] in
+            try? await Task.sleep(for: Self.replyHold)
+            guard let self, !Task.isCancelled else { return }
+            if self.coachTalk == .replied(exchange) { self.coachTalk = .idle }
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            if self?.announcement == shown { self?.announcement = nil }
+        }
+    }
+
+    /// Says the coach's reply with music still paused: in the coach's own voice when the session
+    /// uses it and the line arrives within a few seconds, otherwise in the iPhone's voice. Then
+    /// music and cues resume.
+    private func speakReply(_ line: String) {
+        replyVoice?.cancel()
+        replyVoice = Task { [weak self, coach] in
+            guard let self else { return }
+            if self.audio != .off {
+                let spoken: SpokenAudio? = self.usesCoachVoice
+                    ? await withTimeout(.seconds(4), fallback: nil) { await coach.speech(for: line) }
+                    : nil
+                guard !Task.isCancelled else { return }
+                await self.speaker.sayReply(line, audio: spoken?.wav)
+            }
+            guard !Task.isCancelled else { return }
+            self.answering = false
+            // Hand back unless the athlete is already talking again.
+            switch self.coachTalk {
+            case .listening, .thinking: break
+            default: self.giveBackAudio()
+            }
+        }
+    }
+
+    /// After a change, the prepared coach voice has lines for steps that no longer exist.
+    /// Prepares the new lines; until they're ready, the iPhone's voice reads the cues.
+    private func refreshCoachVoice() {
+        guard usesCoachVoice, let voice else { return }
+        let lines = spokenLines
+        speaker.use(coachVoice: [:], lines: lines)
+        voiceRefresh?.cancel()
+        voiceRefresh = Task { [weak self] in
+            let complete = await voice.update(lines)
+            guard let self, !Task.isCancelled, complete, self.phase == .running else { return }
+            self.speaker.use(coachVoice: voice.files, lines: self.spokenLines)
+        }
+    }
+
+    /// Ends the turn after a pause once there are words, or after the longest turn.
+    private func watchTurn() {
+        turnWatch?.cancel()
+        turnWatch = Task { [weak self] in
+            let started = ContinuousClock.now
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard let self, self.coachTalk == .listening, let speech = self.speech else { return }
+                if let silence = speech.silence, silence >= Self.endOfTurn {
+                    self.sendSpeech()
+                    return
+                }
+                if ContinuousClock.now - started >= Self.longestTurn {
+                    if speech.transcript.isEmpty {
+                        self.endListening()
+                        self.coachTalk = .composing(note: .heardNothing)
+                    } else {
+                        self.sendSpeech()
+                    }
+                    return
+                }
+            }
+        }
+    }
+
+    /// Stops the microphone, keeping music paused while the panel is open.
+    private func endListening() {
+        turnWatch?.cancel()
+        guard let speech, coachTalk == .listening || speech.state != .idle else { return }
+        speech.cancel(releasingAudio: false)
+    }
+
+    /// Stops cues and pauses other apps' audio while the athlete talks to the coach.
+    private func takeAudio() {
+        guard !holdsAudio else { return }
+        holdsAudio = true
+        speaker.takeOver()
+    }
+
+    /// Music resumes and cues carry on.
+    private func giveBackAudio() {
+        guard holdsAudio else { return }
+        holdsAudio = false
+        speaker.handBack()
     }
 
     /// Work feels different from rest: two strong taps for hard work, a soft pulse otherwise.
@@ -676,6 +982,7 @@ final class LiveSessionModel {
         series = journal.series
         adaptations = journal.adaptations
         stepDistances = journal.stepDistances
+        plannedIndex = Array(engine.steps.indices)
         startedAt = journal.startedAt
         heartSource = switch journal.heartSource { case .demo: .demo; case .health: .health; case .none: .none }
         route?.restore(journal.route.map(\.location), distance: journal.distance)
@@ -694,6 +1001,7 @@ final class LiveSessionModel {
         if !engine.isPaused { engine.pause() }
         speaker.isEnabled = audio != .off
         if let voice { speaker.use(coachVoice: voice.files, lines: spokenLines) }
+        usesCoachVoice = speaker.usesCoachVoice
         speaker.activate()
         startRecording(recovered: recovered)
         recorder?.pause()

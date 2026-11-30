@@ -26,13 +26,20 @@ final class CueVoice {
     /// Cached audio for each prepared line.
     private(set) var files: [String: URL] = [:]
 
-    /// The most new lines one session may request, a safety cap on cloud cost.
+    /// The most new lines one session may request before it starts, a safety cap on cloud cost.
     static let maxNewLinesPerSession = 24
+    /// The most new lines a session may request in all, counting the lines a mid-session change
+    /// needs (easier reps, fewer reps, straight to the cool-down).
+    static let maxNewLinesWithChanges = 40
     /// Two at a time keeps first-time preparation quick without tripping per-minute quotas.
     private static let parallelRequests = 2
 
     private let coach: any Coach
     private let voiceKey: String
+    /// Lines requested from the cloud so far this session, counted against the caps.
+    private var requestedCount = 0
+    /// Whether the cloud voice answered at all; once it fails, regenerating isn't tried.
+    private var cloudWorks = true
     private let directory: URL
     private let logger = Logger(subsystem: "app.kesta", category: "CueVoice")
 
@@ -60,7 +67,32 @@ final class CueVoice {
         let requested = Array(missing.prefix(Self.maxNewLinesPerSession))
         state = files.count == total ? .ready : .preparing(done: files.count, of: total)
         guard !requested.isEmpty else { finish(total: total); return }
+        await render(requested, total: total)
+        finish(total: total)
+    }
 
+    /// After the session changes mid-workout, prepares only the lines it needs that aren't
+    /// ready yet. Returns whether every one of `lines` now has the coach's voice.
+    @discardableResult
+    func update(_ lines: [String]) async -> Bool {
+        guard state != .idle else { return false }
+        for line in lines where files[line] == nil {
+            let url = file(for: line)
+            if FileManager.default.fileExists(atPath: url.path) { files[line] = url }
+        }
+        let missing = lines.filter { files[$0] == nil }
+        let room = max(0, Self.maxNewLinesWithChanges - requestedCount)
+        if !missing.isEmpty, cloudWorks, room > 0 {
+            await render(Array(missing.prefix(room)), total: nil)
+        }
+        let complete = lines.allSatisfy { files[$0] != nil }
+        logger.info("Cue voice after a change: \(complete ? "complete" : "partial", privacy: .public)")
+        return complete
+    }
+
+    /// Renders `requested` lines from the cloud, two at a time, and caches them.
+    private func render(_ requested: [String], total: Int?) async {
+        requestedCount += requested.count
         await withTaskGroup(of: (String, Data?).self) { group in
             var queue = requested[...]
             func next() {
@@ -80,12 +112,12 @@ final class CueVoice {
                 } else {
                     // The first failure (offline, voice off) means the rest would fail too.
                     queue.removeAll()
+                    cloudWorks = false
                 }
-                if case .preparing = state { state = .preparing(done: files.count, of: total) }
+                if let total, case .preparing = state { state = .preparing(done: files.count, of: total) }
                 next()
             }
         }
-        finish(total: total)
     }
 
     private func finish(total: Int) {

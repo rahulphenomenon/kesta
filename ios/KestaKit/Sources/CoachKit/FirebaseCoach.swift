@@ -164,12 +164,27 @@ public final class FirebaseCoach: Coach {
             ProposeChangeTool(data: data, dates: dates, ledger: ledger, activity: activity),
         ]
         let instructions = PromptLibrary.coachAgentInstructions(dates: dates)
-        let prompt = PromptLibrary.coachAgentPrompt(request)
+        // The profile and the next three weeks go in the prompt, read by the same tools, so most
+        // turns need one round trip instead of three. The tools stay for anything further.
+        let today = request.calendar.startOfDay(for: request.today)
+        let horizon = request.calendar.date(byAdding: .day, value: 20, to: today) ?? today
+        let profileFacts = try await ProfileTool(data: data, ledger: ledger, activity: activity).call(arguments: .init())
+        let planFacts = try await PlanTool(data: data, dates: dates, ledger: ledger, activity: activity)
+            .call(arguments: .init(from: dates.isoDay(today), to: dates.isoDay(horizon)))
+        let prompt = """
+            The athlete's profile:
+            \(profileFacts)
+
+            Their plan for the next three weeks:
+            \(planFacts)
+
+            """ + PromptLibrary.coachAgentPrompt(request)
         let ai = self.ai
         let session = LanguageModelSession(model: ai.geminiLanguageModel(name: name), tools: tools, instructions: Instructions(instructions))
-        let context = ContextOptions(reasoningLevel: .light)
-        let response = try await withDeadline(.seconds(45)) {
-            try await session.respond(to: prompt, options: GenerationOptions(), contextOptions: context)
+        // No reasoning level: with tools, Gemini rejects it (tested 2026-11-30), and its default
+        // thinking reads the tool results well.
+        let response = try await withDeadline(.seconds(60)) {
+            try await session.respond(to: prompt)
         }
         activity(.writing)
         let hasEvent = await data.profile()?.eventDate != nil

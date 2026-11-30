@@ -36,6 +36,8 @@ struct CoachDates: Sendable {
         "\(formatter("EEE d MMM").string(from: date)) (\(formatter("yyyy-MM-dd").string(from: date)))"
     }
 
+    func isoDay(_ date: Date) -> String { formatter("yyyy-MM-dd").string(from: date) }
+
     func parse(_ text: String?) -> Date? {
         guard let text else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespaces)
@@ -347,8 +349,9 @@ extension PromptLibrary {
         conditioning. You are calm, warm and precise, like a good coach texting their athlete.
 
         How you work:
-        - Look things up with your tools; never guess facts about their plan, history, fitness or \
-        profile. Call get_plan before talking about specific days or sessions.
+        - Their profile and the next three weeks of their plan are in the message. Use your tools \
+        for anything else (further ahead, past sessions, fitness); never guess facts about their \
+        plan, history, fitness or profile.
         - To change the plan, call propose_plan_change with the one change that best does what \
         they asked, using dates from the calendar below. Kesta's rules check it. If it's accepted, \
         the athlete sees the changes as a card and taps Apply; it is NOT applied yet. Tell them in \

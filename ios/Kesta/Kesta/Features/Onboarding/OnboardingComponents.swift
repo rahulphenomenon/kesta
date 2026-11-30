@@ -1,79 +1,7 @@
 import SwiftUI
+import TrainingKit
 
-/// The frame every onboarding question shares: the question, why we ask, the answer, and the
-/// action pinned to the bottom. Some steps add a quieter second action under it.
-struct StepScaffold<Content: View>: View {
-    let title: LocalizedStringResource
-    let why: LocalizedStringResource?
-    let actionTitle: LocalizedStringResource
-    let canContinue: Bool
-    let onContinue: () -> Void
-    var secondaryTitle: LocalizedStringResource?
-    var onSecondary: (() -> Void)?
-    @ViewBuilder let content: Content
-    @State private var appeared = false
-    /// While a number field is being typed in, the keyboard's Next and Done take over and the
-    /// action steps aside, so it never covers the field.
-    @State private var editing = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.xLarge) {
-                VStack(alignment: .leading, spacing: Spacing.small) {
-                    Text(title)
-                        .font(.title.weight(.semibold))
-                        .foregroundStyle(KestaColor.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let why {
-                        Text(why)
-                            .font(.body)
-                            .foregroundStyle(KestaColor.inkMuted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-                // The answers rise in just after the question, so each step arrives in order.
-                content
-                    .opacity(appeared || reduceMotion ? 1 : 0)
-                    .offset(y: appeared || reduceMotion ? 0 : Spacing.large)
-            }
-            .padding(.horizontal, Spacing.page)
-            .padding(.top, Spacing.small)
-            .padding(.bottom, Spacing.xLarge)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .background(KestaColor.ground)
-        .onAppear {
-            guard !appeared else { return }
-            withAnimation(reduceMotion ? nil : .kesta.delay(0.12)) { appeared = true }
-        }
-        .onPreferenceChange(EditingFieldKey.self) { value in
-            withAnimation(reduceMotion ? nil : .kestaFade) { editing = value }
-        }
-        .safeAreaBar(edge: .bottom) {
-            if !editing {
-            VStack(spacing: 0) {
-                PrimaryActionButton(title: actionTitle, isEnabled: canContinue, action: onContinue)
-                if let secondaryTitle, let onSecondary {
-                    Button(action: onSecondary) {
-                        Text(secondaryTitle)
-                            .font(.headline)
-                            .foregroundStyle(KestaColor.inkMuted)
-                            .frame(maxWidth: .infinity, minHeight: HitTarget.standard)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(PressableStyle())
-                    .padding(.horizontal, Spacing.page)
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                }
-            }
-            .transition(.opacity)
-            }
-        }
-    }
-}
+// Answer controls shared by onboarding's composer cards, editing the plan and fitness tests.
 
 /// Whether a number field on the step has focus.
 struct EditingFieldKey: PreferenceKey {
@@ -98,32 +26,6 @@ struct PrimaryActionButton: View {
         .padding(.horizontal, Spacing.page)
         .padding(.bottom, Spacing.small)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    }
-}
-
-/// Where you are in the questions: one short bar per question, like the steps of a session.
-/// Answered questions are ink, the current one is the signal colour, the rest are hairlines.
-struct StepProgress: View {
-    let current: Int
-    let total: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(spacing: Spacing.xSmall) {
-            ForEach(0..<total, id: \.self) { index in
-                Capsule()
-                    .fill(color(for: index))
-                    .frame(width: index == current ? Spacing.xLarge : Spacing.medium, height: Spacing.xSmall)
-            }
-        }
-        .animation(reduceMotion ? nil : .kesta, value: current)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Question \(current + 1) of \(total)"))
-    }
-
-    private func color(for index: Int) -> Color {
-        if index == current { return KestaColor.signal }
-        return index < current ? KestaColor.ink : KestaColor.hairline
     }
 }
 
@@ -188,6 +90,8 @@ struct ChoiceChip: View {
     /// Numbers and short labels are set in mono; words in sans.
     var isNumeric = true
     var accessibilityName: LocalizedStringResource?
+    /// Stretches to the width it's offered, for chips laid out in a grid.
+    var fillsWidth = false
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -197,7 +101,7 @@ struct ChoiceChip: View {
                 .font(isNumeric ? .numeral(.subheadline, weight: .medium) : .subheadline.weight(.medium))
                 .foregroundStyle(isSelected ? KestaColor.ground : KestaColor.ink)
                 .padding(.horizontal, Spacing.large)
-                .frame(minWidth: HitTarget.standard, minHeight: HitTarget.standard)
+                .frame(minWidth: HitTarget.standard, maxWidth: fillsWidth ? .infinity : nil, minHeight: HitTarget.standard)
                 .background(isSelected ? KestaColor.ink : KestaColor.raised, in: .capsule)
                 .contentShape(.capsule)
                 .animation(reduceMotion ? nil : .kesta, value: isSelected)
@@ -333,6 +237,22 @@ enum InputField: Hashable {
         case .cooperDistance, .weight: 5
         }
     }
+
+    /// Digits only (plus one decimal separator where allowed), capped to the field's length,
+    /// so pasted or over-long input can't produce a value nobody meant.
+    func sanitized(_ typed: String, allowsDecimal: Bool) -> String {
+        var result = ""
+        var hasSeparator = false
+        for character in typed where result.count < maxLength {
+            if character.isASCII, character.isNumber {
+                result.append(character)
+            } else if allowsDecimal, !hasSeparator, character == "." || character == "," {
+                hasSeparator = true
+                result.append(character)
+            }
+        }
+        return result
+    }
 }
 
 /// A labelled number field on a card, with its unit. Tapping anywhere on the row focuses it.
@@ -380,26 +300,10 @@ struct NumberField: View {
         // The padding and the unit sit outside the field; a tap there focuses it too.
         .onTapGesture { focus.wrappedValue = field }
         .onChange(of: text) { _, typed in
-            let cleaned = sanitized(typed)
+            let cleaned = field.sanitized(typed, allowsDecimal: allowsDecimal)
             if cleaned != typed { text = cleaned }
         }
         .animation(.easeOut(duration: 0.15), value: isFocused)
-    }
-
-    /// Digits only (plus one decimal separator where allowed), capped to the field's length,
-    /// so pasted or over-long input can't produce a value nobody meant.
-    private func sanitized(_ typed: String) -> String {
-        var result = ""
-        var hasSeparator = false
-        for character in typed where result.count < field.maxLength {
-            if character.isASCII, character.isNumber {
-                result.append(character)
-            } else if allowsDecimal, !hasSeparator, character == "." || character == "," {
-                hasSeparator = true
-                result.append(character)
-            }
-        }
-        return result
     }
 }
 
@@ -433,6 +337,131 @@ private struct KeyboardNextBar: ViewModifier {
     }
 }
 
+/// A small heading over a group of answers.
+struct SectionTitle: View {
+    let text: LocalizedStringResource
+
+    init(_ text: LocalizedStringResource) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(KestaColor.inkMuted)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Lays out chips in rows that wrap.
+struct FlowRow<Item: Hashable, Content: View>: View {
+    let items: [Item]
+    var alignment: HorizontalAlignment = .leading
+    let content: (Item) -> Content
+
+    init(_ items: [Item], alignment: HorizontalAlignment = .leading, @ViewBuilder content: @escaping (Item) -> Content) {
+        self.items = items
+        self.alignment = alignment
+        self.content = content
+    }
+
+    var body: some View {
+        FlowLayout(spacing: Spacing.small, alignment: alignment) {
+            ForEach(items, id: \.self) { content($0) }
+        }
+    }
+}
+
+/// Wraps its subviews into rows, each row lined up on the leading or the trailing edge.
+struct FlowLayout: Layout {
+    var spacing: CGFloat
+    var alignment: HorizontalAlignment = .leading
+
+    private func rows(for subviews: Subviews, width: CGFloat) -> [[(index: Int, size: CGSize)]] {
+        var rows: [[(index: Int, size: CGSize)]] = [[]]
+        var x: CGFloat = 0
+        for (index, subview) in subviews.enumerated() {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                rows.append([])
+                x = 0
+            }
+            rows[rows.count - 1].append((index, size))
+            x += size.width + spacing
+        }
+        return rows
+    }
+
+    private func rowWidth(_ row: [(index: Int, size: CGSize)]) -> CGFloat {
+        row.map(\.size.width).reduce(0, +) + spacing * CGFloat(max(row.count - 1, 0))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let rows = rows(for: subviews, width: width)
+        let heights = rows.map { $0.map(\.size.height).max() ?? 0 }
+        let widest = rows.map(rowWidth).max() ?? 0
+        return CGSize(width: min(widest, width), height: heights.reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(for: subviews, width: bounds.width) {
+            var x = alignment == .trailing ? bounds.maxX - rowWidth(row) : bounds.minX
+            let height = row.map(\.size.height).max() ?? 0
+            for item in row {
+                subviews[item.index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(item.size))
+                x += item.size.width + spacing
+            }
+            y += height + spacing
+        }
+    }
+}
+
+// MARK: - Mode copy
+
+extension FormulaSex {
+    var choiceName: LocalizedStringResource {
+        switch self {
+        case .female: "Female"
+        case .male: "Male"
+        case .unspecified: "Prefer not to say"
+        }
+    }
+}
+
+extension CardioMode {
+    var name: LocalizedStringResource {
+        switch self {
+        case .outdoorRun: "Running outdoors"
+        case .treadmill: "Treadmill"
+        case .outdoorRide: "Cycling outdoors"
+        case .indoorBike: "Indoor bike"
+        case .rower: "Rowing machine"
+        case .skiErg: "Ski erg"
+        case .elliptical: "Elliptical"
+        case .airBike: "Air bike"
+        case .walkHike: "Brisk walking or hiking"
+        case .swim: "Swimming"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .outdoorRun: "figure.run"
+        case .treadmill: "figure.run.treadmill"
+        case .outdoorRide: "figure.outdoor.cycle"
+        case .indoorBike: "figure.indoor.cycle"
+        case .rower: "figure.rower"
+        case .skiErg: "figure.skiing.crosscountry"
+        case .elliptical: "figure.elliptical"
+        case .airBike: "figure.indoor.cycle"
+        case .walkHike: "figure.hiking"
+        case .swim: "figure.pool.swim"
+        }
+    }
+}
+
 /// Press feedback: a quick, subtle scale on press-in.
 struct PressableStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -448,7 +477,6 @@ struct PressableStyle: ButtonStyle {
     @Previewable @State var count = 3
     @Previewable @State var days: Set<Int> = [2, 3, 4, 6]
     VStack(alignment: .leading, spacing: Spacing.xLarge) {
-        StepProgress(current: 2, total: 8)
         CountStepper(label: "Days a week", value: $count, range: 2...6, unit: "days a week")
         WeekdayPicker(selection: $days)
         HStack { ChoiceChip(title: "30′", isSelected: true) {}; ChoiceChip(title: "45′", isSelected: false) {} }

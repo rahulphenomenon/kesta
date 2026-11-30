@@ -2,120 +2,11 @@ import CoachKit
 import SwiftUI
 import TrainingKit
 
-/// The moment the plan appears: one big number (where you start, where the plan aims, and where
-/// the number came from), the coach's reason, the first week by name, and how the block builds.
-struct PlanRevealView: View {
-    let result: PlanResult
-    let authorship: PlanAuthorship
-    let onStart: () -> Void
-    @State private var appeared = false
-
-    private var block: TrainingBlock { result.block }
-    private var firstWeek: PlanWeek? { block.weeks.first }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.huge) {
-                FitnessHero(block: block)
-
-                VStack(alignment: .leading, spacing: Spacing.large) {
-                    CoachNote(text: authorship.reason, source: authorship.source)
-                    ForEach(result.notes, id: \.self) { note in
-                        Notice(symbol: note.symbol, text: note.message)
-                    }
-                }
-
-                if let firstWeek {
-                    VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                        Text("Your first week")
-                            .font(.headline)
-                            .foregroundStyle(KestaColor.ink)
-                            .accessibilityAddTraits(.isHeader)
-                        VStack(spacing: 0) {
-                            ForEach(Array(firstWeek.sessions.enumerated()), id: \.element.id) { index, session in
-                                if index > 0 { Divider().overlay(KestaColor.hairline) }
-                                SessionRow(session: session)
-                            }
-                        }
-                    }
-                }
-
-                HowItBuilds(weeks: block.weeks)
-            }
-            .screenPadding()
-            .padding(.top, Spacing.large)
-            .padding(.bottom, Spacing.xLarge)
-        }
-        .background(KestaColor.ground)
-        .safeAreaBar(edge: .bottom) {
-            PrimaryActionButton(title: "Start training", action: onStart)
-        }
-        .navigationBarTitleDisplayMode(.inline)
-        .sensoryFeedback(.success, trigger: appeared)
-        .onAppear { appeared = true }
-    }
-}
-
-/// The one big number: starting VO2 max, the target beside it, and the source under both.
-private struct FitnessHero: View {
-    let block: TrainingBlock
-    @State private var shown = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let now = block.startingFitness.vo2Max.formatted(.number.precision(.fractionLength(1)))
-        let target = block.targetVO2Max.formatted(.number.precision(.fractionLength(1)))
-        VStack(alignment: .leading, spacing: Spacing.large) {
-            Text("Your plan")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(KestaColor.ink)
-                .accessibilityAddTraits(.isHeader)
-
-            VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                // Counts up to the real value once; the settled number is always the measured one.
-                CountingNumber(value: shown || reduceMotion ? block.startingFitness.vo2Max : 0)
-                    .displayFont(size: dynamicTypeSize.isAccessibilitySize ? 72 : 96)
-                    .foregroundStyle(KestaColor.ink)
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.9), value: shown)
-                Text("vo2 max now · ml/kg/min")
-                    .font(.unit)
-                    .foregroundStyle(KestaColor.inkMuted)
-            }
-
-            HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
-                Image(systemName: "arrow.right")
-                    .font(.title3)
-                    .foregroundStyle(KestaColor.inkMuted)
-                VStack(alignment: .leading, spacing: Spacing.xxSmall) {
-                    Text(target)
-                        .font(.figure(.title))
-                        .foregroundStyle(KestaColor.ink)
-                    Text("target in \(block.weeks.count) weeks")
-                        .font(.unit)
-                        .foregroundStyle(KestaColor.inkMuted)
-                }
-            }
-            .opacity(shown || reduceMotion ? 1 : 0)
-            .offset(x: shown || reduceMotion ? 0 : -Spacing.large)
-            .animation(reduceMotion ? nil : .kesta.delay(0.7), value: shown)
-
-            Text(block.startingFitness.source.provenance)
-                .font(.footnote)
-                .foregroundStyle(KestaColor.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Your plan. VO2 max now \(now). Target \(target) in \(block.weeks.count) weeks."))
-        .accessibilityHint(Text(block.startingFitness.source.provenance))
-        .onAppear { shown = true }
-    }
-}
+// The plan in words, for the plan card Kai sends at the end of onboarding: how the block builds,
+// what each phase is for, where the starting number came from, and the plan's notes.
 
 /// A number that animates by counting through its values, one decimal place.
-private struct CountingNumber: View, Animatable {
+struct CountingNumber: View, Animatable {
     var value: Double
 
     var animatableData: Double {
@@ -130,7 +21,7 @@ private struct CountingNumber: View, Animatable {
 
 /// How the block builds, in words: each phase with its weeks, the sessions that define it, and
 /// how much training a week holds. Names, not shapes, so it reads at a glance.
-private struct HowItBuilds: View {
+struct HowItBuilds: View {
     let weeks: [PlanWeek]
 
     private struct Stage: Identifiable {
@@ -254,24 +145,6 @@ extension Phase {
     }
 }
 
-/// The coach's word on the plan, with where it came from.
-struct CoachNote: View {
-    let text: String
-    let source: CoachSource
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
-            Text(text)
-                .font(.body)
-                .foregroundStyle(KestaColor.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            SourceBadge(source: source)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 extension VO2Source {
     /// Where the number came from, said plainly. The target is always framed as a target.
     var provenance: LocalizedStringResource {
@@ -328,15 +201,17 @@ extension PlanNote {
     return (result, authorship)
 }
 
-#Preview("Reveal") {
-    if let (result, authorship) = previewResult() {
-        NavigationStack { PlanRevealView(result: result, authorship: authorship) {} }
+#Preview("Plan card") {
+    if let (result, _) = previewResult() {
+        ScrollView { PlanCard(block: result.block).padding() }
+            .background(KestaColor.ground)
     }
 }
 
-#Preview("Reveal, AX3") {
-    if let (result, authorship) = previewResult() {
-        NavigationStack { PlanRevealView(result: result, authorship: authorship) {} }
-            .environment(\.dynamicTypeSize, .accessibility3)
+#Preview("Plan card, AX3") {
+    if let (result, _) = previewResult() {
+        ScrollView { PlanCard(block: result.block).padding() }
+            .background(KestaColor.ground)
+            .dynamicTypeSize(.accessibility3)
     }
 }

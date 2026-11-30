@@ -175,13 +175,34 @@ final class OnboardingModel {
         guard let year = Int(birthYear), birthYear.count == 4, let sex else { return nil }
         let age = calendar.component(.year, from: now()) - year
         guard (TrainingRules.minimumAge...100).contains(age) else { return nil }
-        let height: Double? = usesMetric
-            ? Self.number(heightCm)
-            : Self.number(heightFeet).map { feet in (feet * 12 + (Self.number(heightInches) ?? 0)) * 2.54 }
-        let weightKg: Double? = Self.number(weight).map { usesMetric ? $0 : $0 / 2.20462 }
-        guard let height, (120...230).contains(height), let weightKg, (35...250).contains(weightKg) else { return nil }
+        guard let height = typedHeightCm, Self.heightRange.contains(height), let weightKg = typedWeightKg, Self.weightRange.contains(weightKg) else { return nil }
         return Body(birthYear: year, sex: sex, heightCm: height, weightKg: weightKg)
     }
+
+    /// Plausible heights and weights, in centimetres and kilograms.
+    static let heightRange = 120.0...230.0
+    static let weightRange = 35.0...250.0
+
+    /// The typed height in centimetres, whichever units it was typed in.
+    var typedHeightCm: Double? {
+        usesMetric
+            ? Self.number(heightCm)
+            : Self.number(heightFeet).map { feet in (feet * 12 + (Self.number(heightInches) ?? 0)) * 2.54 }
+    }
+
+    /// The typed weight in kilograms.
+    var typedWeightKg: Double? {
+        Self.number(weight).map { usesMetric ? $0 : $0 / 2.20462 }
+    }
+
+    /// The age the typed birth year gives this year, once all four digits are in.
+    var typedAge: Int? {
+        guard let year = Int(birthYear), birthYear.count == 4 else { return nil }
+        return calendar.component(.year, from: now()) - year
+    }
+
+    /// Whether the typed heart rates are in range. Either may be left empty.
+    var heartRatesInRange: Bool { parsedHeartRates != nil }
 
     private var parsedHeartRates: (max: Int?, rest: Int?)? {
         let maxValue = Int(hrMax)

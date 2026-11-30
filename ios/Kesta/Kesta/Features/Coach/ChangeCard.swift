@@ -1,8 +1,9 @@
 import SwiftUI
 import TrainingKit
 
-/// A plan change the coach proposed, in the thread: the sessions it touches before and after,
-/// then Apply or Not now. Once applied, a calm confirmation with Undo.
+/// A plan change Kai proposed, attached under Kai's message like something sent with it: the
+/// sessions it touches before and after, then Apply or Not now. Once applied, a calm
+/// confirmation with Undo.
 struct ChangeCard: View {
     let proposal: CoachProposal
     let canUndo: Bool
@@ -32,10 +33,12 @@ struct ChangeCard: View {
             footer
                 .padding(.top, Spacing.xSmall)
         }
-        .card()
+        .padding(Spacing.large)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(KestaColor.surface, in: .rect(cornerRadius: ChatMetrics.bubbleRadius, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: Radius.card)
-                .strokeBorder(proposal.state == .pending ? KestaColor.hairline : .clear)
+            RoundedRectangle(cornerRadius: ChatMetrics.bubbleRadius, style: .continuous)
+                .strokeBorder(KestaColor.hairline)
         }
         .animation(reduceMotion ? nil : .kesta, value: proposal.state)
     }
@@ -119,13 +122,33 @@ struct ChangeCard: View {
 
     private var applyButton: some View {
         Button("Apply", action: onApply)
-            .buttonStyle(.primary)
+            .buttonStyle(CardButtonStyle(prominent: true))
             .accessibilityHint(Text("Changes your plan. You can undo it."))
     }
 
     private var notNowButton: some View {
         Button("Not now", action: onNotNow)
-            .buttonStyle(.secondary)
+            .buttonStyle(CardButtonStyle(prominent: false))
             .accessibilityHint(Text("Leaves your plan as it is"))
+    }
+}
+
+/// A compact capsule for the actions inside a card in the thread: the signal colour for the
+/// one that moves on, a raised capsule for the other.
+private struct CardButtonStyle: ButtonStyle {
+    let prominent: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(prominent ? KestaColor.ground : KestaColor.ink)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, Spacing.large)
+            .frame(maxWidth: .infinity, minHeight: HitTarget.standard)
+            .background(prominent ? KestaColor.signal : KestaColor.raised, in: .capsule)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .contentShape(.capsule)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 }

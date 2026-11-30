@@ -2,20 +2,22 @@ import CoachKit
 import SwiftUI
 import TrainingKit
 
-/// The Coach tab: one long conversation. Coach messages read full width like an assistant's,
-/// the athlete's sit in a quiet bubble on the right, and a plan change arrives as a card to
-/// apply with one tap.
+/// The Coach tab: one long conversation with Coach Kai, like a Messages thread. Kai's messages
+/// sit on the left, the athlete's on the right a step lighter, and a plan change arrives
+/// as a card under Kai's message, to apply with one tap.
 struct CoachView: View {
     @Bindable var model: CoachModel
-    @State private var position = ScrollPosition(edge: .bottom)
+    /// Bumped to scroll to the newest message.
+    @State private var scrollRequest = 0
     @State private var confirmingClear = false
     @FocusState private var composing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
                     if model.messages.isEmpty && !model.isWorking {
                         CoachWelcome { suggestion in
                             model.send(String(localized: suggestion))
@@ -23,29 +25,55 @@ struct CoachView: View {
                         .transition(.opacity)
                     }
                     ForEach(model.days) { day in
-                        DayHeader(date: day.messages.first?.date ?? day.day)
-                        ForEach(day.messages) { message in
-                            MessageRow(message: message, model: model)
-                                .padding(.bottom, Spacing.xLarge)
-                                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: Spacing.medium)))
+                        ChatTimestamp(date: day.messages.first?.date ?? day.day)
+                        let positions = ChatGroupPosition.positions(for: day.messages.map(\.side))
+                        ForEach(Array(day.messages.enumerated()), id: \.element.id) { index, message in
+                            MessageRow(message: message, hasTail: positions[index].isLast, model: model)
+                                .padding(.top, index == 0 ? 0 : positions[index].topGap)
+                                .transition(.chatMessage(message.side, reduceMotion: reduceMotion))
                         }
                     }
                     if model.isWorking {
                         ThinkingLine(activity: model.activity)
-                            .padding(.bottom, Spacing.xLarge)
-                            .transition(.opacity)
-                            .id("thinking")
+                            .padding(.top, model.messages.last?.speaker == .coach ? ChatMetrics.groupGap : ChatMetrics.turnGap)
+                            .transition(.chatMessage(.coach, reduceMotion: reduceMotion))
                     }
+                    Color.clear
+                        .frame(height: Spacing.large)
+                        .id(Self.end)
                 }
-                .screenPadding()
-                .padding(.top, Spacing.small)
+                .padding(.horizontal, ChatMetrics.threadMargin)
             }
-            .scrollPosition($position)
+            .onChange(of: scrollRequest) {
+                withAnimation(reduceMotion ? nil : .kesta) { proxy.scrollTo(Self.end, anchor: .bottom) }
+            }
+            }
             .defaultScrollAnchor(.bottom)
+            .scrollEdgeEffectStyle(.soft, for: .all)
             .scrollDismissesKeyboard(.interactively)
             .background(KestaColor.ground)
-            .animation(reduceMotion ? .kestaFade : .kesta, value: model.messages)
-            .animation(.kestaFade, value: model.isWorking)
+            .animation(.chat(reduceMotion: reduceMotion), value: model.messages)
+            .animation(.chat(reduceMotion: reduceMotion), value: model.isWorking)
+            .safeAreaBar(edge: .top) {
+                ChatHeader {
+                    EmptyView()
+                } trailing: {
+                    Menu {
+                        Button("Clear conversation", systemImage: "trash", role: .destructive) {
+                            confirmingClear = true
+                        }
+                        .disabled(model.messages.isEmpty)
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(KestaColor.ink)
+                            .frame(width: HitTarget.standard, height: HitTarget.standard)
+                            .contentShape(.circle)
+                    }
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .accessibilityLabel(Text("More"))
+                }
+            }
             .safeAreaBar(edge: .bottom) {
                 CoachComposer(model: model, focused: $composing)
             }
@@ -55,20 +83,7 @@ struct CoachView: View {
                 // Load the on-device model while the athlete types, so the answer comes sooner.
                 if isComposing { model.prewarm() }
             }
-            .navigationTitle("Coach")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("Clear conversation", systemImage: "trash", role: .destructive) {
-                            confirmingClear = true
-                        }
-                        .disabled(model.messages.isEmpty)
-                    } label: {
-                        Label("More", systemImage: "ellipsis")
-                    }
-                }
-            }
+            .toolbarVisibility(.hidden, for: .navigationBar)
             .confirmationDialog("Clear the conversation?", isPresented: $confirmingClear, titleVisibility: .visible) {
                 Button("Clear conversation", role: .destructive) {
                     withAnimation(reduceMotion ? nil : .kestaFade) { model.clear() }
@@ -86,15 +101,26 @@ struct CoachView: View {
     /// Scrolls to the newest message once it has been laid out, so it lands above the composer.
     private func scrollToEnd() {
         Task {
+            // Once after layout, and again once insertions and the answer area have settled.
             try? await Task.sleep(for: .milliseconds(50))
-            withAnimation(reduceMotion ? nil : .kesta) { position.scrollTo(edge: .bottom) }
+            scrollRequest += 1
+            try? await Task.sleep(for: .milliseconds(380))
+            scrollRequest += 1
         }
     }
+
+    private static let end = "end"
+
+}
+
+extension CoachMessage {
+    var side: ChatSide { speaker == .coach ? .coach : .athlete }
 }
 
 // MARK: - Welcome
 
-/// The empty thread: a greeting, what the coach can do, and four things to ask.
+/// The empty thread: Kai says hello and what it can do, and four things to ask sit on the
+/// athlete's side as outlines of their bubbles, ready to send.
 private struct CoachWelcome: View {
     let send: (LocalizedStringResource) -> Void
 
@@ -106,44 +132,44 @@ private struct CoachWelcome: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xLarge) {
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                Text("Good to see you. What's on your mind?")
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(KestaColor.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Text("I can see your plan, your sessions and your fitness. Ask me about any of it, or tell me what's changed and I'll fit your plan around it.")
-                    .font(.body)
-                    .foregroundStyle(KestaColor.inkMuted)
+        VStack(alignment: .trailing, spacing: 0) {
+            ChatTimestamp(date: .now)
+            ChatRow(.coach) {
+                ChatBubble(String(localized: "Good to see you. What's on your mind?"), side: .coach, hasTail: false)
             }
-            .fixedSize(horizontal: false, vertical: true)
+            ChatRow(.coach) {
+                ChatBubble(String(localized: "I can see your plan, your sessions and your fitness. Ask me about any of it, or tell me what's changed and I'll fit your plan around it."), side: .coach)
+            }
+            .padding(.top, ChatMetrics.groupGap)
 
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                GroupLabel("try asking")
+            Text("try asking")
+                .font(.unit)
+                .foregroundStyle(KestaColor.inkFaint)
+                .padding(.top, Spacing.xLarge)
+                .padding(.bottom, Spacing.small)
+                .padding(.trailing, ChatMetrics.tail + Spacing.xSmall)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .trailing, spacing: Spacing.small) {
                 ForEach(suggestions, id: \.key) { suggestion in
-                    Button {
-                        send(suggestion)
-                    } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
+                    ChatRow(.athlete) {
+                        Button {
+                            send(suggestion)
+                        } label: {
                             Text(suggestion)
-                                .font(.subheadline)
+                                .font(.subheadline.weight(.medium))
                                 .foregroundStyle(KestaColor.ink)
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                            Image(systemName: "arrow.up")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(KestaColor.inkFaint)
-                                .accessibilityHidden(true)
+                                .padding(.horizontal, Spacing.medium + Spacing.xSmall)
+                                .padding(.vertical, Spacing.small + Spacing.xxSmall)
+                                .frame(minHeight: HitTarget.standard)
+                                .overlay(RoundedRectangle(cornerRadius: ChatMetrics.bubbleRadius, style: .continuous).strokeBorder(KestaColor.hairline, lineWidth: 1))
+                                .contentShape(.rect(cornerRadius: ChatMetrics.bubbleRadius))
                         }
-                        .padding(.horizontal, Spacing.large)
-                        .padding(.vertical, Spacing.medium)
-                        .frame(maxWidth: .infinity, minHeight: HitTarget.standard, alignment: .leading)
-                        .background(KestaColor.surface, in: .rect(cornerRadius: Radius.card))
-                        .contentShape(.rect(cornerRadius: Radius.card))
+                        .buttonStyle(PressableStyle())
+                        .padding(.trailing, ChatMetrics.tail)
+                        .accessibilityHint(Text("Sends this to the coach"))
                     }
-                    .buttonStyle(PressableStyle())
-                    .accessibilityHint(Text("Sends this to the coach"))
                 }
             }
         }
@@ -153,45 +179,28 @@ private struct CoachWelcome: View {
 
 // MARK: - The thread
 
-/// The day over a run of messages, quiet and centred: "today · 09:41".
-private struct DayHeader: View {
-    let date: Date
-
-    var body: some View {
-        Text(label)
-            .font(.unit)
-            .foregroundStyle(KestaColor.inkFaint)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, Spacing.large)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    private var label: String {
-        let time = date.formatted(.dateTime.hour().minute())
-        let calendar = Calendar.current
-        let day: String
-        if calendar.isDateInToday(date) {
-            day = String(localized: "today")
-        } else if calendar.isDateInYesterday(date) {
-            day = String(localized: "yesterday")
-        } else {
-            day = date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)).lowercased()
-        }
-        return "\(day) · \(time)"
-    }
-}
-
 private struct MessageRow: View {
     let message: CoachMessage
+    let hasTail: Bool
     let model: CoachModel
 
     var body: some View {
         switch message.speaker {
         case .athlete:
-            AthleteBubble(text: message.text)
+            ChatRow(.athlete) {
+                ChatBubble(message.text, side: .athlete, hasTail: hasTail)
+                    .textSelection(.enabled)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("You: \(message.text)"))
+            }
         case .coach:
-            VStack(alignment: .leading, spacing: Spacing.medium) {
-                CoachText(text: message.text, source: message.source)
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                ChatRow(.coach) {
+                    ChatBubble(attributed: Self.styled(message.text), side: .coach, hasTail: hasTail)
+                        .textSelection(.enabled)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text("Coach Kai: \(message.text)"))
+                }
                 if let proposal = message.proposal {
                     ChangeCard(proposal: proposal, canUndo: model.canUndo(message.id)) {
                         model.apply(message.id)
@@ -200,61 +209,29 @@ private struct MessageRow: View {
                     } onUndo: {
                         model.undo(message.id)
                     }
+                    .padding(.leading, ChatMetrics.tail)
+                    .padding(.trailing, Spacing.xLarge)
                 }
-                HStack(spacing: Spacing.large) {
-                    if let source = message.source {
-                        SourceBadge(source: source)
+                if message.source != nil || model.retryableID == message.id {
+                    HStack(spacing: Spacing.large) {
+                        if let source = message.source {
+                            SourceBadge(source: source)
+                        }
+                        if model.retryableID == message.id {
+                            Button("Try again", systemImage: "arrow.clockwise", action: model.retry)
+                                .labelStyle(.titleAndIcon)
+                                .font(.numeral(.caption, weight: .medium))
+                                .foregroundStyle(KestaColor.ink)
+                                .frame(minHeight: HitTarget.standard)
+                                .contentShape(.rect)
+                                .accessibilityHint(Text("Asks the coach again"))
+                        }
                     }
-                    if model.retryableID == message.id {
-                        Button("Try again", systemImage: "arrow.clockwise", action: model.retry)
-                            .labelStyle(.titleAndIcon)
-                            .font(.numeral(.caption, weight: .medium))
-                            .foregroundStyle(KestaColor.ink)
-                            .frame(minHeight: HitTarget.standard)
-                            .contentShape(.rect)
-                            .accessibilityHint(Text("Asks the coach again"))
-                    }
+                    .padding(.leading, ChatMetrics.tail + Spacing.medium)
+                    .frame(minHeight: Spacing.large)
                 }
-                .frame(minHeight: Spacing.xLarge)
             }
         }
-    }
-}
-
-/// The athlete's words, in a quiet surface bubble on the right.
-private struct AthleteBubble: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(.body)
-            .foregroundStyle(KestaColor.ink)
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, Spacing.large)
-            .padding(.vertical, Spacing.medium)
-            .background(KestaColor.raised, in: .rect(cornerRadius: Radius.card))
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.leading, Spacing.huge)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("You: \(text)"))
-    }
-}
-
-/// The coach's words, full width with no bubble.
-private struct CoachText: View {
-    let text: String
-    let source: CoachSource?
-
-    var body: some View {
-        Text(Self.styled(text))
-            .font(.body)
-            .foregroundStyle(KestaColor.ink)
-            .lineSpacing(Spacing.xxSmall)
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityLabel(Text("Coach: \(text)"))
     }
 
     /// Inline emphasis a model may write (**bold**, *italic*); anything else stays plain.
@@ -263,40 +240,21 @@ private struct CoachText: View {
     }
 }
 
-/// What the coach is doing while it works, with a gentle shimmer.
+/// Kai's typing dots while the coach works, with what it's doing under them in small type.
 struct ThinkingLine: View {
     let activity: CoachActivity?
 
     var body: some View {
-        HStack(spacing: Spacing.small) {
-            LiveDot()
+        VStack(alignment: .leading, spacing: Spacing.xSmall) {
+            ChatRow(.coach) { TypingIndicator() }
             ShimmerText(activity?.line ?? "Thinking…")
-                .font(.subheadline)
+                .font(.footnote)
                 .contentTransition(.opacity)
                 .animation(.kestaFade, value: activity)
+                .padding(.leading, ChatMetrics.tail + Spacing.medium)
         }
-            .frame(maxWidth: .infinity, minHeight: HitTarget.standard, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.updatesFrequently)
-    }
-}
-
-/// A small signal dot that breathes while the coach works: the one live thing on screen.
-/// Still with Reduce Motion.
-private struct LiveDot: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var dim = false
-
-    var body: some View {
-        Circle()
-            .fill(KestaColor.signal)
-            .frame(width: Spacing.small, height: Spacing.small)
-            .opacity(dim ? 0.35 : 1)
-            .accessibilityHidden(true)
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true }
-            }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 }
 
@@ -343,8 +301,6 @@ private struct CoachComposer: View {
     @State private var typedBeforeListening = ""
     @State private var micProblem: LocalizedStringResource?
 
-    private static let height = HitTarget.standard + Spacing.small
-
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
             if let micProblem {
@@ -355,21 +311,16 @@ private struct CoachComposer: View {
                     .padding(.horizontal, Spacing.large)
                     .transition(.opacity)
             }
-            HStack(alignment: .bottom, spacing: 0) {
-                TextField(isListening ? "Listening…" : "Message your coach", text: $model.draft, axis: .vertical)
+            ChatComposer(canSend: model.canSend, onSend: send) {
+                TextField(isListening ? "Listening…" : "Message Coach Kai", text: $model.draft, axis: .vertical)
                     .lineLimit(1...5)
                     .font(.body)
                     .foregroundStyle(KestaColor.ink)
                     .focused(focused)
                     .padding(.vertical, Spacing.medium)
-                    .padding(.leading, Spacing.large)
-                    .frame(minHeight: Self.height)
-
+            } accessory: {
                 micButton
-                sendButton
             }
-            .padding(.trailing, Spacing.xxSmall)
-            .glassEffect(.regular, in: .rect(cornerRadius: Self.height / 2))
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         // The same side inset as the tab bar below it.
@@ -393,29 +344,13 @@ private struct CoachComposer: View {
                 .frame(width: ComposerButton.size, height: ComposerButton.size)
                 .background(isListening ? KestaColor.ink : .clear, in: .circle)
                 .symbolEffect(.pulse, options: .repeating, isActive: speech.state == .preparing)
-                .frame(width: Self.height, height: Self.height)
+                .frame(width: ChatMetrics.composerHeight, height: ChatMetrics.composerHeight)
                 .contentShape(.circle)
         }
         .buttonStyle(PressableStyle())
         .disabled(model.isWorking)
         .accessibilityLabel(isListening ? Text("Stop listening") : Text("Talk to the coach"))
         .accessibilityHint(isListening ? Text("Puts what you said in the message") : Text("Turns what you say into text, on this iPhone"))
-    }
-
-    private var sendButton: some View {
-        Button(action: send) {
-            Image(systemName: "arrow.up")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(KestaColor.ground)
-                .frame(width: ComposerButton.size, height: ComposerButton.size)
-                .background(model.canSend ? KestaColor.signal : KestaColor.inkFaint, in: .circle)
-                .frame(width: Self.height, height: Self.height)
-                .contentShape(.circle)
-        }
-        .buttonStyle(PressableStyle())
-        .disabled(!model.canSend)
-        .animation(.kestaFade, value: model.canSend)
-        .accessibilityLabel(Text("Send"))
     }
 
     private func toggleListening() {

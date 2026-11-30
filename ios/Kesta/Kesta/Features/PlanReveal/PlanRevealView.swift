@@ -3,8 +3,7 @@ import SwiftUI
 import TrainingKit
 
 /// The moment the plan appears: one big number (where you start, where the plan aims, and where
-/// the number came from), then the whole plan as rows of session shapes, the coach's reason,
-/// and this week.
+/// the number came from), the coach's reason, the first week by name, and how the block builds.
 struct PlanRevealView: View {
     let result: PlanResult
     let authorship: PlanAuthorship
@@ -19,8 +18,6 @@ struct PlanRevealView: View {
             VStack(alignment: .leading, spacing: Spacing.huge) {
                 FitnessHero(block: block)
 
-                PlanScore(weeks: block.weeks)
-
                 VStack(alignment: .leading, spacing: Spacing.large) {
                     CoachNote(text: authorship.reason, source: authorship.source)
                     ForEach(result.notes, id: \.self) { note in
@@ -30,7 +27,7 @@ struct PlanRevealView: View {
 
                 if let firstWeek {
                     VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                        Text("This week")
+                        Text("Your first week")
                             .font(.headline)
                             .foregroundStyle(KestaColor.ink)
                             .accessibilityAddTraits(.isHeader)
@@ -42,6 +39,8 @@ struct PlanRevealView: View {
                         }
                     }
                 }
+
+                HowItBuilds(weeks: block.weeks)
             }
             .screenPadding()
             .padding(.top, Spacing.large)
@@ -129,77 +128,122 @@ private struct CountingNumber: View, Animatable {
     }
 }
 
-/// The whole block as a score: one row per week, each session drawn as its shape at a width
-/// set by its length. Rows draw in once, top to bottom.
-private struct PlanScore: View {
+/// How the block builds, in words: each phase with its weeks, the sessions that define it, and
+/// how much training a week holds. Names, not shapes, so it reads at a glance.
+private struct HowItBuilds: View {
     let weeks: [PlanWeek]
-    @State private var drawn = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private struct Stage: Identifiable {
+        let phase: Phase
+        let weeks: [PlanWeek]
+        var id: Int { weeks.first?.index ?? 0 }
+    }
+
+    private var stages: [Stage] {
+        var stages: [Stage] = []
+        for week in weeks {
+            if let last = stages.last, last.phase == week.phase {
+                stages[stages.count - 1] = Stage(phase: last.phase, weeks: last.weeks + [week])
+            } else {
+                stages.append(Stage(phase: week.phase, weeks: [week]))
+            }
+        }
+        return stages
+    }
 
     var body: some View {
-        let longestWeek = max(weeks.map(\.totalSeconds).max() ?? 1, 1)
         VStack(alignment: .leading, spacing: Spacing.small) {
-            Text("\(weeks.count) weeks")
+            Text("How it builds over \(weeks.count) weeks")
                 .font(.headline)
                 .foregroundStyle(KestaColor.ink)
                 .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                ForEach(Array(weeks.enumerated()), id: \.element.id) { index, week in
-                    if index == 0 || weeks[index - 1].phase != week.phase {
-                        Text(week.phase.label)
-                            .font(.unit)
-                            .foregroundStyle(KestaColor.inkMuted)
-                            .padding(.top, index == 0 ? 0 : Spacing.small)
-                            .accessibilityHidden(true)
-                    }
-                    WeekRow(week: week, longestWeek: longestWeek, labelWidth: dynamicTypeSize.isAccessibilitySize ? nil : Spacing.xxLarge)
-                        .mask(alignment: .leading) {
-                            Rectangle().scaleEffect(x: drawn || reduceMotion ? 1 : 0, anchor: .leading)
-                        }
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.45).delay(0.9 + Double(index) * 0.07), value: drawn)
+            VStack(spacing: 0) {
+                ForEach(Array(stages.enumerated()), id: \.element.id) { index, stage in
+                    if index > 0 { Divider().overlay(KestaColor.hairline) }
+                    StageRow(phase: stage.phase, weeks: stage.weeks)
                 }
             }
         }
-        .onAppear { drawn = true }
     }
 }
 
-private struct WeekRow: View {
-    let week: PlanWeek
-    let longestWeek: Int
-    let labelWidth: CGFloat?
+private struct StageRow: View {
+    let phase: Phase
+    let weeks: [PlanWeek]
+
+    /// The phase's key sessions by name, hardest work first, without repeats.
+    private var keySessions: [String] {
+        var seen = Set<String>()
+        let sessions = weeks.flatMap(\.sessions)
+            .filter { $0.isHard || $0.benchmark != nil }
+            .sorted { $0.structure.hardSeconds > $1.structure.hardSeconds }
+        var names: [String] = []
+        for session in sessions {
+            let name = String(localized: SessionCopy.name(for: session))
+            if seen.insert(name).inserted { names.append(name) }
+            if names.count == 3 { break }
+        }
+        return names
+    }
 
     var body: some View {
-        HStack(alignment: .center, spacing: Spacing.medium) {
-            Text(verbatim: "\(week.index + 1)")
-                .font(.numeral(.subheadline))
-                .foregroundStyle(week.index == 0 ? KestaColor.ink : KestaColor.inkMuted)
-                .frame(width: labelWidth, alignment: .leading)
-            GeometryReader { proxy in
-                let gaps = Spacing.small * CGFloat(max(week.sessions.count - 1, 0))
-                let usable = max(proxy.size.width - gaps, 0) * CGFloat(week.totalSeconds) / CGFloat(longestWeek)
-                HStack(spacing: Spacing.small) {
-                    ForEach(week.sessions) { session in
-                        StructureStrip(structure: session.structure)
-                            .frame(width: max(usable * CGFloat(session.structure.totalSeconds) / CGFloat(max(week.totalSeconds, 1)), 4))
-                    }
-                }
+        let first = (weeks.first?.index ?? 0) + 1
+        let last = (weeks.last?.index ?? 0) + 1
+        let minutes = weeks.map { $0.totalSeconds / 60 }
+        let perWeek = weeks.map(\.sessions.count)
+        VStack(alignment: .leading, spacing: Spacing.xSmall) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(phase.title)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(KestaColor.ink)
+                Spacer(minLength: Spacing.small)
+                Text(first == last ? "Week \(first)" : "Weeks \(first)–\(last)")
+                    .font(.numeral(.subheadline))
+                    .foregroundStyle(KestaColor.inkMuted)
             }
-            .frame(height: 22)
-            Text(verbatim: "\(week.totalSeconds / 60)′")
+            Text(phase.purpose)
+                .font(.subheadline)
+                .foregroundStyle(KestaColor.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+            if !keySessions.isEmpty {
+                Text(ListFormatter.localizedString(byJoining: keySessions))
+                    .font(.subheadline)
+                    .foregroundStyle(KestaColor.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(range(perWeek, unit: "sessions") + " · " + range(minutes, unit: "min") + String(localized: " a week"))
                 .font(.numeral(.footnote))
                 .foregroundStyle(KestaColor.inkMuted)
-                .frame(minWidth: Spacing.huge, alignment: .trailing)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(week.isLighter
-            ? "Week \(week.index + 1), lighter: \(week.sessions.count) sessions, \(week.totalSeconds / 60) minutes."
-            : "Week \(week.index + 1): \(week.sessions.count) sessions, \(week.totalSeconds / 60) minutes."))
+        .padding(.vertical, Spacing.medium)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func range(_ values: [Int], unit: String) -> String {
+        guard let low = values.min(), let high = values.max() else { return "" }
+        let unitText = unit == "min" ? String(localized: "min") : String(localized: "sessions")
+        return low == high ? "\(low) \(unitText)" : "\(low)–\(high) \(unitText)"
     }
 }
 
 extension Phase {
+    var title: LocalizedStringResource {
+        switch self {
+        case .base: "Base"
+        case .build: "Build"
+        case .peak: "Peak"
+        }
+    }
+
+    /// What the phase does, in one plain line.
+    var purpose: LocalizedStringResource {
+        switch self {
+        case .base: "Mostly easy aerobic work, with your first intervals to learn the efforts."
+        case .build: "Harder intervals near your ceiling, where VO2 max goes up."
+        case .peak: "The hardest work of the block, to bring your fitness to its peak."
+        }
+    }
+
     /// The lowercase mono label over a phase's first week.
     var label: LocalizedStringResource {
         switch self {

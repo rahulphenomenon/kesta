@@ -170,7 +170,7 @@ struct StatRow<Content: View>: View {
     }
 }
 
-/// The primary action: a full-width ink capsule.
+/// The primary action: a full-width capsule in the signal colour, the one accent. One per screen.
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
@@ -181,7 +181,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .multilineTextAlignment(.center)
             .padding(.vertical, Spacing.small)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(KestaColor.ink.opacity(isEnabled ? 1 : 0.3), in: .capsule)
+            .background(isEnabled ? KestaColor.signal : KestaColor.ink.opacity(0.3), in: .capsule)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
             .contentShape(.capsule)

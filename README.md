@@ -78,6 +78,11 @@ The Coach tab is one long conversation with Kai, who knows your profile, your pl
 After every workout Kai looks at how it went and how it felt, tells you what that means in plain words, and adjusts what comes next. Progress tracks your VO2 max over time and labels where each number came from: a fitness test, Apple Health or an estimate.
 
 <p align="center">
+  <img src="docs/media/coach-plan-change.gif" width="300" alt="Asking Kai to move today's session to tomorrow: Kai reads the profile and sessions, then applies the change with Undo, on device">
+</p>
+<p align="center"><sub>"Can I move today's session to tomorrow?" Kai checks your plan and history, and the change is applied with Undo.</sub></p>
+
+<p align="center">
   <img src="docs/media/coach-vacation.png" width="260" alt="Kai's reply and a plan change card: away Mon 7 to Sun 13, training Wednesday, applied, with Undo">
   <img src="docs/media/kai-note.png" width="260" alt="After the workout, Kai explains how it went and what changes next">
   <img src="docs/media/plan-tab.png" width="260" alt="The Plan tab: eight weeks at a glance and a banner saying the plan changed, with Undo">

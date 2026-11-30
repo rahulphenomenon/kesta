@@ -20,23 +20,13 @@ struct DebriefView: View {
     @State private var rating: EffortRating?
     @State private var adjustment: PlanAdjustment?
     @State private var note: DebriefNote?
-    /// Set a beat after the rating, so the choice is seen landing before the bar becomes Done.
-    @State private var rated = false
     /// While a result is being typed, the bar steps aside so it can't cover the field.
     @State private var editing = false
     /// A fitness test's result has been saved, so VO2 max is up to date.
     @State private var testSaved = false
     /// Leaving a fitness test without its result: asked once, so it is never lost silently.
-    @State private var confirmingLeave: LeaveAction?
+    @State private var confirmingLeave = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// How the athlete is leaving the debrief.
-    private enum LeaveAction {
-        /// Rated, and done.
-        case done
-        /// Saved without a rating.
-        case saveUnrated
-    }
 
     /// Sessions shorter than this can be discarded instead of saved.
     static let discardableSeconds = 120
@@ -63,18 +53,9 @@ struct DebriefView: View {
                     }
                 }
 
-                if let rating, rated {
+                if rating != nil {
                     VStack(alignment: .leading, spacing: Spacing.large) {
-                        VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                            Text("how it felt")
-                                .font(.unit)
-                                .foregroundStyle(KestaColor.inkMuted)
-                            Text(rating.name)
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(KestaColor.ink)
-                        }
-                        .accessibilityElement(children: .combine)
-                        CoachNoteCard(note: note?.text, source: note?.source, adjustment: adjustment)
+                        CoachNoteCard(note: note?.text, source: note?.source, adjustment: adjustment, change: changeLine)
                         if let next = nextSession {
                             NextSessionLine(session: next)
                         }
@@ -88,7 +69,7 @@ struct DebriefView: View {
             .padding(.horizontal, Spacing.page)
             .padding(.top, Spacing.xLarge)
             .padding(.bottom, Spacing.huge)
-            .animation(reduceMotion ? nil : .kesta, value: rated)
+            .animation(reduceMotion ? nil : .kesta, value: rating)
             .animation(reduceMotion ? nil : .kestaFade, value: note?.text)
         }
         .onChange(of: note?.text) { _, value in
@@ -104,67 +85,65 @@ struct DebriefView: View {
         .onPreferenceChange(EditingFieldKey.self) { value in
             withAnimation(reduceMotion ? nil : .kestaFade) { editing = value }
         }
-        // The next step is always in the bar: rate it, then Done.
+        // The bar holds the optional rating above the one way out: Save.
         .safeAreaBar(edge: .bottom) {
             Group {
                 if editing {
                     EmptyView()
-                } else if !rated {
+                } else {
                     VStack(alignment: .leading, spacing: Spacing.medium) {
-                        Text("How did it feel?")
-                            .font(.headline)
-                            .foregroundStyle(KestaColor.ink)
-                            .accessibilityAddTraits(.isHeader)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("How did it feel?")
+                                .font(.headline)
+                                .foregroundStyle(KestaColor.ink)
+                                .accessibilityAddTraits(.isHeader)
+                            Spacer(minLength: Spacing.small)
+                            if rating == nil {
+                                Text("optional")
+                                    .font(.unit)
+                                    .foregroundStyle(KestaColor.inkMuted)
+                                    .transition(.opacity)
+                            }
+                        }
                         RatingPicker(selection: rating, enabled: rating == nil) { choice in
                             rate(choice)
                         }
-                        HStack {
-                            if record.activeSeconds < Self.discardableSeconds {
-                                // Barely started: most likely a false start, so it can go.
-                                Button("Discard") {
-                                    onDiscard()
-                                    onDone()
-                                }
-                            }
-                            Spacer()
-                            Button(record.activeSeconds < Self.discardableSeconds ? "Save" : "Save without rating") {
-                                leave(.saveUnrated)
-                            }
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(KestaColor.inkMuted)
-                        .frame(minHeight: HitTarget.standard)
-                        .disabled(rating != nil)
-                    }
-                    .transition(.opacity)
-                } else {
-                    // The note keeps writing and saves even if the athlete leaves first.
-                    VStack(alignment: .leading, spacing: Spacing.small) {
                         if needsTestResult {
                             Text("Save your test result above to update your VO2 max.")
                                 .font(.footnote)
                                 .foregroundStyle(KestaColor.inkMuted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        Button("Done") { leave(.done) }
-                            .buttonStyle(.primary)
+                        HStack(spacing: Spacing.medium) {
+                            if rating == nil, record.activeSeconds < Self.discardableSeconds {
+                                // Barely started: most likely a false start, so it can go.
+                                Button("Discard") {
+                                    onDiscard()
+                                    onDone()
+                                }
+                                .font(.subheadline)
+                                .foregroundStyle(KestaColor.inkMuted)
+                                .frame(minWidth: HitTarget.standard, minHeight: HitTarget.standard)
+                            }
+                            // The note keeps writing and saves even if the athlete leaves first.
+                            Button("Save", action: leave)
+                                .buttonStyle(.primary)
+                                .accessibilityHint(rating == nil ? Text("Saves the session without a rating") : Text("Saves the session"))
+                        }
                     }
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
+                    .transition(.opacity)
                 }
             }
             .padding(.horizontal, Spacing.page)
             .padding(.top, Spacing.small)
             .padding(.bottom, Spacing.small)
-            .animation(reduceMotion ? nil : .kesta, value: rated)
+            .animation(reduceMotion ? nil : .kesta, value: rating)
         }
         .sensoryFeedback(.success, trigger: rating)
-        .confirmationDialog("Leave without a result?", isPresented: Binding(
-            get: { confirmingLeave != nil },
-            set: { if !$0 { confirmingLeave = nil } }
-        ), titleVisibility: .visible, presenting: confirmingLeave) { action in
-            Button("Leave without a result", role: .destructive) { finish(action) }
+        .confirmationDialog("Leave without a result?", isPresented: $confirmingLeave, titleVisibility: .visible) {
+            Button("Leave without a result", role: .destructive) { finish() }
             Button("Enter the result", role: .cancel) {}
-        } message: { _ in
+        } message: {
             Text("Your VO2 max stays as it is until a test result is saved.")
         }
     }
@@ -177,24 +156,36 @@ struct DebriefView: View {
     /// A fitness test whose result hasn't been saved yet.
     private var needsTestResult: Bool { benchmark != nil && !testSaved }
 
-    /// Leaves the debrief, first asking when a test result would be left behind.
-    private func leave(_ action: LeaveAction) {
+    /// Saves and leaves, first asking when a test result would be left behind.
+    private func leave() {
         if needsTestResult {
-            confirmingLeave = action
+            confirmingLeave = true
         } else {
-            finish(action)
+            finish()
         }
     }
 
-    private func finish(_ action: LeaveAction) {
-        switch action {
-        case .done:
-            onDone()
-        case .saveUnrated:
+    /// A rated session is already saved; an unrated one is saved now. Kai reports what it
+    /// changed in the Coach thread either way.
+    private func finish() {
+        if rating == nil {
             store.complete(record)
             onKeep()
-            onDone()
         }
+        onDone()
+    }
+
+    /// What the session changed, in Kai's words, once rated: the plan change, or for a fitness
+    /// test, the VO2 max it measured and the target it set.
+    private var changeLine: String? {
+        guard rating != nil, let snapshot = store.snapshot else { return nil }
+        if benchmark != nil {
+            return testSaved
+                ? KaiLines.afterTest(record, snapshot: snapshot)
+                : String(localized: "Save your result above and I'll set your target from it.")
+        }
+        guard let done = snapshot.sessions.first(where: { $0.id == record.id }) else { return nil }
+        return KaiLines.planChange(done, block: snapshot.block)
     }
 
     /// The next planned session that isn't done yet, after this one.
@@ -213,10 +204,6 @@ struct DebriefView: View {
         withAnimation(reduceMotion ? nil : .kesta) { rating = choice }
         adjustment = store.complete(rated)
         onKeep()
-        Task {
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 550))
-            self.rated = true
-        }
         Task {
             let context = DebriefContext(
                 archetype: record.archetype,
@@ -777,27 +764,47 @@ private struct CoachNoteCard: View {
     let note: String?
     let source: CoachSource?
     let adjustment: PlanAdjustment?
+    /// What the session changed, as Kai says it. When set, it follows the note as a second
+    /// message in place of the compact summary.
+    var change: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
             HStack(alignment: .bottom, spacing: Spacing.small) {
                 CoachAvatar(size: 30)
+                    .opacity(note != nil && change != nil ? 0 : 1)
+                    .accessibilityHidden(true)
                 Group {
                     if let note {
-                        ChatBubble(note, side: .coach)
+                        ChatBubble(note, side: .coach, hasTail: change == nil)
                             .transition(.chatMessage(.coach, reduceMotion: reduceMotion))
                     } else {
-                        TypingIndicator()
+                        VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                            TypingIndicator()
+                            Text("Analyzing your workout…")
+                                .font(.footnote)
+                                .foregroundStyle(KestaColor.inkMuted)
+                                .padding(.leading, ChatMetrics.tail + Spacing.medium)
+                        }
                     }
                 }
                 Spacer(minLength: Spacing.xLarge)
+            }
+            if note != nil, let change {
+                HStack(alignment: .bottom, spacing: Spacing.small) {
+                    CoachAvatar(size: 30)
+                        .accessibilityHidden(true)
+                    ChatBubble(change, side: .coach)
+                        .transition(.chatMessage(.coach, reduceMotion: reduceMotion))
+                    Spacer(minLength: Spacing.xLarge)
+                }
             }
             VStack(alignment: .leading, spacing: Spacing.small) {
                 if let source, note != nil {
                     SourceBadge(source: source)
                 }
-                if let adjustment, let line = adjustment.summary {
+                if change == nil, let adjustment, let line = adjustment.summary {
                     Label {
                         Text(line)
                     } icon: {
@@ -811,8 +818,9 @@ private struct CoachNoteCard: View {
             .padding(.leading, 30 + Spacing.small + ChatMetrics.tail + Spacing.xSmall)
         }
         .animation(reduceMotion ? .chatFade : .chatMessage, value: note)
+        .animation(reduceMotion ? .chatFade : .chatMessage, value: change)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(note.map { Text("Coach Kai: \($0)") } ?? Text("Coach Kai is writing"))
+        .accessibilityLabel(note.map { Text("Coach Kai: \($0) \(change ?? "")") } ?? Text("Coach Kai is analyzing your workout"))
     }
 }
 

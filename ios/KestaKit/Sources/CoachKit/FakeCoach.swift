@@ -95,7 +95,7 @@ public struct FakeCoach: Coach {
             return CoachResult(value: CoachTurn(text: text), source: source, task: .answerQuestion, promptVersion: 1, attempts: attempts)
         case .edit(let edit):
             activity(.checkingChange)
-            let text = "Here's your plan with that change. The rules checked it; tap Apply to make it yours."
+            let text = "Done. The rules checked it and your plan is updated."
             return CoachResult(value: CoachTurn(text: text, edit: edit), source: source, task: .coachChat, promptVersion: 1, attempts: attempts)
         }
     }

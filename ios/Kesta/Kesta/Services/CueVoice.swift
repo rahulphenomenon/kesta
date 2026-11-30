@@ -6,7 +6,8 @@ import os
 
 /// The coach's voice for session cues: lines rendered by Gemini text-to-speech before the
 /// session starts, kept on this iPhone, and played locally mid-workout, so no cue ever waits on
-/// the network. Anything not ready is spoken by the iPhone's own voice (`CueSpeaker`).
+/// the network. A line not ready yet is spoken by the iPhone's own voice (`CueSpeaker`), and
+/// lines that finish rendering after Start are picked up as they land.
 ///
 /// Lines repeat across sessions ("Recover. Three minutes, easy."), so the cache keeps cloud
 /// requests to the lines a session hasn't heard before.
@@ -27,19 +28,25 @@ final class CueVoice {
     private(set) var files: [String: URL] = [:]
 
     /// The most new lines one session may request before it starts, a safety cap on cloud cost.
-    static let maxNewLinesPerSession = 24
+    /// A guided session says 40 to 70 distinct lines, so this covers a whole session the first
+    /// time; later sessions mostly hit the cache.
+    static let maxNewLinesPerSession = 80
     /// The most new lines a session may request in all, counting the lines a mid-session change
     /// needs (easier reps, fewer reps, straight to the cool-down).
-    static let maxNewLinesWithChanges = 40
-    /// Two at a time keeps first-time preparation quick without tripping per-minute quotas.
-    private static let parallelRequests = 2
+    static let maxNewLinesWithChanges = 110
+    /// Four at a time prepares a first session in well under a minute.
+    private static let parallelRequests = 4
+    /// Failures tolerated once the voice has answered: a single throttled request shouldn't
+    /// cost the rest of the session its voice.
+    private static let failuresAllowed = 3
 
     private let coach: any Coach
     private let voiceKey: String
     /// Lines requested from the cloud so far this session, counted against the caps.
     private var requestedCount = 0
-    /// Whether the cloud voice answered at all; once it fails, regenerating isn't tried.
+    /// Whether the cloud voice still answers; once it gives up, regenerating isn't tried.
     private var cloudWorks = true
+    private var failures = 0
     private let directory: URL
     private let logger = Logger(subsystem: "app.kesta", category: "CueVoice")
 
@@ -90,7 +97,13 @@ final class CueVoice {
         return complete
     }
 
-    /// Renders `requested` lines from the cloud, two at a time, and caches them.
+    /// The coach voice's audio for `line`, if it's ready.
+    func audio(for line: String) -> URL? { files[line] }
+
+    /// Whether any line has the coach's voice, so the session speaks with it.
+    var hasCoachVoice: Bool { !files.isEmpty }
+
+    /// Renders `requested` lines from the cloud, a few at a time, and caches them.
     private func render(_ requested: [String], total: Int?) async {
         requestedCount += requested.count
         await withTaskGroup(of: (String, Data?).self) { group in
@@ -110,9 +123,13 @@ final class CueVoice {
                         logger.notice("Couldn't cache a cue: \(String(describing: type(of: error)), privacy: .public)")
                     }
                 } else {
-                    // The first failure (offline, voice off) means the rest would fail too.
-                    queue.removeAll()
-                    cloudWorks = false
+                    // A failure before any success (offline, voice off) means the rest would
+                    // fail too; after one, a few are let through as throttling.
+                    failures += 1
+                    if files.isEmpty || failures >= Self.failuresAllowed {
+                        queue.removeAll()
+                        cloudWorks = false
+                    }
                 }
                 if let total, case .preparing = state { state = .preparing(done: files.count, of: total) }
                 next()

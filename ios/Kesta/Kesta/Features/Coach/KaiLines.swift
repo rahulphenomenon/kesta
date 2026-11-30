@@ -106,6 +106,74 @@ enum KaiLines {
         }.joined(separator: "\n\n")
     }
 
+    /// Kai's word after a session: a short well done, then plainly what it changed in the plan.
+    /// "Nice work on the 4 × 4 min. Your 4 × 4 min on Thursday has one rep fewer, 3 instead
+    /// of 4, since that one felt too hard." A fitness test reports what it measured instead.
+    static func afterSession(_ done: CompletedSession, snapshot: TrainingStore.Snapshot) -> String {
+        let record = done.record
+        let block = snapshot.block
+        if record.archetype == .benchmark {
+            return afterTest(record, snapshot: snapshot)
+        }
+        let name = inlineName(ProgressModel.planned(for: done, in: block))
+        let opening: String = if record.endedEarly {
+            String(localized: "Thanks for getting the \(name) started.")
+        } else {
+            switch record.rating {
+            case .tooHard?: String(localized: "That \(name) was a tough one, and you got through it.")
+            case .hard?: String(localized: "Solid work on the \(name).")
+            default: String(localized: "Nice work on the \(name).")
+            }
+        }
+        return "\(opening) \(planChange(done, block: block))"
+    }
+
+    /// What a session changed in the plan, as one sentence.
+    static func planChange(_ done: CompletedSession, block: TrainingBlock) -> String {
+        let record = done.record
+        guard let adjustment = done.adjustment else {
+            if record.archetype == .custom { return String(localized: "It was a workout of your own, so your plan stays as it is.") }
+            if record.rating == nil { return String(localized: "No rating this time, so your plan carries on as it is.") }
+            return String(localized: "Your plan carries on as it is.")
+        }
+        let next = block.sessions.first { $0.id == adjustment.sessionID }
+        let subject = next.map { String(localized: "Your \(inlineName($0)) \(onDay($0.date))") } ?? String(localized: "Your next one")
+        let reason = record.cutShort && record.rating != .tooHard
+            ? String(localized: "this one was cut short")
+            : String(localized: "that one felt too hard")
+        switch adjustment.kind {
+        case .asPlanned:
+            return String(localized: "\(subject) steps up as planned.")
+        case .repeatSession:
+            return String(localized: "\(subject) repeats this one instead of stepping up, since it felt hard.")
+        case .fewerReps(let from, let to):
+            return String(localized: "\(subject) has one rep fewer, \(to) instead of \(from), since \(reason).")
+        case .moreRecovery(let seconds):
+            return String(localized: "\(subject) gets \(seconds) s more rest between reps, since \(reason).")
+        }
+    }
+
+    /// A fitness test's result and what it set: "Baseline done: VO2 max 44.2. I've set your
+    /// target to 47.0 for week 8."
+    static func afterTest(_ record: SessionRecord, snapshot: TrainingStore.Snapshot) -> String {
+        let block = snapshot.block
+        let measured = snapshot.fitnessHistory?.last { estimate in
+            guard case .benchmark = estimate.source else { return false }
+            return estimate.measuredAt >= record.endedAt.addingTimeInterval(-60)
+        }
+        guard let measured else {
+            return String(localized: "Test done. No result was saved, so your VO2 max and target stay as they were.")
+        }
+        let vo2 = measured.vo2Max.formatted(.number.precision(.fractionLength(1)))
+        let target = block.targetVO2Max.formatted(.number.precision(.fractionLength(1)))
+        let week = block.weeks.count
+        let isBaseline = record.plannedSessionID != nil && block.sessions.first { $0.benchmark != nil }?.id == record.plannedSessionID
+        if isBaseline {
+            return String(localized: "Baseline done: VO2 max \(vo2). I've set your target to \(target) for week \(week).")
+        }
+        return String(localized: "Test done: VO2 max \(vo2). Your target is \(target) by week \(week).")
+    }
+
     // MARK: - Today
 
     /// One honest sentence for the top of Today.

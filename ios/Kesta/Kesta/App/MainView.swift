@@ -8,7 +8,7 @@ enum MainTab: Hashable {
     case plan
 }
 
-/// The app after onboarding: Today, Coach, Progress and Plan as peer tabs, and a session full
+/// The app after onboarding: Train, Coach, Progress and Plan as peer tabs, and a session full
 /// screen over them.
 struct MainView: View {
     let store: TrainingStore
@@ -21,7 +21,7 @@ struct MainView: View {
 
     var body: some View {
         TabView(selection: $selection) {
-            Tab("Today", systemImage: "sun.max", value: .today) {
+            Tab("Train", systemImage: "house", value: .today) {
                 TodayView(store: store, systemCheck: systemCheck)
             }
             Tab("Coach", systemImage: "bubble.left.and.text.bubble.right", value: .coach) {

@@ -148,6 +148,7 @@ final class LiveSessionModel {
     @ObservationIgnored private var replyVoice: Task<Void, Never>?
     @ObservationIgnored private var replyCollapse: Task<Void, Never>?
     @ObservationIgnored private var voiceRefresh: Task<Void, Never>?
+    @ObservationIgnored private var voicePreparation: Task<Void, Never>?
     /// Whether cues are stopped and other audio paused for talking to the coach.
     @ObservationIgnored private var holdsAudio = false
     /// A reply is on its way or being said.
@@ -205,10 +206,17 @@ final class LiveSessionModel {
     // MARK: - Controls
 
     /// Prepares the coach's voice for this session's cues while the athlete reads the start
-    /// screen. Lines not ready in time use the iPhone's voice.
+    /// screen. Preparing carries on after Start, so lines that land late still play in the coach
+    /// voice; until then the iPhone's voice reads them.
     func prepareVoice() async {
         guard let voice, audio != .off else { return }
-        await voice.prepare(spokenLines)
+        if voicePreparation == nil {
+            let lines = spokenLines
+            // Not tied to the start screen: leaving it for the session mustn't cancel the requests.
+            voicePreparation = Task { await voice.prepare(lines) }
+        }
+        await voicePreparation?.value
+        if phase != .ready { usesCoachVoice = speaker.usesCoachVoice }
     }
 
     /// Every line this session may say in the chosen audio mode, so the voice can be prepared.
@@ -259,7 +267,7 @@ final class LiveSessionModel {
     func begin() {
         guard phase == .ready else { return }
         speaker.isEnabled = audio != .off
-        if let voice { speaker.use(coachVoice: voice.files, lines: spokenLines) }
+        speaker.use(coachVoice: voice)
         usesCoachVoice = speaker.usesCoachVoice
         speaker.activate()
         // Load the on-device model now, so a mid-session line comes back quickly.
@@ -879,18 +887,13 @@ final class LiveSessionModel {
         }
     }
 
-    /// After a change, the prepared coach voice has lines for steps that no longer exist.
-    /// Prepares the new lines; until they're ready, the iPhone's voice reads the cues.
+    /// After a change, the session says lines the coach voice may not have yet. Prepares them;
+    /// until each is ready, the iPhone's voice reads it.
     private func refreshCoachVoice() {
         guard usesCoachVoice, let voice else { return }
         let lines = spokenLines
-        speaker.use(coachVoice: [:], lines: lines)
         voiceRefresh?.cancel()
-        voiceRefresh = Task { [weak self] in
-            let complete = await voice.update(lines)
-            guard let self, !Task.isCancelled, complete, self.phase == .running else { return }
-            self.speaker.use(coachVoice: voice.files, lines: self.spokenLines)
-        }
+        voiceRefresh = Task { await voice.update(lines) }
     }
 
     /// Ends the turn after a pause once there are words, or after the longest turn.
@@ -1000,7 +1003,7 @@ final class LiveSessionModel {
         }
         if !engine.isPaused { engine.pause() }
         speaker.isEnabled = audio != .off
-        if let voice { speaker.use(coachVoice: voice.files, lines: spokenLines) }
+        speaker.use(coachVoice: voice)
         usesCoachVoice = speaker.usesCoachVoice
         speaker.activate()
         startRecording(recovered: recovered)

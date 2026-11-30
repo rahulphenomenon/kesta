@@ -239,8 +239,8 @@ struct ProposeChangeTool: Tool {
     let name = "propose_plan_change"
     let description = """
         Proposes one change to the plan. Kesta's training rules check it and work out exactly what \
-        moves. If accepted, the athlete sees the changes as a card and applies them with one tap; \
-        nothing changes until then. Kinds: addMachines, removeMachines, swapMachine (one session \
+        moves. If accepted, it is applied to the plan at once and shown as a card with Undo. \
+        Kinds: addMachines, removeMachines, swapMachine (one session \
         on another machine), moveSession, away (a stretch away, with any days inside it they can \
         still train; the most valuable session of that week moves to a free day, the rest are \
         skipped, and the first hard session back is a little lighter), trainingDays, daysPerWeek, \
@@ -275,7 +275,7 @@ struct ProposeChangeTool: Tool {
                     return "- \(day): \(before) becomes \(after)"
                 }
             }
-            let text = "Accepted by the rules. Waiting for the athlete to tap Apply. What would change:\n" + lines.joined(separator: "\n")
+            let text = "Accepted by the rules and applied to the plan; the athlete can undo it. What changed:\n" + lines.joined(separator: "\n")
             ledger.record(text)
             return text
         case .failure(let refusal):
@@ -356,8 +356,8 @@ extension PromptLibrary {
         plan, history, fitness or profile.
         - To change the plan, call propose_plan_change with the one change that best does what \
         they asked, using dates from the calendar below. Kesta's rules check it. If it's accepted, \
-        the athlete sees the changes as a card and taps Apply; it is NOT applied yet. Tell them in \
-        a sentence or two what will change and why it's good training, then let them apply it. \
+        the change is applied at once and shown as a card with Undo. Tell them in a sentence or \
+        two what changed and why it's good training. \
         If it's refused, explain why plainly and offer the closest alternative.
         - If what they want is unclear, ask one short question instead of guessing.
         - You can change: machines, training days, days per week, the long-session day, the \

@@ -14,6 +14,8 @@ final class CoachModel {
     /// What the coach is doing right now, while it works. `nil` before its first step.
     private(set) var activity: CoachActivity?
     private(set) var isWorking = false
+    /// Kai is looking over a session just finished, before saying what it changed.
+    private(set) var isAnalyzing = false
     /// The message whose change was applied last, the one Undo puts back.
     private(set) var lastAppliedID: UUID?
 
@@ -36,7 +38,7 @@ final class CoachModel {
     }
 
     var canSend: Bool {
-        !isWorking && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !isWorking && !isAnalyzing && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// The thread split by day, oldest first.
@@ -67,7 +69,7 @@ final class CoachModel {
     /// Sends the draft, or `text` (a suggestion) when given.
     func send(_ text: String? = nil) {
         let words = (text ?? draft).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isWorking, !words.isEmpty else { return }
+        guard !isWorking, !isAnalyzing, !words.isEmpty else { return }
         if text == nil { draft = "" }
         let history = messages.map(\.chatTurn)
         messages.append(CoachMessage(speaker: .athlete, text: words, date: .now))
@@ -111,8 +113,14 @@ final class CoachModel {
             // what changes, from the plan as it is now.
             switch store.preview(edit, today: .now, calendar: calendar) {
             case .success(let preview):
+                // The rules accepted it, so it applies at once; the card offers Undo.
                 let changes = preview.revision.changes.map(ChangeLine.init)
-                reply.proposal = CoachProposal(edit: edit, title: KaiLines.changeTitle(changes, fallback: edit.title), changes: changes)
+                let title = KaiLines.changeTitle(changes, fallback: edit.title)
+                store.apply(preview, title: title)
+                reply.proposal = CoachProposal(edit: edit, title: title, changes: changes, state: .applied)
+                reply.text = Self.withoutApplyInvitation(reply.text)
+                lastAppliedID = reply.id
+                appliedCount += 1
             case .failure(let refusal):
                 reply.text += "\n\n" + String(localized: refusal.message)
             }
@@ -123,6 +131,13 @@ final class CoachModel {
         replyCount += 1
         save()
         AccessibilityNotification.Announcement(String(localized: "Coach: \(reply.text)")).post()
+        if let proposal = reply.proposal, proposal.state == .applied {
+            Task {
+                // Kai's confirmation follows a beat after the card, like a second message.
+                try? await Task.sleep(for: .milliseconds(700))
+                say(KaiLines.applied(proposal.changes))
+            }
+        }
     }
 
     // MARK: - Plan changes
@@ -146,6 +161,19 @@ final class CoachModel {
         save()
     }
 
+    /// The coach is told the athlete taps Apply, but accepted changes now apply at once: drops
+    /// the sentence asking them to, so the words match the card.
+    static func withoutApplyInvitation(_ text: String) -> String {
+        let pattern = /(?i)(tap|hit|press)\s+apply|apply it|if it looks right|it is not applied|isn't applied yet/
+        var kept: [String] = []
+        text.enumerateSubstrings(in: text.startIndex..., options: .bySentences) { sentence, _, _, _ in
+            guard let sentence else { return }
+            if sentence.firstMatch(of: pattern) == nil { kept.append(sentence.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
+        let joined = kept.joined(separator: " ")
+        return joined.isEmpty ? text : joined
+    }
+
     func notNow(_ id: UUID) {
         setState(.dismissed, for: id)
     }
@@ -159,7 +187,8 @@ final class CoachModel {
         guard canUndo(id) else { return }
         store.undoLastEdit()
         lastAppliedID = nil
-        setState(.pending, for: id)
+        // Put back, with Apply still there if the athlete changes their mind.
+        setState(.dismissed, for: id)
         say(KaiLines.undone)
     }
 
@@ -206,9 +235,10 @@ final class CoachModel {
     }
 
     /// A compact receipt for each session finished since the last one mentioned, with what
-    /// Kai changed mid-session and why.
+    /// Kai changed mid-session and why, then, after a moment looking it over, what the session
+    /// changed in the plan.
     private func mentionFinishedSessions() {
-        guard let snapshot = store.snapshot, !isWorking else { return }
+        guard let snapshot = store.snapshot, !isWorking, !isAnalyzing else { return }
         let finished = snapshot.sessions.sorted { $0.record.endedAt < $1.record.endedAt }
         let fresh: [CompletedSession]
         if let through = thread.receiptsThrough {
@@ -219,14 +249,33 @@ final class CoachModel {
         }
         thread.receiptsThrough = max(finished.last?.record.endedAt ?? .distantPast, thread.receiptsThrough ?? .now)
         guard !fresh.isEmpty else { return }
-        for done in fresh {
-            messages.append(CoachMessage(speaker: .coach, text: KaiLines.receipt(done, in: snapshot.block), date: .now, receiptFor: done.id))
-            if let why = KaiLines.adaptations(done.record) {
-                messages.append(CoachMessage(speaker: .coach, text: why, date: .now))
+        isAnalyzing = true
+        Task {
+            for done in fresh {
+                messages.append(CoachMessage(speaker: .coach, text: KaiLines.receipt(done, in: snapshot.block), date: .now, receiptFor: done.id))
+                if let why = KaiLines.adaptations(done.record) {
+                    messages.append(CoachMessage(speaker: .coach, text: why, date: .now))
+                }
+                replyCount += 1
+                save()
+                await waitForNote(on: done.id)
+                guard let latest = store.snapshot else { break }
+                let session = latest.sessions.first { $0.id == done.id } ?? done
+                say(KaiLines.afterSession(session, snapshot: latest))
             }
+            isAnalyzing = false
         }
-        replyCount += 1
-        save()
+    }
+
+    /// Waits while the session's debrief note is still being written, at least long enough
+    /// for the analysis to read, and never more than a few seconds.
+    private func waitForNote(on id: UUID) async {
+        let started = ContinuousClock.now
+        while ContinuousClock.now - started < .seconds(8) {
+            try? await Task.sleep(for: .milliseconds(300))
+            let written = store.snapshot?.sessions.first { $0.id == id }?.note != nil
+            if written, ContinuousClock.now - started >= .milliseconds(1600) { return }
+        }
     }
 
     /// Up to three things to ask, from the plan as it is: the next session's real effort,
@@ -256,7 +305,7 @@ final class CoachModel {
 
     /// Whether to offer the suggestions: after a line Kai wrote itself, with nothing pending.
     var showsSuggestions: Bool {
-        guard !isWorking, let last = messages.last, last.speaker == .coach, last.source == nil else { return false }
+        guard !isWorking, !isAnalyzing, let last = messages.last, last.speaker == .coach, last.source == nil else { return false }
         return !messages.contains { $0.proposal?.state == .pending }
     }
 

@@ -196,7 +196,7 @@ final class AppEnvironment {
     /// on device (or falls back to the rules' own words) and the iPhone's voice speaks.
     private static func coachConfiguration(remoteConfig: RemoteConfigService, developerSettings: DeveloperSettings, preferences: Preferences) -> CoachConfiguration {
         let values = remoteConfig.values
-        let cloudAllowed = preferences.cloudCoaching == true
+        let cloudAllowed = preferences.cloudCoaching
         return CoachConfiguration(
             cloudModel: values.cloudModel,
             fastCloudModel: values.fastCloudModel,

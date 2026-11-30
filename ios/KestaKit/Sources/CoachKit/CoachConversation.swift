@@ -84,7 +84,7 @@ public enum CoachEditSummary {
         case .setMachines, .setDays, .setDaysPerWeek, .setLongDay, .setLongestSession, .place:
             parts.append(String(localized: "I've rebuilt the rest of your plan around that, keeping your progress.", bundle: .module, comment: "Coach chat: the plan rebuilt for a new setup."))
         }
-        parts.append(String(localized: "Check it below and apply it if it looks right.", bundle: .module, comment: "Coach chat: asks the athlete to confirm a change."))
+        parts.append(String(localized: "It's in your plan now. Undo if it's not right.", bundle: .module, comment: "Coach chat: a change was applied, with Undo."))
         return parts.joined(separator: " ")
     }
 

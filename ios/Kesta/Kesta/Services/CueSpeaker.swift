@@ -4,9 +4,10 @@ import os
 /// Speaks session cues over whatever is playing, ducking music instead of stopping it
 /// (docs/PRODUCT.md §5.4).
 ///
-/// A session keeps one voice throughout, so it sounds like one coach: the prepared coach voice
-/// (`CueVoice`) only when every line is ready, otherwise the best iPhone voice installed. Lines
+/// Every line the prepared coach voice (`CueVoice`) has is played in it, including lines that
+/// finish rendering after Start; the best installed iPhone voice fills only the gaps. Lines
 /// queue rather than talk over each other; an urgent cue (a count, a new step) clears the queue.
+/// The coach's spoken reply is never cut: cues that fall due during it wait for it to end.
 @MainActor
 final class CueSpeaker: NSObject {
     private let synthesizer = AVSpeechSynthesizer()
@@ -17,21 +18,26 @@ final class CueSpeaker: NSObject {
     var isEnabled = true {
         didSet { if !isEnabled { stop() } }
     }
-    /// The coach voice's audio by line. Used only when it covers every line of the session.
-    private var prepared: [String: URL] = [:]
+    /// The coach voice, read line by line as it speaks, so lines that land late still play in it.
+    private weak var coachVoice: CueVoice?
     private let voice = CueSpeaker.bestVoice()
+    /// Utterances handed to the synthesizer and not yet finished. `isSpeaking` on the
+    /// synthesizer turns true only once speech actually starts, which is too late to rely on.
+    private var pendingUtterances: Set<ObjectIdentifier> = []
+    /// The coach's reply is playing: cues queue behind it instead of cutting in.
+    private var replying = false
 
     override init() {
         super.init()
         synthesizer.delegate = self
     }
 
-    /// Uses the coach voice for the session only if it has every line.
-    func use(coachVoice files: [String: URL], lines: [String]) {
-        prepared = lines.allSatisfy { files[$0] != nil } ? files : [:]
+    /// Speaks each line in the coach voice when it has that line.
+    func use(coachVoice voice: CueVoice?) {
+        coachVoice = voice
     }
 
-    var usesCoachVoice: Bool { !prepared.isEmpty }
+    var usesCoachVoice: Bool { coachVoice?.hasCoachVoice ?? false }
 
     func activate() {
         do {
@@ -79,11 +85,14 @@ final class CueSpeaker: NSObject {
     }
 
     /// Says the coach's reply while other audio stays paused, in `audio` if it plays, otherwise
-    /// in the iPhone's voice, and returns once it has been said.
+    /// in the iPhone's voice, and returns once it has been said. Cues due meanwhile wait.
     func sayReply(_ line: String, audio: Data?) async {
         isHeld = false
+        stop()
+        replying = true
+        defer { replying = false }
         if !(audio.map { play(audio: $0) } ?? false) {
-            say(line, urgent: true)
+            speak(line)
         }
         // Wait for the reply to finish, polling: a missed callback mustn't hold the cues forever.
         var waited: Duration = .zero
@@ -94,19 +103,41 @@ final class CueSpeaker: NSObject {
     }
 
     /// Ends the take-over: other apps' audio resumes, and cues go back to ducking over it.
+    /// Anything still speaking is let finish first: deactivating the session under it would
+    /// pause it until the session came back.
     func handBack() {
         isHeld = false
+        guard !isSpeaking else {
+            Task { [weak self] in
+                var waited: Duration = .zero
+                while let self, self.isSpeaking, !self.isHeld, waited < .seconds(15) {
+                    try? await Task.sleep(for: .milliseconds(200))
+                    waited += .milliseconds(200)
+                }
+                guard let self, !self.isHeld else { return }
+                self.handBack()
+            }
+            return
+        }
         do {
             try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         } catch {
             logger.notice("Couldn't hand audio back: \(String(describing: type(of: error)), privacy: .public)")
         }
         activate()
+        next()
     }
 
     /// Speaks `text`, after anything already being said. An urgent cue cuts in.
     func say(_ text: String, urgent: Bool = false) {
         guard isEnabled, !isHeld else { return }
+        if replying {
+            // The reply plays through; the latest urgent cue replaces what was waiting.
+            if urgent { queue.removeAll() }
+            queue.append(text)
+            drainLater()
+            return
+        }
         if urgent {
             stop()
         } else if isSpeaking {
@@ -125,6 +156,8 @@ final class CueSpeaker: NSObject {
             var waited: Duration = .zero
             while let self, !self.queue.isEmpty, !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
+                // The reply is never cut, and the take-over hands the queue on when it ends.
+                if self.replying || self.isHeld { waited = .zero; continue }
                 waited += .milliseconds(250)
                 if !self.isSpeaking || waited >= .seconds(8) {
                     waited = .zero
@@ -136,19 +169,20 @@ final class CueSpeaker: NSObject {
         }
     }
 
-    private var isSpeaking: Bool { synthesizer.isSpeaking || (player?.isPlaying ?? false) }
+    private var isSpeaking: Bool { !pendingUtterances.isEmpty || synthesizer.isSpeaking || (player?.isPlaying ?? false) }
 
     private func stop() {
         queue.removeAll()
         draining?.cancel()
         draining = nil
         synthesizer.stopSpeaking(at: .word)
+        pendingUtterances.removeAll()
         player?.stop()
         player = nil
     }
 
     private func speak(_ text: String) {
-        if let url = prepared[text], let audio = try? AVAudioPlayer(contentsOf: url) {
+        if let url = coachVoice?.audio(for: text), let audio = try? AVAudioPlayer(contentsOf: url) {
             audio.delegate = self
             player = audio
             audio.play()
@@ -158,12 +192,13 @@ final class CueSpeaker: NSObject {
             utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.02
             utterance.postUtteranceDelay = 0.15
             utterance.prefersAssistiveTechnologySettings = true
+            pendingUtterances.insert(ObjectIdentifier(utterance))
             synthesizer.speak(utterance)
         }
     }
 
     private func next() {
-        guard !isSpeaking, !queue.isEmpty else { return }
+        guard !isSpeaking, !replying, !isHeld, !queue.isEmpty else { return }
         speak(queue.removeFirst())
     }
 
@@ -182,7 +217,16 @@ final class CueSpeaker: NSObject {
 
 extension CueSpeaker: AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.next() }
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor in
+            self.pendingUtterances.remove(id)
+            self.next()
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor in self.pendingUtterances.remove(id) }
     }
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {

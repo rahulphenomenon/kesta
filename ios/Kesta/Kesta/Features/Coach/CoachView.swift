@@ -32,7 +32,11 @@ struct CoachView: View {
                             .padding(.top, ChatMetrics.turnGap + Spacing.small)
                             .transition(.opacity)
                     }
-                    if model.isWorking {
+                    if model.isAnalyzing {
+                        ThinkingLine(activity: nil, label: "Analyzing your workout…")
+                            .padding(.top, ChatMetrics.groupGap)
+                            .transition(.chatMessage(.coach, reduceMotion: reduceMotion))
+                    } else if model.isWorking {
                         ThinkingLine(activity: model.activity)
                             .padding(.top, model.messages.last?.speaker == .coach ? ChatMetrics.groupGap : ChatMetrics.turnGap)
                             .transition(.chatMessage(.coach, reduceMotion: reduceMotion))
@@ -53,6 +57,7 @@ struct CoachView: View {
             .background(KestaColor.ground)
             .animation(.chat(reduceMotion: reduceMotion), value: model.messages)
             .animation(.chat(reduceMotion: reduceMotion), value: model.isWorking)
+            .animation(.chat(reduceMotion: reduceMotion), value: model.isAnalyzing)
             .safeAreaBar(edge: .top) {
                 ChatHeader {
                     EmptyView()
@@ -79,6 +84,7 @@ struct CoachView: View {
             .onChange(of: model.messages.count) { scrollToEnd() }
             .onAppear { model.appeared() }
             .onChange(of: model.isWorking) { scrollToEnd() }
+            .onChange(of: model.isAnalyzing) { scrollToEnd() }
             .onChange(of: composing) { _, isComposing in
                 // Load the on-device model while the athlete types, so the answer comes sooner.
                 if isComposing { model.prewarm() }
@@ -241,11 +247,13 @@ private struct ReceiptShape: View {
 /// Kai's typing dots while the coach works, with what it's doing under them in small type.
 struct ThinkingLine: View {
     let activity: CoachActivity?
+    /// A fixed line in place of the coach's live activity.
+    var label: LocalizedStringResource?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xSmall) {
             ChatRow(.coach) { TypingIndicator() }
-            ShimmerText(activity?.line ?? "Thinking…")
+            ShimmerText(label ?? activity?.line ?? "Thinking…")
                 .font(.footnote)
                 .contentTransition(.opacity)
                 .animation(.kestaFade, value: activity)
@@ -330,6 +338,17 @@ private struct CoachComposer: View {
             model.draft = [typedBeforeListening, heard].filter { !$0.isEmpty }.joined(separator: " ")
         }
         .onDisappear { speech.cancel() }
+        .task(id: speech.state) {
+            // Sends by itself once the athlete stops talking, as the mid-session panel does.
+            guard speech.state == .listening else { return }
+            while !Task.isCancelled, speech.state == .listening {
+                try? await Task.sleep(for: .milliseconds(200))
+                if let silence = speech.silence, silence >= LiveSessionModel.endOfTurn {
+                    finishDictation()
+                    return
+                }
+            }
+        }
         .task(id: ComposeRequest.shared.count) {
             // Another tab asked to talk to Kai: focus the field once the tab switch settles.
             guard ComposeRequest.shared.pending else { return }
@@ -358,18 +377,23 @@ private struct CoachComposer: View {
         .buttonStyle(PressableStyle())
         .disabled(model.isWorking)
         .accessibilityLabel(isListening ? Text("Stop listening") : Text("Talk to the coach"))
-        .accessibilityHint(isListening ? Text("Puts what you said in the message") : Text("Turns what you say into text, on this iPhone"))
+        .accessibilityHint(isListening ? Text("Sends what you said to the coach") : Text("Turns what you say into text, on this iPhone"))
+    }
+
+    /// Stops listening and sends what was heard, with anything typed before it.
+    private func finishDictation() {
+        Task {
+            let heard = await speech.stop()
+            guard !heard.isEmpty else { return }
+            model.draft = [typedBeforeListening, heard].filter { !$0.isEmpty }.joined(separator: " ")
+            model.send()
+        }
     }
 
     private func toggleListening() {
         micProblem = nil
         if isListening {
-            Task {
-                let heard = await speech.stop()
-                if !heard.isEmpty {
-                    model.draft = [typedBeforeListening, heard].filter { !$0.isEmpty }.joined(separator: " ")
-                }
-            }
+            finishDictation()
         } else {
             typedBeforeListening = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
             Task {

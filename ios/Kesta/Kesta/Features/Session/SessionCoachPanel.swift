@@ -106,16 +106,21 @@ struct SessionCoachContent: View {
 
     // MARK: - Header
 
+    /// Kai's picture and name, what Kai is doing, and the one close button.
     private var header: some View {
         HStack(alignment: .center, spacing: Spacing.medium) {
-            Text("Coach")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(KestaColor.ink)
-                .accessibilityAddTraits(.isHeader)
-            Text(stateLabel)
-                .font(.unit)
-                .foregroundStyle(KestaColor.inkMuted)
-                .contentTransition(.opacity)
+            CoachAvatar(size: 40)
+            VStack(alignment: .leading, spacing: Spacing.xxSmall) {
+                Text("Coach Kai")
+                    .font(.headline)
+                    .foregroundStyle(KestaColor.ink)
+                Text(stateLabel)
+                    .font(.unit)
+                    .foregroundStyle(talk == .listening && !isPreparing ? KestaColor.signal : KestaColor.inkMuted)
+                    .contentTransition(.opacity)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
             Spacer(minLength: Spacing.small)
             if talk == .listening {
                 Button("Type instead") {
@@ -124,13 +129,13 @@ struct SessionCoachContent: View {
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(KestaColor.inkMuted)
-                .frame(minHeight: HitTarget.session)
+                .frame(minHeight: HitTarget.standard)
                 .contentShape(.rect)
             }
             Button(action: actions.close) {
                 Image(systemName: "xmark")
-                    .font(.body.weight(.medium))
-                    .frame(width: HitTarget.standard + Spacing.small, height: HitTarget.standard + Spacing.small)
+                    .font(.body.weight(.semibold))
+                    .frame(width: HitTarget.standard - Spacing.small, height: HitTarget.standard - Spacing.small)
             }
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)
@@ -140,7 +145,7 @@ struct SessionCoachContent: View {
 
     private var stateLabel: LocalizedStringResource {
         switch talk {
-        case .idle, .composing: ""
+        case .idle, .composing: "session keeps running"
         case .listening: isPreparing ? "starting" : "listening"
         case .thinking: "thinking"
         case .replied: "replied"
@@ -163,25 +168,21 @@ struct SessionCoachContent: View {
                 .accessibilityLabel(transcript.isEmpty ? Text("Listening. Say how it's going.") : Text("You said: \(transcript)"))
                 .accessibilityAddTraits(.updatesFrequently)
             QuickReplies(tell: actions.tell)
-            HStack(spacing: Spacing.medium) {
-                Button("Cancel", action: actions.close)
-                    .buttonStyle(.secondary)
-                    .frame(minHeight: HitTarget.session)
-                Button(action: actions.send) {
-                    Label("Send", systemImage: "arrow.up")
-                        .frame(minHeight: HitTarget.session - Spacing.small)
-                }
-                .buttonStyle(.primary)
-                .disabled(transcript.isEmpty)
-                .accessibilityHint(Text("Sends what you said to your coach. It also sends after a short pause."))
+            Button(action: actions.send) {
+                Label("Send", systemImage: "arrow.up")
+                    .frame(minHeight: HitTarget.session - Spacing.small)
             }
+            .buttonStyle(.primary)
+            .disabled(transcript.isEmpty)
+            .accessibilityHint(Text("Sends what you said to your coach. It also sends after a short pause."))
         }
     }
 
     // MARK: - Composing
 
     private func composing(note: LiveSessionModel.ComposeNote?) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.xLarge) {
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(alignment: .leading, spacing: Spacing.large) {
             if let note {
                 Text(noteText(note))
                     .font(.subheadline)
@@ -189,24 +190,26 @@ struct SessionCoachContent: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             QuickReplies(tell: actions.tell)
-            HStack(alignment: .bottom, spacing: Spacing.medium) {
-                TextField("Tell your coach", text: $draft, axis: .vertical)
-                    .font(.title3)
+            ChatComposer(canSend: !empty, onSend: sendDraft) {
+                TextField("Tell Kai how it's going", text: $draft, axis: .vertical)
+                    .font(.body)
                     .foregroundStyle(KestaColor.ink)
                     .lineLimit(1...3)
                     .focused($typing)
                     .submitLabel(.send)
                     .onSubmit(sendDraft)
-                    .padding(.horizontal, Spacing.large)
-                    .padding(.vertical, Spacing.medium)
-                    .frame(minHeight: HitTarget.session)
-                    .background(KestaColor.raised, in: .rect(cornerRadius: Radius.card))
-                if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, canListen(note) {
-                    roundButton(symbol: "mic.fill", label: "Speak instead", prominent: false, action: actions.listen)
-                } else {
-                    let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    roundButton(symbol: "arrow.up", label: "Send", prominent: !empty, action: sendDraft)
-                        .disabled(empty)
+                    .padding(.vertical, Spacing.small)
+            } accessory: {
+                if empty, canListen(note) {
+                    Button(action: actions.listen) {
+                        Image(systemName: "mic.fill")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(KestaColor.inkMuted)
+                            .frame(width: ChatMetrics.composerHeight - Spacing.small, height: ChatMetrics.composerHeight)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(PressScale())
+                    .accessibilityLabel(Text("Speak instead"))
                 }
             }
         }
@@ -243,47 +246,26 @@ struct SessionCoachContent: View {
         }
     }
 
-    private func roundButton(symbol: String, label: LocalizedStringResource, prominent: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(prominent ? KestaColor.ground : KestaColor.ink)
-                .frame(width: HitTarget.session, height: HitTarget.session)
-                .background(prominent ? KestaColor.signal : KestaColor.raised, in: .circle)
-                .contentShape(.circle)
-        }
-        .buttonStyle(PressScale())
-        .accessibilityLabel(Text(label))
-    }
-
     // MARK: - Thinking
 
     private func thinking(said: String) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.xLarge) {
-            SaidLine(text: said)
-            HStack(spacing: Spacing.medium) {
-                ThinkingDots()
-                Text("Thinking it over")
-                    .font(.headline)
-                    .foregroundStyle(KestaColor.inkMuted)
-            }
-            .frame(minHeight: HitTarget.session)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Your coach is thinking"))
+        VStack(alignment: .leading, spacing: ChatMetrics.turnGap) {
+            ChatRow(.athlete) { ChatBubble(said, side: .athlete) }
+                .accessibilityLabel(Text("You said: \(said)"))
+            KaiRow { TypingIndicator() }
         }
     }
 
     // MARK: - Reply
 
     private func replied(_ exchange: LiveSessionModel.CoachExchange) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.xLarge) {
-            SaidLine(text: exchange.said)
-            VStack(alignment: .leading, spacing: Spacing.medium) {
-                Text(exchange.reply)
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(KestaColor.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: ChatMetrics.turnGap) {
+            ChatRow(.athlete) { ChatBubble(exchange.said, side: .athlete) }
+                .accessibilityLabel(Text("You said: \(exchange.said)"))
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                KaiRow { ChatBubble(exchange.reply, side: .coach) }
                 SourceBadge(source: exchange.source)
+                    .padding(.leading, KaiRowMetrics.indent)
             }
             .accessibilityElement(children: .combine)
 
@@ -294,11 +276,27 @@ struct SessionCoachContent: View {
                     .accessibilityHidden(true)
             }
             .padding(Spacing.large)
-            .background(KestaColor.raised, in: .rect(cornerRadius: Radius.card))
+            .background(KestaColor.raised.opacity(0.6), in: .rect(cornerRadius: Radius.card))
+            .padding(.top, Spacing.small)
+        }
+    }
+}
 
-            Button("Done", action: actions.close)
-                .buttonStyle(.secondary)
-                .frame(minHeight: HitTarget.session)
+/// A message from Kai: the small avatar at the bottom left, then the bubble.
+enum KaiRowMetrics {
+    static let avatar: CGFloat = 28
+    /// How far the bubble's text sits in from the row's edge, to line things up under it.
+    static let indent: CGFloat = avatar + Spacing.small + ChatMetrics.tail + Spacing.medium
+}
+
+struct KaiRow<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: Spacing.small) {
+            CoachAvatar(size: KaiRowMetrics.avatar)
+            content
+            Spacer(minLength: Spacing.xLarge)
         }
     }
 }
@@ -329,7 +327,7 @@ private struct QuickReplies: View {
                         .minimumScaleFactor(0.8)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, Spacing.small)
-                        .frame(maxWidth: .infinity, minHeight: HitTarget.session)
+                        .frame(maxWidth: .infinity, minHeight: HitTarget.standard + Spacing.medium)
                         .background(KestaColor.raised, in: .capsule)
                         .contentShape(.capsule)
                 }
@@ -337,27 +335,6 @@ private struct QuickReplies: View {
                 .accessibilityHint(Text("Tells your coach"))
             }
         }
-    }
-}
-
-/// What the athlete said, quoted small above the coach's answer.
-private struct SaidLine: View {
-    let text: String
-
-    var body: some View {
-        HStack(alignment: .top, spacing: Spacing.medium) {
-            Capsule()
-                .fill(KestaColor.hairline)
-                .frame(width: 2)
-            Text(text)
-                .font(.title3)
-                .foregroundStyle(KestaColor.inkMuted)
-                .lineLimit(3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("You said: \(text)"))
     }
 }
 
@@ -406,34 +383,6 @@ struct CoachWaveform: View {
     }
 }
 
-/// Three dots breathing in turn while the coach thinks. Still with Reduce Motion.
-private struct ThinkingDots: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(spacing: Spacing.small) {
-            ForEach(0..<3, id: \.self) { index in
-                if reduceMotion {
-                    dot
-                } else {
-                    dot.phaseAnimator([0.25, 1]) { view, opacity in
-                        view.opacity(opacity)
-                    } animation: { _ in
-                        .easeInOut(duration: 0.7).delay(Double(index) * 0.2)
-                    }
-                }
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    private var dot: some View {
-        Circle()
-            .fill(KestaColor.ink)
-            .frame(width: Spacing.small + Spacing.xSmall, height: Spacing.small + Spacing.xSmall)
-    }
-}
-
 extension AdaptationChange {
     /// What the change does to the rest of the session, in a few words.
     var summary: LocalizedStringResource {
@@ -465,7 +414,7 @@ private func previewPanel(_ talk: LiveSessionModel.CoachTalk, transcript: String
         progress: 0.3,
         actions: .preview
     )
-    .background(KestaColor.surface)
+    .background(KestaColor.raised)
     .preferredColorScheme(.dark)
 }
 

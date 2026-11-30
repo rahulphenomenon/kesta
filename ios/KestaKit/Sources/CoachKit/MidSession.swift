@@ -229,6 +229,8 @@ enum MidSessionRules {
             String(localized: "We'll drop the last few reps and keep the quality high.", bundle: .module, comment: "Coach mid-session: fewer reps.")
         case .coolDownNow?:
             String(localized: "No more hard work today, so ease into your cool-down. If it's sharp or getting worse, stop.", bundle: .module, comment: "Coach mid-session: straight to the cool-down because something hurts.")
+        case nil where (trigger == .tooHard || trigger == .feelingOff) && TrainingRules.workRepsLeft(in: request.steps, after: request.currentIndex) == 0:
+            String(localized: "This is the last of the hard work, so ease off a touch if you need to. The cool-down is next.", bundle: .module, comment: "Coach mid-session: too hard on the last rep, with nothing left to change.")
         case nil where trigger != nil && !request.canAdapt:
             String(localized: "The session has had all the changes it can take, so skip a step or end whenever you need.", bundle: .module, comment: "Coach mid-session: no more changes allowed.")
         case nil:
@@ -262,6 +264,9 @@ enum MidSessionRules {
 
     static func template(trigger: AdaptationTrigger?, change: AdaptationChange?, request: MidSessionRequest) -> String {
         guard let trigger, let change else {
+            if trigger == .tooHard || trigger == .feelingOff, TrainingRules.workRepsLeft(in: request.steps, after: request.currentIndex) == 0 {
+                return changeSentence(trigger: trigger, change: nil, request: request)
+            }
             // Only a report that asked for a change hits the limit; feeling good never does.
             if trigger != nil, !request.canAdapt {
                 return String(localized: "You've had all the changes one session can take. Skip a step or end whenever you need.", bundle: .module, comment: "Coach reply mid-session when no more changes are allowed.")

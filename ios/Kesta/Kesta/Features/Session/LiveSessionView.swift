@@ -101,6 +101,9 @@ struct LiveSessionView: View {
     @Environment(AppEnvironment.self) private var environment
     /// The coach sheet's height follows its content.
     @State private var coachHeight: CGFloat = 420
+    /// Just after the coach panel closes, the tiles ignore taps for a moment, so a tap meant
+    /// for the panel can't land on Pause as it slides away.
+    @State private var tilesResting = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -141,11 +144,18 @@ struct LiveSessionView: View {
             .scrollBounceBehavior(.basedOnSize)
             .presentationDetents([.height(coachHeight)])
             .presentationDragIndicator(.hidden)
-            .presentationBackground(KestaColor.surface)
             .presentationBackgroundInteraction(.enabled)
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
         .onAppear { model.attach(speech: environment.speech) }
+        .onChange(of: model.coachTalk.isOpen) { _, open in
+            guard !open else { return }
+            tilesResting = true
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                tilesResting = false
+            }
+        }
     }
 
     /// The coach sheet is open while there's a conversation; closing it ends listening.
@@ -176,7 +186,7 @@ struct LiveSessionView: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.body.weight(.medium))
-                    .frame(width: HitTarget.session, height: HitTarget.session)
+                    .frame(width: closeSize, height: closeSize)
             }
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)
@@ -192,6 +202,11 @@ struct LiveSessionView: View {
         .tint(KestaColor.ink)
         .padding(.horizontal, Spacing.large)
         .padding(.top, Spacing.small)
+    }
+
+    /// The close button: a standard size before the start, and big while running, mid-rep.
+    private var closeSize: CGFloat {
+        model.phase == .running ? HitTarget.session : HitTarget.standard - Spacing.medium
     }
 
     private var controls: some View {
@@ -220,6 +235,7 @@ struct LiveSessionView: View {
         }
         .padding(.horizontal, Spacing.page)
         .padding(.bottom, Spacing.large)
+        .allowsHitTesting(!tilesResting)
     }
 }
 
@@ -267,6 +283,7 @@ private struct ReadyView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .safeAreaBar(edge: .bottom) {
             Button("Start") { model.begin() }
                 .buttonStyle(.primary)
@@ -491,7 +508,7 @@ private struct VoiceStatus: View {
             StatusValue(title: "coach voice", symbol: "cloud")
         case .partial:
             // One voice per session: the coach voice only when every line is ready.
-            StatusValue(title: "iPhone voice", detail: "The coach voice is used once every line of a session is ready.", symbol: "iphone")
+            StatusValue(title: "iPhone voice", detail: "Kai's voice takes over once it's ready.", symbol: "iphone")
         }
     }
 }
@@ -727,21 +744,18 @@ private struct HeartAlertCard: View {
     }
 }
 
+/// What Kai just said about the session: a small message with Kai's picture, and what wrote it.
 private struct AnnouncementView: View {
     let announcement: LiveSessionModel.Announcement
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
-            Text(announcement.line)
-                .font(.headline)
-                .foregroundStyle(KestaColor.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            KaiRow { ChatBubble(announcement.line, side: .coach) }
             if let source = announcement.source {
                 SourceBadge(source: source)
+                    .padding(.leading, KaiRowMetrics.indent)
             }
         }
-        .card()
-        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(KestaColor.inkMuted))
         .accessibilityElement(children: .combine)
     }
 }

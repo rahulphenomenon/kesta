@@ -70,6 +70,7 @@ The athlete can change machines, days, days a week, the long day and the longest
 - No hard session moves next to another, across the edit too.
 - Intervals never go to swimming or walking, and a fitness test stays on a machine its protocol allows.
 - Missed days are skipped, never stacked later (§4, missed sessions).
+- **Time away with free days** ("on vacation next week, I can only train Wednesday"): every session in the stretch is skipped except on the free days. Each free day gets the most valuable session near it: a fitness test, then the hard session with the most hard work, then the long session, then an easy one. A hard session only goes where it keeps a clear day from other hard days and tests; otherwise the next in line goes there. When the stretch takes out more than one session, the first hard session after it has one rep fewer, so the athlete eases back in.
 
 The model only proposes one of these edits; the rules decide, and the athlete sees the change before it applies, with Undo.
 
@@ -115,8 +116,13 @@ Weeks with a fitness test are **measurement weeks**: the test counts toward the 
 |---|---|
 | HR above the zone ceiling + 5 bpm for over 60 s in a work rep | Next reps shortened by 25% or one rep removed |
 | HR not below about 75% HRmax by the end of a recovery | Recovery +30–60 s |
-| User taps *Too hard* | One of the above, the user's choice of "shorter reps" or "more rest" |
-| User taps *Feeling strong* (P1) | No intensity increase mid-session. It's logged for post-session progression instead. |
+| The athlete tells the coach it's too hard | Shorter reps (25%), a minute more rest, or each remaining rep one effort level easier |
+| The athlete tells the coach they're off today (poor sleep, stress, tired) | Each remaining rep one effort level easier (never below steady), shorter reps, or the last third of the reps dropped |
+| The athlete says something hurts | No more hard work: straight to the cool-down, and "if it's sharp or getting worse, stop". Allowed past the two-change limit |
+| The athlete says they feel unwell, or uses danger words (dizzy, faint, chest pain, can't breathe), whatever a model reads | Straight to the cool-down, and the coach says to stop completely and get help if it's serious. Always the same wording, from code |
+| The athlete feels good or wants more | No change. Nothing ever makes a session harder mid-session |
+
+A model reads what the athlete said and picks one of the changes the rules allow for it; code applies it and says what changed. Every report except feeling good counts as cutting the session short, so the next similar session steps back (§4).
 
 ## 5. Benchmarks and VO2 max estimation
 

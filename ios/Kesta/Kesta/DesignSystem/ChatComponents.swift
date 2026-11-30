@@ -302,7 +302,8 @@ struct CoachAvatar: View {
     var size: CGFloat
 
     var body: some View {
-        // Kai's face on an iMessage-style contact circle: a soft grey gradient, lighter at the top.
+        // Kai's face on an iMessage-style contact circle: a warm peach-to-coral gradient, lighter
+        // at the top, so the bear reads on the dark ground and ties to the brand red.
         Image("CoachAvatar")
             .resizable()
             .scaledToFit()
@@ -311,7 +312,7 @@ struct CoachAvatar: View {
             .frame(width: size, height: size)
             .background(
                 LinearGradient(
-                    colors: [Color(red: 0.66, green: 0.68, blue: 0.73), Color(red: 0.45, green: 0.47, blue: 0.52)],
+                    colors: [Color(red: 1.0, green: 0.80, blue: 0.68), Color(red: 1.0, green: 0.50, blue: 0.45)],
                     startPoint: .top, endPoint: .bottom
                 ),
                 in: .circle

@@ -302,10 +302,20 @@ struct CoachAvatar: View {
     var size: CGFloat
 
     var body: some View {
+        // Kai's face on an iMessage-style contact circle: a soft grey gradient, lighter at the top.
         Image("CoachAvatar")
             .resizable()
-            .scaledToFill()
+            .scaledToFit()
+            .padding(size * 0.1)
+            .offset(y: size * 0.03)
             .frame(width: size, height: size)
+            .background(
+                LinearGradient(
+                    colors: [Color(red: 0.66, green: 0.68, blue: 0.73), Color(red: 0.45, green: 0.47, blue: 0.52)],
+                    startPoint: .top, endPoint: .bottom
+                ),
+                in: .circle
+            )
             .clipShape(.circle)
             .overlay(Circle().strokeBorder(KestaColor.ink.opacity(0.08), lineWidth: 1))
             .shadow(color: KestaColor.ground.opacity(0.6), radius: Spacing.small, y: Spacing.xxSmall)

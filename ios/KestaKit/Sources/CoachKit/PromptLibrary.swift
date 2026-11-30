@@ -129,7 +129,7 @@ enum PromptLibrary {
         return lines.joined(separator: "\n")
     }
 
-    private static func goalText(_ frame: PlanFrame) -> String {
+    static func goalText(_ frame: PlanFrame) -> String {
         switch frame.goal {
         case .getFitter: "get fitter"
         case .trainForEvent: frame.weeksToEvent.map { "train for an event in \($0) weeks" } ?? "train for an event"

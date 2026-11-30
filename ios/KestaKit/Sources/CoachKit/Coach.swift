@@ -26,6 +26,15 @@ public protocol Coach: Sendable {
     /// request isn't one Kesta can make. On-device first. Falls back to `nil`.
     func interpretPlanEdit(_ request: PlanEditRequest) async -> CoachResult<PlanEdit?>
 
+    /// The athlete's words mid-session ("I slept badly", "my knee hurts"): what they mean, the
+    /// change the rules allow for it, and what the coach says back. Gemini first, the on-device
+    /// model when there's no signal, then keyword rules. Danger words always end the hard work.
+    func respondMidSession(_ request: MidSessionRequest) async -> CoachResult<MidSessionResponse>
+
+    /// A message in the Coach tab: an answer from the plan's facts, or one plan edit for the
+    /// rules to check and the athlete to preview. On-device first.
+    func chat(_ request: CoachChatRequest) async -> CoachResult<CoachChatReply>
+
     /// A spoken cue rendered by Gemini text-to-speech, as WAV audio. `nil` when the cloud voice
     /// is off, offline, or the request fails: the caller then speaks with the iPhone's voice.
     /// Each call is one cloud request, so callers cache the result.

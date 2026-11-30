@@ -98,7 +98,42 @@ public final class FirebaseCoach: Coach {
         )
     }
 
+    public func respondMidSession(_ request: MidSessionRequest) async -> CoachResult<MidSessionResponse> {
+        let result = await run(
+            PromptLibrary.midSession(request),
+            generating: MidSessionOutput.self,
+            validate: { output -> MidSessionOutput? in output },
+            fallback: nil
+        )
+        return CoachResult(
+            value: MidSessionRules.response(for: result.value, request: request),
+            source: result.source,
+            task: .midSession,
+            promptVersion: result.promptVersion,
+            attempts: result.attempts
+        )
+    }
+
+    public func chat(_ request: CoachChatRequest) async -> CoachResult<CoachChatReply> {
+        let edit = await interpretPlanEdit(request.planEdit, allowsQuestions: true)
+        if let value = edit.value {
+            return CoachResult(value: .edit(value), source: edit.source, task: .interpretEdit, promptVersion: edit.promptVersion, attempts: edit.attempts)
+        }
+        let prompt = PromptLibrary.answerQuestion(request)
+        let hasEvent = request.profile.eventDate != nil
+        return await run(
+            prompt,
+            generating: CoachAnswerOutput.self,
+            validate: { CoachAnswers.validated($0, facts: prompt.text, hasEvent: hasEvent).map(CoachChatReply.answer) },
+            fallback: .answer(CoachAnswers.fallback)
+        )
+    }
+
     public func interpretPlanEdit(_ request: PlanEditRequest) async -> CoachResult<PlanEdit?> {
+        await interpretPlanEdit(request, allowsQuestions: false)
+    }
+
+    private func interpretPlanEdit(_ request: PlanEditRequest, allowsQuestions: Bool) async -> CoachResult<PlanEdit?> {
         // Two small steps read better on device than one wide form: the kind, then its details.
         let kind = await run(
             PromptLibrary.interpretEditKind(request),
@@ -111,7 +146,7 @@ public final class FirebaseCoach: Coach {
         }
         let prompt = PromptLibrary.interpretEditDetails(request, kind: kind.value)
         switch kind.value {
-        case .unclear:
+        case .unclear, .question:
             return answer(nil)
         case .addMachines, .removeMachines:
             return await details(prompt, MachinesOutput.self, kind: kind.value, request: request)
@@ -284,6 +319,9 @@ public final class FirebaseCoach: Coach {
     private func timeout(for task: CoachTask, route: ModelRoute, configuration: CoachConfiguration) -> Duration {
         switch (task, route) {
         case (.adaptInSession, .onDevice): configuration.adaptBudget
+        // The athlete is mid-rep, waiting: a slow cloud answer hands over to the device.
+        case (.midSession, .cloud): .seconds(6)
+        case (.midSession, .onDevice): .seconds(10)
         // The first on-device request after launch also loads the model.
         case (_, .onDevice): .seconds(20)
         // The athlete watches the plan being built; a stalled request falls back quickly.

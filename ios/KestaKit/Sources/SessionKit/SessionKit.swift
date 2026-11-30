@@ -259,6 +259,8 @@ public struct AdaptationMonitor: Codable, Sendable {
         case .heartRateHigh: .shortenReps(percent: TrainingRules.shortenRepsPercent)
         case .slowRecovery: .extendRecovery(seconds: TrainingRules.slowRecoveryExtraSeconds)
         case .tooHard: .shortenReps(percent: TrainingRules.shortenRepsPercent)
+        case .feelingOff: .easeEffort
+        case .pain, .unwell: .coolDownNow
         }
     }
 }

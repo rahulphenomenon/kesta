@@ -440,6 +440,13 @@ extension PlanEdit {
             return String(localized: "Move \(from.formatted(day)) to \(to.formatted(day))")
         case .place(let session, let date):
             return String(localized: "\(String(localized: SessionCopy.name(for: session))) on \(date.formatted(day))")
+        case .away(let from, let through, let free):
+            let away = Calendar.current.isDate(from, inSameDayAs: through)
+                ? String(localized: "Away \(from.formatted(day))")
+                : String(localized: "Away \(from.formatted(day)) – \(through.formatted(day))")
+            guard !free.isEmpty else { return away }
+            let days = ListFormatter.localizedString(byJoining: free.sorted().map { $0.formatted(.dateTime.weekday(.wide)) })
+            return String(localized: "\(away), training \(days)")
         case .skip(let from, let through):
             return Calendar.current.isDate(from, inSameDayAs: through)
                 ? String(localized: "Away \(from.formatted(day))")

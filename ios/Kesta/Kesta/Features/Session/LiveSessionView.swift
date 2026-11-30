@@ -973,6 +973,9 @@ extension AdaptationChange {
         switch self {
         case .shortenReps(let percent): "Remaining reps \(percent)% shorter"
         case .extendRecovery(let seconds): "+\(seconds) s rest between reps"
+        case .easeEffort: "Remaining reps one level easier"
+        case .dropReps(let count): "\(count) fewer reps"
+        case .coolDownNow: "Cool down now"
         }
     }
 }

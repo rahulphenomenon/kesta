@@ -11,6 +11,20 @@ public enum AdaptationTrigger: String, Codable, Sendable {
     case slowRecovery
     /// The athlete said the session is too hard.
     case tooHard
+    /// The athlete told the coach they're off today: poor sleep, stress, tired or heavy legs.
+    case feelingOff
+    /// The athlete told the coach something hurts, such as an old injury flaring up.
+    case pain
+    /// The athlete told the coach they feel unwell: dizzy, faint, sick or short of breath.
+    case unwell
+
+    /// Whether the athlete raised it, rather than a heart-rate reading.
+    public var isAthleteReport: Bool {
+        switch self {
+        case .heartRateHigh, .slowRecovery: false
+        case .tooHard, .feelingOff, .pain, .unwell: true
+        }
+    }
 }
 
 /// A change to the remaining intervals of a live session.
@@ -19,6 +33,12 @@ public enum AdaptationChange: Hashable, Codable, Sendable {
     case shortenReps(percent: Int)
     /// Every remaining recovery between reps gets longer by this many seconds.
     case extendRecovery(seconds: Int)
+    /// Every remaining work rep drops one effort level, never below steady. Lengths stay.
+    case easeEffort
+    /// The last `count` remaining work reps go, with the recoveries before them.
+    case dropReps(count: Int)
+    /// No more work: every remaining work rep and recovery goes, and the cool-down follows.
+    case coolDownNow
 }
 
 /// An adaptation as it happened, for the debrief.
@@ -135,7 +155,7 @@ public struct SessionRecord: Identifiable, Hashable, Codable, Sendable {
         let measuredHeartRate = heartRateProvenance.map { $0 != .demo } ?? false
         return endedEarly
             || steps.contains { $0.role == .work && $0.skipped }
-            || adaptations.contains { $0.trigger == .tooHard || ($0.trigger == .heartRateHigh && measuredHeartRate) }
+            || adaptations.contains { $0.trigger.isAthleteReport || ($0.trigger == .heartRateHigh && measuredHeartRate) }
     }
 }
 
@@ -191,6 +211,20 @@ extension TrainingRules {
     public static func apply(_ change: AdaptationChange, to steps: [SessionStep], after current: Int) -> [SessionStep] {
         var steps = steps
         guard current + 1 < steps.count else { return steps }
+        switch change {
+        case .dropReps(let count):
+            return dropping(count, from: steps, after: current)
+        case .coolDownNow:
+            let tail = steps[(current + 1)...].filter { $0.role != .work && $0.role != .recovery }
+            return Array(steps[...current]) + tail
+        case .easeEffort:
+            for index in (current + 1)..<steps.count where steps[index].role == .work && steps[index].effort > .steady {
+                steps[index].effort = EffortLevel(rawValue: steps[index].effort.rawValue - 1) ?? .steady
+            }
+            return steps
+        case .shortenReps, .extendRecovery:
+            break
+        }
         let lastWork = steps.lastIndex { $0.role == .work } ?? -1
         for index in (current + 1)..<steps.count {
             guard case .time(let seconds) = steps[index].measure else { continue }
@@ -205,6 +239,66 @@ extension TrainingRules {
             }
         }
         return steps
+    }
+
+    /// Removes the last `count` work reps after `current`, each with the recovery before it.
+    /// At least one remaining rep stays; `coolDownNow` is the way to stop all work.
+    private static func dropping(_ count: Int, from steps: [SessionStep], after current: Int) -> [SessionStep] {
+        let remaining = steps.indices.filter { $0 > current && steps[$0].role == .work }
+        let drop = min(count, remaining.count - 1)
+        guard drop > 0 else { return steps }
+        var removed = Set<Int>()
+        for index in remaining.suffix(drop) {
+            removed.insert(index)
+            if index - 1 > current, steps[index - 1].role == .recovery { removed.insert(index - 1) }
+        }
+        return steps.indices.filter { !removed.contains($0) }.map { steps[$0] }
+    }
+
+    /// Work reps after `current`.
+    public static func workRepsLeft(in steps: [SessionStep], after current: Int) -> Int {
+        steps.indices.filter { $0 > current && steps[$0].role == .work }.count
+    }
+
+    /// What the athlete may be offered when they tell the coach how they feel mid-session, in
+    /// order of preference. Only changes that alter the rest of the session are offered.
+    ///
+    /// The rules decide what each report allows (docs/TRAINING.md §4):
+    /// - too hard: shorter reps, longer rests or one effort level down;
+    /// - off today (sleep, stress, tired): one effort level down, shorter reps, or fewer reps;
+    /// - pain: no more work, straight to the cool-down;
+    /// - unwell: the same, always, and the coach says to stop completely if it's serious;
+    /// - anything else (feeling good, a question): no change. Kesta never makes a session harder
+    ///   mid-workout.
+    ///
+    /// Pain and feeling unwell are always allowed, past the adaptation limit.
+    public static func reportOptions(for trigger: AdaptationTrigger?, steps: [SessionStep], after current: Int, canAdapt: Bool) -> [AdaptationChange] {
+        let candidates: [AdaptationChange]
+        switch trigger {
+        case .tooHard?:
+            guard canAdapt else { return [] }
+            candidates = [.shortenReps(percent: shortenRepsPercent), .extendRecovery(seconds: tooHardExtraSeconds), .easeEffort]
+        case .feelingOff?:
+            guard canAdapt else { return [] }
+            let left = workRepsLeft(in: steps, after: current)
+            candidates = [.easeEffort, .shortenReps(percent: shortenRepsPercent), .dropReps(count: max(1, left / 3))]
+        case .pain?, .unwell?:
+            candidates = [.coolDownNow]
+        case .heartRateHigh?, .slowRecovery?, nil:
+            return []
+        }
+        return candidates.filter { changes($0, steps: steps, after: current) }
+    }
+
+    /// Words that mean the athlete may be in danger. Whatever a model says, these end the hard
+    /// work and the coach tells them to stop if it's serious.
+    public static func soundsUnwell(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        let phrases = ["chest pain", "chest hurts", "chest is tight", "chest feels tight", "tight chest", "pain in my chest",
+                       "dizzy", "faint", "light headed", "lightheaded", "light-headed", "can't breathe", "cannot breathe",
+                       "can't catch my breath", "heart is racing", "heart's racing", "palpitations", "going to pass out",
+                       "gonna pass out", "about to pass out", "blacking out", "vomit", "throw up", "numb"]
+        return phrases.contains { lower.contains($0) }
     }
 
     /// Whether `change` would alter anything after `current`.

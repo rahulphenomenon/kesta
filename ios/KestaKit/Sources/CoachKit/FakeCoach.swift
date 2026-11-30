@@ -62,10 +62,31 @@ public struct FakeCoach: Coach {
         let text = request.text.lowercased()
         var edit: PlanEdit?
         if text.contains("swim"), text.contains("add") { edit = .setMachines(request.machines.union([.swim])) }
-        if text.contains("away") || text.contains("travel"), let first = request.upcoming.first {
-            edit = .skip(from: first.date, through: first.date.addingTimeInterval(6 * 86_400))
+        if text.contains("away") || text.contains("travel") || text.contains("holiday") || text.contains("vacation"), let first = request.upcoming.first {
+            let from = request.calendar.startOfDay(for: first.date)
+            let through = request.calendar.date(byAdding: .day, value: 6, to: from) ?? from
+            let wednesday = (0...6).compactMap { request.calendar.date(byAdding: .day, value: $0, to: from) }
+                .first { request.calendar.component(.weekday, from: $0) == 4 }
+            edit = .away(from: from, through: through, trainOn: text.contains("wednesday") ? Set([wednesday].compactMap(\.self)) : [])
         }
         return CoachResult(value: edit, source: source, task: .interpretEdit, promptVersion: 1, attempts: attempts)
+    }
+
+    /// Previews and tests: the rules read the words by keyword.
+    public func respondMidSession(_ request: MidSessionRequest) async -> CoachResult<MidSessionResponse> {
+        if latency > .zero { try? await Task.sleep(for: latency) }
+        return CoachResult(value: MidSessionRules.response(for: nil, request: request), source: source, task: .midSession, promptVersion: 1, attempts: attempts)
+    }
+
+    /// Previews and tests: edits by keyword, otherwise a fixed answer.
+    public func chat(_ request: CoachChatRequest) async -> CoachResult<CoachChatReply> {
+        let edit = await interpretPlanEdit(request.planEdit)
+        if let value = edit.value {
+            return CoachResult(value: .edit(value), source: source, task: .interpretEdit, promptVersion: 1, attempts: attempts)
+        }
+        if latency > .zero { try? await Task.sleep(for: latency) }
+        let answer = "Thursday is easy so your legs are fresh for Saturday's intervals. Easy days build the aerobic base that makes the hard days count."
+        return CoachResult(value: .answer(answer), source: source, task: .answerQuestion, promptVersion: 1, attempts: attempts)
     }
 
     /// Previews and tests always use the iPhone's voice.

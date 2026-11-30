@@ -40,7 +40,7 @@ struct MainView: View {
         .onAppear {
             if coach == nil { coach = CoachModel(coach: environment.coach, store: store) }
         }
-        .tint(KestaColor.signal)
+        .tint(KestaColor.ink)
         .environment(launcher)
         .fullScreenCover(item: $launcher.running) { launch in
             if let profile = store.snapshot?.profile {

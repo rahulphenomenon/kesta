@@ -43,7 +43,7 @@ If a screen has no shape on it, ask whether it should.
 1. **Dark only.** It is an instrument you glance at mid-rep, at 6 am and under gym lights. There is no light appearance.
 2. **One number per screen.** Each screen has one big mono figure (the countdown, VO2 max, today's minutes); everything else is small.
 3. **Mono numbers, sans words.** SF Mono for anything you could measure, and for lowercase labels under numbers. SF Pro for titles and prose. Both scale with Dynamic Type.
-4. **One accent colour.** Coral red (`signal`) means *now* and *go*: the live step, today, the selected tab, the one primary button, a change the coach just made, a heart-rate nudge. Never decoration; one or two coral things in view at most.
+4. **One accent colour.** Coral red (`signal`) means *now* and *go*: the live step, today, the one primary button on a screen, a change the coach just made, a heart-rate nudge. Selected tabs, send buttons and the athlete's own chat bubbles stay neutral. Never decoration; one or two coral things in view at most.
 5. **Grey carries effort.** Effort is a grey ramp plus height, always paired with its word. Never a rainbow.
 6. **Plain rows over chrome.** Lists are hairline rows on the ground, settings are text with mono values. A card (`surface`) holds one grouped thing.
 7. **Quiet until it matters.** Motion marks state changes only: a step starting, a receipt printing, a number changing.

@@ -23,6 +23,8 @@ struct CoachMessage: Identifiable, Codable, Equatable {
     var source: CoachSource?
     /// A plan change the coach proposed with this message, which the rules accepted.
     var proposal: CoachProposal?
+    /// Shows the athlete's current plan as a card under the message.
+    var showsPlan: Bool?
 }
 
 /// A plan change in the thread: the edit, how it read when proposed, and what the athlete did.

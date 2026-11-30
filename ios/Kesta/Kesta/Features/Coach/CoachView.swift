@@ -201,6 +201,11 @@ private struct MessageRow: View {
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(Text("Coach Kai: \(message.text)"))
                 }
+                if message.showsPlan == true, let block = model.store.snapshot?.block {
+                    PlanCard(block: block)
+                        .padding(.leading, ChatMetrics.tail)
+                        .padding(.trailing, Spacing.xLarge)
+                }
                 if let proposal = message.proposal {
                     ChangeCard(proposal: proposal, canUndo: model.canUndo(message.id)) {
                         model.apply(message.id)

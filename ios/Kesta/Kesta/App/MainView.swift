@@ -39,6 +39,11 @@ struct MainView: View {
         .environment(\.talkToCoach, TalkToCoachAction { selection = .coach })
         .onAppear {
             if coach == nil { coach = CoachModel(coach: environment.coach, store: store) }
+            if environment.continuesInCoach {
+                environment.continuesInCoach = false
+                coach?.continueFromOnboarding()
+                selection = .coach
+            }
         }
         .tint(KestaColor.ink)
         .environment(launcher)

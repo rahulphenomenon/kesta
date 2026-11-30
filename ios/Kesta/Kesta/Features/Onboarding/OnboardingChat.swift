@@ -223,11 +223,9 @@ final class OnboardingChat {
             await health.refreshAccess()
             if health.access == .asked {
                 model.fill(from: await health.snapshot(), choosingFitness: model.fitnessAnswer == .notSure)
-                if usesHealthFitness {
-                    await say(healthFitnessReply())
-                    return await ask(.birthYear)
-                }
-                return await ask(.fitness)
+                // Kai says what Health had either way, so the next question reads right.
+                await say(healthFitnessReply())
+                return await ask(usesHealthFitness ? .birthYear : .fitness)
             }
         }
         if question == .birthYear, health.access == .asked, !model.checkedHealth {
@@ -265,7 +263,7 @@ final class OnboardingChat {
         case .fitness:
             // After Apple Health had no VO2 max, Kai has already said it'll be estimated.
             if model.checkedHealth, model.healthVO2Max == nil {
-                return [.text(String(localized: "Done a fitness test recently? Pick it. If not, Not sure is fine."))]
+                return [.text(String(localized: "Done a fitness test recently? If not, just pick Not sure."))]
             }
             return [.text(String(localized: "Do you know your fitness? It sets your starting VO2 max, and a fitness test later makes it more accurate."))]
         case .cooperDistance:

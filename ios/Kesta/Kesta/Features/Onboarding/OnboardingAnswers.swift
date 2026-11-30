@@ -8,7 +8,8 @@ struct OnboardingAnswerPanel: View {
     let chat: OnboardingChat
     /// The most height the answers may take before they scroll, so the thread stays in view.
     let maxHeight: CGFloat
-    let onStart: () -> Void
+    /// Saves the plan. `true` carries on in the Coach tab to change it.
+    let onStart: (_ editing: Bool) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The numeric question in play. The composer stays up from one number to the next, even
@@ -155,8 +156,12 @@ struct OnboardingAnswerPanel: View {
                     .buttonStyle(.secondary)
             }
         case .finish:
-            Button("Start training", action: onStart)
-                .buttonStyle(.primary)
+            VStack(spacing: Spacing.small) {
+                Button("Start training") { onStart(false) }
+                    .buttonStyle(.primary)
+                Button("Edit plan") { onStart(true) }
+                    .buttonStyle(.secondary)
+            }
         default:
             EmptyView()
         }

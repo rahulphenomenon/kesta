@@ -176,6 +176,16 @@ final class CoachModel {
         thread.save(messages)
     }
 
+    /// Picks up from onboarding's "Edit plan": Kai shows the plan just made and asks what to
+    /// change, so the conversation carries on here.
+    func continueFromOnboarding() {
+        let now = Date.now
+        messages.append(CoachMessage(speaker: .coach, text: String(localized: "Here's the plan we just made."), date: now, showsPlan: true))
+        messages.append(CoachMessage(speaker: .coach, text: String(localized: "What would you like to change? Type or tap the mic and tell me."), date: now))
+        replyCount += 1
+        save()
+    }
+
     #if DEBUG
     /// Previews: a thread already under way.
     func seed(_ messages: [CoachMessage]) {

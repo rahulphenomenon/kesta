@@ -26,6 +26,8 @@ final class AppEnvironment {
     let coach: any Coach
     /// A session that was running when Kesta last closed, to pick up or save.
     var interruptedSession = SessionJournal.load()
+    /// Set when onboarding ends with "Edit plan": the main app opens the Coach tab to carry on.
+    var continuesInCoach = false
 
     @ObservationIgnored private var started = false
 

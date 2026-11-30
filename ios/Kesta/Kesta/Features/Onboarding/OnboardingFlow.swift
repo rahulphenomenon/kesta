@@ -16,7 +16,10 @@ struct OnboardingFlow: View {
         ZStack {
             KestaColor.ground.ignoresSafeArea()
             if let chat {
-                OnboardingThread(chat: chat) { chat.startTraining(in: store) }
+                OnboardingThread(chat: chat) { editing in
+                    environment.continuesInCoach = editing
+                    chat.startTraining(in: store)
+                }
             }
         }
         .onAppear {
@@ -29,7 +32,7 @@ struct OnboardingFlow: View {
 /// The thread: Kai's header, the messages, and the answer area at the bottom.
 struct OnboardingThread: View {
     let chat: OnboardingChat
-    let onStart: () -> Void
+    let onStart: (_ editing: Bool) -> Void
     /// Bumped to scroll to the newest message.
     @State private var scrollRequest = 0
     @State private var height: CGFloat = 0
@@ -180,7 +183,7 @@ private struct OnboardingPreview: View {
     @State private var chat = OnboardingChat(health: HealthService(), preferences: Preferences(), coach: FakeCoach(latency: .seconds(1)), pace: 0.6)
 
     var body: some View {
-        OnboardingThread(chat: chat) {}
+        OnboardingThread(chat: chat) { _ in }
     }
 }
 

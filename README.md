@@ -24,73 +24,47 @@
 
 ## Why
 
-VO2 max is one of the best predictors of long-term health, and interval training is the quickest way to raise it. It's also easy to get wrong. You need the right session for your fitness and your week, the right effort on each rep, someone keeping count while you're out of breath, and a plan that builds without wearing you down.
+VO2 max is one of the strongest predictors of how long and how well you live, and interval training is the fastest way to raise it. Most people never get there. A training plan is easy to find, but it can't tell you how hard this rep should feel, what to do when you slept badly, or how to fit training around a holiday. So you guess, you skip, and you stop improving.
 
-Kesta takes care of that on whatever cardio you do: running, cycling, rowing, ski erg, elliptical, air bike, walking or swimming. Coach Kai plans your training, talks you through each workout and adjusts as you go. The safety calls are made by Kesta's training rules, which live in plain code.
+Kesta gives you a coach for that part. Coach Kai plans your training around your life, talks you through every workout, and adjusts the plan as you go, on whatever cardio you do: running, cycling, rowing, ski erg, elliptical, air bike, walking or swimming.
 
 ## At a glance
 
-- **Hybrid AI that keeps working offline.** Every AI feature runs through Apple's `LanguageModelSession`. With signal it uses Gemini 4 Hydrogen. Without signal, Apple's on-device model takes over, so Kai doesn't go quiet halfway through a run.
-- **You can talk to Kai mid-workout.** Say "I slept badly", "my knee hurts", "skip this" or "I'm done", and the session adapts while Kai answers out loud.
-- **The AI suggests, the rules decide.** Models choose from options the training rules allow. VO2 max values, heart-rate zones and safety limits come from code and published formulas, and every reply shows which model wrote it.
-- **It's a conversation from day one.** Setting up, changing your plan and reviewing a workout all happen in a chat with Kai.
+- **Every workout is coached.** Kai tells you what's next and how hard to go, so you never have to look at your phone.
+- **Your coach works anywhere.** On a trail or in a basement gym, Kai still answers, because every AI feature has an on-device fallback.
+- **Your plan fits your life.** Missed a day, going on holiday, feeling off? Tell Kai and the plan changes, safely.
+- **AI first, from the first message.** You set up, train and change your plan by talking to your coach.
 
 ## Core features
 
-### 1. Conversational onboarding
-
-Setting up Kesta feels like texting a coach. Kai asks about your goal, what you train on, how many days you have, and a few safety questions. Your VO2 max comes from Apple Health if it's there. If not, Kai estimates it and tells you it's an estimate. A couple of minutes later you have a 6 to 12 week plan built from well-studied interval formats, with a fitness test at the start and the end.
-
-<!-- RECORDING: conversational onboarding video goes here -->
-
-<p align="center">
-  <img src="docs/media/onboarding-welcome.png" width="260" alt="Coach Kai says hello in a chat, with a chart of Zone 2 and interval weeks raising VO2 max">
-  <img src="docs/media/onboarding-vo2.png" width="260" alt="Kai asks how to set your starting VO2 max: estimate it, a 12-minute run, a 1.5-mile run or a lab test">
-  <img src="docs/media/plan-reveal.png" width="260" alt="The plan Kai built: VO2 max now and the target at week 8, then week 1's sessions">
-</p>
-
-### 2. AI-powered guided workouts
-
-Kai talks you through every session, so you never have to look at your phone. You hear what's coming, when each rep starts and how hard to go. The voice cues are generated with Gemini text-to-speech before you start and saved on your iPhone, so they play on time with no signal. With heart-rate AirPods or a chest strap, Kai nudges you back into range, and if your heart rate stays high the rules shorten the reps that are left.
-
-You can also just talk to Kai. Tap Coach and say "I slept badly" or "my knee is flaring up". With signal, Gemini 4 Hydrogen works out what you mean. Without it, Apple's on-device model does the same job, so this works on a trail or in a basement gym too. Either way the model picks from the changes the rules allow and decides how big the change should be within their limits. Pain or feeling unwell ends the hard part of the workout, and nothing ever makes a session harder. "Skip this" and "I'm done" work as well, and short commands like those happen instantly.
-
-When you finish, you get a receipt: what you did against the plan, your route on a map, distance and pace, and heart rate if you wore a sensor.
-
-<p align="center">
-  <img src="docs/media/mid-workout.gif" width="300" alt="Mid-rep on a rowing machine: tap Coach, say it's too hard, and Kai makes the remaining reps 15% shorter, on device">
-</p>
-<p align="center"><sub>"Too hard" mid-rep. Kai answers on device and the rest of the session shrinks to fit.</sub></p>
-
-<!-- RECORDING: a live session on an iPhone, speaking to Kai mid-workout -->
+### 1. A coach in your ear for every workout
 
 <p align="center">
   <img src="docs/media/session-detail.png" width="260" alt="A 2 x 4 minute interval session: its shape, 24 minutes, hard, and each part explained">
-  <img src="docs/media/live-coach.png" width="260" alt="Mid-rep, the athlete says they slept badly. Kai, on device, makes the remaining reps one level easier">
+  <img src="docs/media/live-coach.png" width="260" alt="Mid-rep, the athlete says they slept badly and Kai makes the remaining reps one level easier">
   <img src="docs/media/debrief-map.png" width="260" alt="The workout receipt with the route on a map, distance, pace and each rep">
 </p>
-<p align="center"><sub>Captured in the Simulator with a simulated GPS route. Cloud coaching was off, so Kai's reply came from the on-device model.</sub></p>
 
-### 3. A personal trainer in your pocket
+**Why it matters:** intervals only work if you hit the right effort at the right time, and that's hard to judge while you're out of breath. Kai does it for you, so every session counts.
 
-The Coach tab is one long conversation with Kai, who knows your profile, your plan, your recent workouts and your fitness. In the cloud, Gemini runs as an agent with tools to look all of that up. Tell Kai "I'm on vacation next week and can only train on Wednesday" and it moves your most important session to Wednesday, drops the ones you can't fit instead of cramming them in, and makes your first hard session back a little easier. The rules check the change, it's applied straight away, and you can undo it with one tap.
+Kai talks you through every rep: what's coming, when to go and how hard. The voice is generated with Gemini text-to-speech before you start and saved on your iPhone, so cues play on time with no signal. With heart-rate AirPods or a chest strap, Kai nudges you back into range, and if your heart rate stays high the rules shorten the reps that are left. Say "I slept badly", "my knee hurts", "skip this" or "I'm done" and the rest of the workout changes on the spot. Pain or feeling unwell ends the hard work, and nothing ever makes a session harder.
 
-After every workout Kai looks at how it went and how it felt, tells you what that means in plain words, and adjusts what comes next. Progress tracks your VO2 max over time and labels where each number came from: a fitness test, Apple Health or an estimate.
+When you finish, you get a receipt: what you did against the plan, your route on a map, distance and pace, and heart rate if you wore a sensor.
 
-<p align="center">
-  <img src="docs/media/coach-plan-change.gif" width="300" alt="Asking Kai to move today's session to tomorrow: Kai reads the profile and sessions, then applies the change with Undo, on device">
-</p>
-<p align="center"><sub>"Can I move today's session to tomorrow?" Kai checks your plan and history, and the change is applied with Undo.</sub></p>
+### 2. A coach that works anywhere, even offline
 
 <p align="center">
-  <img src="docs/media/coach-vacation.png" width="260" alt="Kai's reply and a plan change card: away Mon 7 to Sun 13, training Wednesday, applied, with Undo">
-  <img src="docs/media/kai-note.png" width="260" alt="After the workout, Kai explains how it went and what changes next">
-  <img src="docs/media/plan-tab.png" width="260" alt="The Plan tab: eight weeks at a glance and a banner saying the plan changed, with Undo">
+  <img src="docs/media/mid-workout.gif" width="300" alt="Mid-rep on a rowing machine: tap Coach, say it's too hard, and Kai makes the remaining reps 15% shorter, answered on device">
+</p>
+<p align="center"><sub>"Too hard" mid-rep, answered on the phone.</sub></p>
+
+**Why it matters:** you train where the signal is worst: trails, parks, basement gyms, the middle of a lake. A coach that needs the internet goes quiet exactly when you need it. Every AI action in Kesta has a local fallback, so Kai always answers.
+
+<p align="center">
+  <img src="docs/media/hybrid-inference.png" width="860" alt="What you say goes to HybridRouter, which sends it to Gemini 4 Hydrogen with signal or Apple's on-device model without. Kesta's training rules check the answer, then Kai answers out loud and the plan changes.">
 </p>
 
-## How Kesta uses Firebase AI Logic hybrid inference
-
-On iOS 27, Apple's Foundation Models framework can run third-party models, and Firebase AI Logic's **`GeminiLanguageModel`** is one of them. That means Kesta talks to Apple's on-device model and to Gemini through the same API, `LanguageModelSession`, with the same prompts and the same `@Generable` output types.
+**How it works:** on iOS 27, Apple's Foundation Models framework can run third-party models, and Firebase AI Logic's **`GeminiLanguageModel`** is one of them. Kesta talks to Gemini and to Apple's on-device model through the same API, `LanguageModelSession`, with the same prompts and the same `@Generable` output types.
 
 ```swift
 let ai = FirebaseAI.firebaseAI(backend: .googleAI())          // App Check enforced
@@ -102,15 +76,42 @@ let session = LanguageModelSession(model: chosen, instructions: task.instruction
 let response = try await session.respond(to: task.prompt, generating: TaskOutput.self)
 ```
 
-- **`HybridRouter`** picks a model for each attempt. It looks at the task's routing policy, whether the on-device model is available, whether the prompt fits its context window, whether the app is in the foreground, and whether there's a network. If the first choice fails or times out, it tries the other model, then falls back to Kesta's rules. The app shows which one answered in a small badge, such as "on device".
-- **Gemini first, the phone as backup.** Building the plan, the Coach tab, mid-workout replies and post-workout notes all try Gemini 4 Hydrogen first and switch to Apple's on-device model when there's no signal or the cloud is slow. Remote Config can flip any task to on-device first without an app update.
-- **Tool calling.** In the Coach tab, Gemini gets tools to read your profile, plan, recent workouts and fitness, and one tool to suggest a plan change, `propose_plan_change`. It can't change anything by itself.
-- **Structured output, then rules.** Model output is always typed, and `TrainingRules` ([docs/TRAINING.md](docs/TRAINING.md)) checks it before you see it. The model chooses within limits the rules set, code builds every session, and no model ever produces a VO2 max value, a heart-rate zone or a safety threshold.
-- **App Check with App Attest** protects AI Logic on devices (the debug provider in Debug builds).
-- **Remote Config** sets the cloud models, the per-task routing and the speech model, with in-app defaults so the first launch works offline.
-- **Authentication** (anonymous, upgradeable with Sign in with Apple) and **Cloud Firestore** sync your plan, sessions and fitness across devices, with owner-only security rules tested against the emulator.
+- **`HybridRouter`** picks a model for each request from the task's routing policy, network reachability, whether the prompt fits the on-device context window, and whether the app is in the foreground. If the first choice fails or times out, it tries the other model, then falls back to Kesta's rules. A small badge shows which one answered.
+- **Gemini first, the phone as backup.** Building the plan, the Coach tab, mid-workout replies and post-workout notes all try Gemini 4 Hydrogen first and switch to Apple's on-device model when there's no signal or the cloud is slow. Remote Config can move any task to on-device first without an app update.
+- **Tool calling.** In the Coach tab, Gemini gets tools to read your profile, plan, recent workouts and fitness, and one tool to propose a plan change. It can't change anything by itself.
+- **The AI suggests, the rules decide.** Model output is always typed, and `TrainingRules` ([docs/TRAINING.md](docs/TRAINING.md)) checks it before you see it. No model ever produces a VO2 max value, a heart-rate zone or a safety threshold.
+- **App Check with App Attest** protects every AI call. **Remote Config** sets the models and routing, with in-app defaults so the first launch works offline. **Authentication** and **Cloud Firestore** sync your plan, sessions and fitness across devices, with owner-only security rules.
 
 The full design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+### 3. A personal trainer in your pocket
+
+<p align="center">
+  <img src="docs/media/coach-plan-change.gif" width="300" alt="Asking Kai to move today's session to tomorrow: Kai reads the profile and sessions, then moves it">
+</p>
+<p align="center"><sub>"Can I move today's session to tomorrow?"</sub></p>
+
+<p align="center">
+  <img src="docs/media/coach-vacation.png" width="260" alt="Kai's reply and a plan change card: away Mon 7 to Sun 13, training Wednesday, applied, with Undo">
+  <img src="docs/media/kai-note.png" width="260" alt="After the workout, Kai explains how it went and what changes next">
+  <img src="docs/media/plan-tab.png" width="260" alt="The Plan tab: eight weeks at a glance and a banner saying the plan changed, with Undo">
+</p>
+
+**Why it matters:** plans break when life happens, and a broken plan is how most people stop training. Kai keeps yours working, so you keep improving.
+
+The Coach tab is one long conversation with Kai, who knows your profile, your plan, your recent workouts and your fitness. Tell Kai "I'm on vacation next week and can only train on Wednesday" and it moves your most important session to Wednesday, drops the ones you can't fit instead of cramming them in, and makes your first hard session back a little easier. The change is applied straight away, and you can undo it with one tap.
+
+After every workout Kai looks at how it went and how it felt, tells you what that means in plain words, and adjusts what comes next. Progress tracks your VO2 max over time and labels where each number came from: a fitness test, Apple Health or an estimate.
+
+### 4. AI first, from the first message
+
+<p align="center">
+  <img src="docs/media/onboarding.gif" width="300" alt="Onboarding with Coach Kai: the welcome, answering each question in the chat, and the plan arriving">
+</p>
+
+**Why it matters:** Kesta is built around your coach, not around forms and settings. From the first screen you're talking to Kai, and whenever you want to change something later, you just ask. If you'd rather do it yourself, every plan can still be edited by hand.
+
+Kai asks about your goal, what you train on, how many days you have, and a few safety questions. Your VO2 max comes from Apple Health if it's there; if not, Kai estimates it and says so. A couple of minutes later you have a 6 to 12 week plan built from well-studied interval formats, with a fitness test at the start and the end.
 
 ## Tech stack
 

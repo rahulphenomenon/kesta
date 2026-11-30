@@ -111,6 +111,7 @@ struct LinkGlassesView: View {
             .padding(.bottom, Spacing.small)
         }
         .sensoryFeedback(.success, trigger: model.state == .linked)
+        .tint(KestaColor.ink)
         .onAppear { focused = true }
     }
 
@@ -132,6 +133,7 @@ struct LinkGlassesView: View {
             .autocorrectionDisabled()
             .keyboardType(.asciiCapable)
             .submitLabel(.go)
+            .tint(KestaColor.ink)
             .focused($focused)
             .onSubmit { Task { await model.link() } }
             .disabled(model.state == .linking)

@@ -58,10 +58,10 @@ All colours live in `Resources/Assets.xcassets`, dark values only. Feature code 
 | `surface` | Cards, the receipt paper, grouped rows |
 | `raised` | Controls on a surface: chips, segmented tracks, the pressed state |
 | `hairline` | Dividers, tracks, dotted rules |
-| `ink` | Primary text and numbers; the primary button fill |
+| `ink` | Primary text and numbers |
 | `inkMuted` | Secondary text and units |
 | `inkFaint` | Done steps, empty tracks, placeholders |
-| `signal` | Now and the one action that moves you forward. Never decoration |
+| `signal` | Now, and the primary button: the one action that moves you forward. Never decoration |
 | `effort*` | The five levels, dark grey to ink |
 
 ## Typography
@@ -86,9 +86,11 @@ No weight above semibold. No letter-spaced uppercase eyebrows. Mono labels are l
 
 ## Components
 
-- **Session shape** (`StructureStrip`): one bar per step, width by time, height and grey by effort, rounded tops. Sizes: hero 96–140 pt, card 64 pt, row 20 pt, week 14 pt. Live: the current step in signal, done steps faint, a hairline at the position.
+- **Session shape** (`StructureStrip`): one bar per step, width by time, height and grey by effort, rounded tops (6 pt at hero size). At hero size bars shade slightly darker toward the baseline, and a shape of four steps or fewer is drawn in minute bars so a long steady block reads as time, not a slab. Sizes: hero 96–140 pt, card 64 pt, row 20 pt, week 14 pt. Live: the current step in signal, done steps faint, a hairline at the position.
 - **Session row** (`SessionRow`): day in mono, the machine glyph, the name, a row-size shape, minutes. No separate effort meter: the shape is the effort.
-- **Primary button:** ink capsule with ground text, 56 pt, press scale 0.98. **Secondary:** `surface` capsule with a hairline.
+- **Primary button:** a floating 56 pt capsule of Liquid Glass tinted `signal`, with `ground` text, interactive (it lights and flexes under the finger). One per screen. **Secondary:** a capsule of plain interactive Liquid Glass with `ink` text.
+- **Toggle:** the system switch, on in `signal` (`KestaToggleStyle`).
+- **Settings footers:** one short line each. Destructive rows (Delete all data, Start a new plan, Unlink) are system red.
 - **Chip:** `raised` capsule; selected is ink with ground text.
 - **Receipt:** `surface` paper, mono throughout, dotted rules, a torn zigzag bottom edge. It prints in from the top once (masked reveal, 0.9 s), skipped with Reduce Motion.
 - **Source badge:** mono caption with an icon on every AI output: "on device", "cloud", "built-in rules".
@@ -109,5 +111,5 @@ Calm, short, specific. Numbers over adjectives. No exclamation marks, no hype, n
 
 - Don't add a light appearance or a second accent.
 - Don't use colour to mean effort.
-- Don't put Liquid Glass on content: navigation chrome and the close button only.
+- Don't put Liquid Glass on content: navigation chrome, floating buttons and the close button only.
 - Don't show a heart rate, zone or VO2 max without its source.

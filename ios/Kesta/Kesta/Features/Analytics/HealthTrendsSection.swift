@@ -94,6 +94,12 @@ struct TrainingMixSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
             ProgressLabel(title: "easy and hard · this week", trailing: split.easyShare.map { "\(Int(($0 * 100).rounded()))% easy" })
+            if split.totalSeconds == 0 {
+                Text("Nothing yet this week. The plan aims for 80% easy.")
+                    .font(.subheadline)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
             StatRow {
                 Stat(value: "\(split.easySeconds / 60)", unit: "easy min")
                 Stat(value: "\(split.hardSeconds / 60)", unit: "hard min")
@@ -105,6 +111,7 @@ struct TrainingMixSection: View {
                 .font(.footnote)
                 .foregroundStyle(KestaColor.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

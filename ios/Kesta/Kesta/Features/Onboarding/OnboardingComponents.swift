@@ -381,7 +381,8 @@ struct FlowLayout: Layout {
         var rows: [[(index: Int, size: CGSize)]] = [[]]
         var x: CGFloat = 0
         for (index, subview) in subviews.enumerated() {
-            let size = subview.sizeThatFits(.unspecified)
+            // Its ideal size, wrapping onto more lines only when that's wider than the row.
+            let size = subview.sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
             if x > 0, x + size.width > width {
                 rows.append([])
                 x = 0
@@ -459,6 +460,77 @@ extension CardioMode {
         case .walkHike: "figure.hiking"
         case .swim: "figure.pool.swim"
         }
+    }
+}
+
+/// A quick reply in the thread: a glass capsule on the athlete's side, like iMessage's
+/// suggestions. Single choices send on tap; in a multiple choice a chosen reply shows a check
+/// and fills with ink.
+struct OnboardingReply: View {
+    let title: LocalizedStringResource
+    var detail: LocalizedStringResource?
+    /// A figure before the title, swapped for a check once chosen.
+    var symbol: String?
+    var isSelected = false
+    /// Numbers are set in mono; words in sans.
+    var isNumeric = false
+    /// A chosen reply shows a check. Off where the fill alone reads clearly, like days.
+    var showsCheck = true
+    var accessibilityName: LocalizedStringResource?
+    let action: () -> Void
+
+    var body: some View {
+        if isSelected {
+            button.buttonStyle(.glassProminent).tint(KestaColor.ink)
+        } else {
+            button.buttonStyle(.glass)
+        }
+    }
+
+    private var button: some View {
+        Button(action: action) {
+            HStack(spacing: Spacing.small) {
+                if (isSelected && showsCheck) || symbol != nil {
+                    Image(systemName: isSelected && showsCheck ? "checkmark" : symbol ?? "checkmark")
+                        .font(.subheadline.weight(.semibold))
+                        .contentTransition(.symbolEffect(.replace))
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(isNumeric ? .numeral(.body, weight: .medium) : .body.weight(.medium))
+                    if let detail {
+                        Text(detail)
+                            .font(.footnote)
+                            .foregroundStyle(isSelected ? KestaColor.ground.opacity(0.7) : KestaColor.inkMuted)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(isSelected ? KestaColor.ground : KestaColor.ink)
+            .padding(.horizontal, Spacing.xxSmall)
+            .padding(.vertical, detail == nil ? 0 : Spacing.xxSmall)
+            .frame(minWidth: Spacing.medium, minHeight: Spacing.xxLarge - Spacing.xSmall)
+        }
+        .buttonBorderShape(detail == nil ? .capsule : .roundedRectangle(radius: ChatMetrics.bubbleRadius))
+        .sensoryFeedback(.selection, trigger: isSelected)
+        .accessibilityLabel(accessibilityName.map { Text($0) } ?? Text(title))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// Quick replies wrapped into right-aligned rows, sharing one glass container.
+struct OnboardingReplies<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GlassEffectContainer(spacing: Spacing.small) {
+            FlowLayout(spacing: Spacing.small, alignment: .trailing) {
+                content
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 

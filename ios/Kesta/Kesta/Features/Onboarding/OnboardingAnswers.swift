@@ -77,13 +77,13 @@ struct OnboardingAnswerPanel: View {
         case .machines:
             MachinesAnswer(chat: chat)
         case .sessionsPerWeek:
-            ChipAnswer(Array(0...7), selected: chat.isRevisiting(question) ? model.sessionsPerWeek : nil, columns: 4) { count in
+            ChipAnswer(Array(0...7), selected: chat.isRevisiting(question) ? model.sessionsPerWeek : nil) { count in
                 count == 0 ? "None" : "\(count)"
             } spoken: { count in
                 count == 0 ? "None" : count == 1 ? "1 session" : "\(count) sessions"
             } choose: { chat.choose(sessionsPerWeek: $0) }
         case .sessionLength:
-            ChipAnswer([15, 20, 30, 45, 60, 90], selected: chat.isRevisiting(question) ? model.typicalMinutes : nil, columns: 3) { "\($0) min" } choose: { chat.choose(sessionLength: $0) }
+            ChipAnswer([15, 20, 30, 45, 60, 90], selected: chat.isRevisiting(question) ? model.typicalMinutes : nil) { "\($0) min" } choose: { chat.choose(sessionLength: $0) }
         case .usualEffort:
             OptionList(UsualEffort.allCases, selected: model.usualEffort) { effort in
                 (effort.choiceName, effort.choiceDetail)
@@ -99,7 +99,7 @@ struct OnboardingAnswerPanel: View {
         case .schedule:
             ScheduleAnswer(chat: chat)
         case .longestSession:
-            ChipAnswer([20, 30, 45, 60, 90], selected: chat.isRevisiting(question) ? model.maxSessionMinutes : nil, columns: 3) { "\($0) min" } choose: { chat.choose(longestSession: $0) }
+            ChipAnswer([20, 30, 45, 60, 90], selected: chat.isRevisiting(question) ? model.maxSessionMinutes : nil) { "\($0) min" } choose: { chat.choose(longestSession: $0) }
         case .longDay:
             LongDayAnswer(chat: chat)
         case .safety:
@@ -134,10 +134,10 @@ struct OnboardingAnswerPanel: View {
             .buttonStyle(.primary)
             .disabled(model.modes.isEmpty)
         case .appleHealth:
-            VStack(spacing: Spacing.xSmall) {
+            ActionPair {
                 Button("Connect Apple Health", action: chat.connectHealth)
                     .buttonStyle(.primary)
-                QuietButton(title: "Not now", action: chat.skipHealth)
+                GlassAction(title: "Not now", action: chat.skipHealth)
             }
         case .schedule:
             Button("Done", action: chat.confirmSchedule)
@@ -149,18 +149,16 @@ struct OnboardingAnswerPanel: View {
             }
             .buttonStyle(.primary)
         case .coaching:
-            VStack(spacing: Spacing.small) {
+            ActionPair {
                 Button("Allow and build my plan") { chat.chooseCoaching(cloud: true) }
                     .buttonStyle(.primary)
-                Button("Keep it on this iPhone") { chat.chooseCoaching(cloud: false) }
-                    .buttonStyle(.secondary)
+                GlassAction(title: "Keep it on this iPhone") { chat.chooseCoaching(cloud: false) }
             }
         case .finish:
-            VStack(spacing: Spacing.small) {
+            ActionPair {
                 Button("Start training") { onStart(false) }
                     .buttonStyle(.primary)
-                Button("Edit plan") { onStart(true) }
-                    .buttonStyle(.secondary)
+                GlassAction(title: "Edit plan") { onStart(true) }
             }
         default:
             EmptyView()
@@ -194,8 +192,8 @@ private struct CappedScroll<Content: View>: View {
     }
 }
 
-/// A plain text button under the main one, for the way past a question.
-private struct QuietButton: View {
+/// A secondary action under the primary one, on system glass.
+private struct GlassAction: View {
     let title: LocalizedStringResource
     let action: () -> Void
 
@@ -203,74 +201,61 @@ private struct QuietButton: View {
         Button(action: action) {
             Text(title)
                 .font(.headline)
-                .foregroundStyle(KestaColor.inkMuted)
-                .frame(maxWidth: .infinity, minHeight: HitTarget.standard)
-                .contentShape(.rect)
+                .foregroundStyle(KestaColor.ink)
+                .frame(maxWidth: .infinity, minHeight: Spacing.xxLarge + Spacing.small)
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 
-/// A card that holds a few related controls, with Done under it.
-private struct AnswerCard<Content: View>: View {
+/// The primary action with its glass alternative under it, in one glass container.
+private struct ActionPair<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.large) {
-            content
+        GlassEffectContainer(spacing: Spacing.small) {
+            VStack(spacing: Spacing.small) {
+                content
+            }
         }
-        .padding(Spacing.large)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(KestaColor.surface, in: .rect(cornerRadius: ChatMetrics.bubbleRadius, style: .continuous))
     }
 }
 
 // MARK: - Choices
 
-/// Short choices as chips, sent on tap. The current answer is marked when it's changed later.
+/// Short choices as quick replies, sent on tap. The current answer is marked when it's
+/// changed later.
 private struct ChipAnswer<Value: Hashable>: View {
     let values: [Value]
     let selected: Value?
     var isNumeric = true
-    /// Lays the chips out in this many even columns, for short numbers; otherwise they wrap.
-    var columns: Int?
     let title: (Value) -> LocalizedStringResource
     var spoken: ((Value) -> LocalizedStringResource)?
     let choose: (Value) -> Void
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(_ values: [Value], selected: Value?, isNumeric: Bool = true, columns: Int? = nil, title: @escaping (Value) -> LocalizedStringResource, spoken: ((Value) -> LocalizedStringResource)? = nil, choose: @escaping (Value) -> Void) {
+    init(_ values: [Value], selected: Value?, isNumeric: Bool = true, title: @escaping (Value) -> LocalizedStringResource, spoken: ((Value) -> LocalizedStringResource)? = nil, choose: @escaping (Value) -> Void) {
         self.values = values
         self.selected = selected
         self.isNumeric = isNumeric
-        self.columns = columns
         self.title = title
         self.spoken = spoken
         self.choose = choose
     }
 
     var body: some View {
-        if let columns {
-            let count = dynamicTypeSize.isAccessibilitySize ? max(columns / 2, 1) : columns
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.small), count: count), spacing: Spacing.small) {
-                ForEach(values, id: \.self) { chip($0, fillsWidth: true) }
+        OnboardingReplies {
+            ForEach(values, id: \.self) { value in
+                OnboardingReply(title: title(value), isSelected: value == selected, isNumeric: isNumeric, accessibilityName: spoken?(value)) {
+                    choose(value)
+                }
             }
-        } else {
-            // Quick replies, on the athlete's side like the answer they become.
-            FlowRow(values, alignment: .trailing) { chip($0, fillsWidth: false) }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-    }
-
-    private func chip(_ value: Value, fillsWidth: Bool) -> some View {
-        ChoiceChip(title: title(value), isSelected: value == selected, isNumeric: isNumeric, accessibilityName: spoken?(value), fillsWidth: fillsWidth) {
-            choose(value)
         }
     }
 }
 
-/// Choices that need a line of explanation, as a short stack of cards.
+/// Choices that need a line of explanation: quick replies with a second line.
 private struct OptionList<Value: Hashable>: View {
     let values: [Value]
     let selected: Value?
@@ -285,10 +270,10 @@ private struct OptionList<Value: Hashable>: View {
     }
 
     var body: some View {
-        VStack(spacing: Spacing.small) {
+        OnboardingReplies {
             ForEach(values, id: \.self) { value in
                 let (title, detail) = text(value)
-                SelectionCard(title: title, detail: detail, isSelected: value == selected) { choose(value) }
+                OnboardingReply(title: title, detail: detail, isSelected: value == selected) { choose(value) }
             }
         }
     }
@@ -318,39 +303,16 @@ private struct EventDateAnswer: View {
     }
 }
 
-/// Every machine as a chip with its figure. Several can be picked; Done sends them.
+/// Every machine as a quick reply with its figure. Several can be picked; Done sends them.
 private struct MachinesAnswer: View {
     let chat: OnboardingChat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let modes = chat.model.modes
-        VStack(spacing: Spacing.medium) {
-            FlowLayout(spacing: Spacing.small) {
-                ForEach(CardioMode.allCases, id: \.self) { mode in
-                    let isOn = modes.contains(mode)
-                    Button { chat.toggle(mode) } label: {
-                        Label {
-                            Text(mode.name)
-                        } icon: {
-                            Image(systemName: isOn ? "checkmark" : mode.symbol)
-                                .contentTransition(.symbolEffect(.replace))
-                        }
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(isOn ? KestaColor.ground : KestaColor.ink)
-                        .padding(.horizontal, Spacing.large)
-                        .frame(minHeight: HitTarget.standard)
-                        .background(isOn ? KestaColor.ink : KestaColor.raised, in: .capsule)
-                        .contentShape(.capsule)
-                        .animation(reduceMotion ? nil : .kesta, value: isOn)
-                    }
-                    .buttonStyle(PressableStyle())
-                    .sensoryFeedback(.selection, trigger: isOn)
-                    .accessibilityLabel(Text(mode.name))
-                    .accessibilityAddTraits(isOn ? .isSelected : [])
-                }
+        OnboardingReplies {
+            ForEach(CardioMode.allCases, id: \.self) { mode in
+                OnboardingReply(title: mode.name, symbol: mode.symbol, isSelected: modes.contains(mode)) { chat.toggle(mode) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -361,14 +323,13 @@ private struct FitnessChoices: View {
     var body: some View {
         let model = chat.model
         var options: [FitnessAnswer] = [.notSure, .twelveMinuteRun, .oneAndHalfMile, .lab]
-        // From Apple Health only when Health has a VO2 max to use.
+        // From Apple Health only when Health may have a VO2 max to use, and wasn't turned down.
         if chat.healthAvailable, chat.canChooseHealthFitness { options.insert(.appleHealth, at: 0) }
-        return VStack(spacing: Spacing.small) {
+        return OnboardingReplies {
             ForEach(options, id: \.self) { option in
-                SelectionCard(title: option.choiceName, detail: detail(for: option), isSelected: chat.isRevisiting(.fitness) && model.fitnessAnswer == option) {
+                OnboardingReply(title: option.choiceName, detail: detail(for: option), isSelected: chat.isRevisiting(.fitness) && model.fitnessAnswer == option) {
                     chat.choose(fitness: option)
                 }
-                .disabled(option == .appleHealth && !chat.canChooseHealthFitness)
             }
         }
     }
@@ -377,45 +338,70 @@ private struct FitnessChoices: View {
         switch option {
         case .appleHealth:
             if let vo2 = chat.model.healthVO2Max {
-                return "\(vo2.value.formatted(.number.precision(.fractionLength(1)))) ml/kg/min, recorded \(vo2.recordedAt.formatted(.dateTime.day().month(.abbreviated)))."
+                return "\(vo2.value.formatted(.number.precision(.fractionLength(1)))) ml/kg/min, \(vo2.recordedAt.formatted(.dateTime.day().month(.abbreviated)))"
             }
-            if !chat.canChooseHealthFitness { return "No VO2 max in Apple Health, or it isn't shared with Kesta." }
-            return "Uses the latest VO2 max in Apple Health."
-        case .notSure: return "Kesta estimates it from your answers."
-        case .twelveMinuteRun: return "How far you ran in 12 minutes."
-        case .oneAndHalfMile: return "Your best recent time."
-        case .lab: return "A VO2 max measured in a lab."
+            return "Your latest VO2 max there"
+        case .notSure: return "Kesta estimates it"
+        case .twelveMinuteRun: return "How far you ran"
+        case .oneAndHalfMile: return "Your best recent time"
+        case .lab: return "A measured VO2 max"
         }
     }
 }
 
-/// Days a week and which days are open, in one card.
+/// Days a week and which days are open, as two rows of quick replies.
 private struct ScheduleAnswer: View {
     let chat: OnboardingChat
+    private let calendar = Calendar.current
 
     var body: some View {
         @Bindable var model = chat.model
         let tooFew = model.weekdays.count < model.daysPerWeek
-        VStack(spacing: Spacing.medium) {
-            AnswerCard {
-                CountStepper(label: "Training days a week", value: $model.daysPerWeek, range: 2...6, unit: "days a week")
-                    .background(KestaColor.raised, in: .rect(cornerRadius: Radius.card))
-                VStack(alignment: .leading, spacing: Spacing.small) {
-                    SectionTitle("Which days are open")
-                    WeekdayPicker(selection: $model.weekdays)
-                    Text(tooFew
-                        ? "Leave at least \(model.daysPerWeek) days open, or train fewer days."
-                        : "Tap a day to rule it out.")
-                        .font(.footnote)
-                        .foregroundStyle(tooFew ? KestaColor.ink : KestaColor.inkMuted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .contentTransition(.opacity)
+        VStack(alignment: .trailing, spacing: Spacing.small) {
+            Text("Days a week")
+                .modifier(RowTitle())
+            OnboardingReplies {
+                ForEach(2...6, id: \.self) { count in
+                    OnboardingReply(title: "\(count)", isSelected: model.daysPerWeek == count, isNumeric: true, showsCheck: false, accessibilityName: "\(count) days a week") {
+                        model.daysPerWeek = count
+                    }
                 }
             }
+            Text("Open days")
+                .modifier(RowTitle())
+                .padding(.top, Spacing.small)
+            OnboardingReplies {
+                ForEach(WeekdayPicker.weekOrder(calendar), id: \.self) { weekday in
+                    let isOn = model.weekdays.contains(weekday)
+                    OnboardingReply(title: "\(calendar.shortWeekdaySymbols[weekday - 1])", isSelected: isOn, showsCheck: false, accessibilityName: "\(calendar.weekdaySymbols[weekday - 1])") {
+                        if isOn { model.weekdays.remove(weekday) } else { model.weekdays.insert(weekday) }
+                    }
+                }
+            }
+            Text(tooFew
+                ? "Leave at least \(model.daysPerWeek) days open, or train fewer days."
+                : "Tap a day to rule it out.")
+                .font(.footnote)
+                .foregroundStyle(tooFew ? KestaColor.ink : KestaColor.inkMuted)
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
+                .contentTransition(.opacity)
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .onChange(of: model.weekdays) { _, days in
             if let long = model.longDay, !days.contains(long) { model.longDay = nil }
         }
+    }
+}
+
+/// A small muted title over a row of quick replies.
+private struct RowTitle: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(KestaColor.inkMuted)
+            .padding(.trailing, Spacing.xSmall)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -436,58 +422,40 @@ private struct LongDayAnswer: View {
     }
 }
 
-/// The safety check: compact switches in a card, the doctor's clearance when one is on, and
-/// what Kesta is not.
+/// The safety check: each condition a quick reply to tap on, the doctor's clearance when one
+/// is on, and what Kesta is not.
 private struct SafetyAnswer: View {
     let chat: OnboardingChat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var model = chat.model
-        VStack(spacing: Spacing.medium) {
-            VStack(alignment: .leading, spacing: 0) {
-                SafetyToggle(title: "A heart condition", isOn: $model.health.heartCondition)
-                Divider().overlay(KestaColor.hairline)
-                SafetyToggle(title: "Chest pain during exercise", isOn: $model.health.chestPain)
-                Divider().overlay(KestaColor.hairline)
-                SafetyToggle(title: "Dizziness or fainting", isOn: $model.health.dizziness)
-                Divider().overlay(KestaColor.hairline)
-                SafetyToggle(title: "A current injury", isOn: $model.health.injury)
-                Divider().overlay(KestaColor.hairline)
-                SafetyToggle(title: "Pregnancy", isOn: $model.health.pregnancy)
+        VStack(alignment: .trailing, spacing: Spacing.medium) {
+            OnboardingReplies {
+                toggle("A heart condition", $model.health.heartCondition)
+                toggle("Chest pain during exercise", $model.health.chestPain)
+                toggle("Dizziness or fainting", $model.health.dizziness)
+                toggle("A current injury", $model.health.injury)
+                toggle("Pregnancy", $model.health.pregnancy)
                 if model.health.hasFlag {
-                    Divider().overlay(KestaColor.hairline)
-                    SafetyToggle(title: "My doctor has cleared me for hard exercise", isOn: $model.health.clearedByDoctor)
+                    toggle("My doctor has cleared me for hard exercise", $model.health.clearedByDoctor)
                         .transition(.opacity)
                 }
             }
-            .padding(.horizontal, Spacing.large)
-            .background(KestaColor.surface, in: .rect(cornerRadius: ChatMetrics.bubbleRadius, style: .continuous))
             .animation(reduceMotion ? nil : .kesta, value: model.health.hasFlag)
 
             Text("Kesta isn't a medical device and doesn't give medical advice. Stop and get help if you have chest pain, unusual breathlessness, dizziness or palpitations.")
                 .font(.footnote)
                 .foregroundStyle(KestaColor.inkMuted)
+                .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, Spacing.xLarge)
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
-}
 
-private struct SafetyToggle: View {
-    let title: LocalizedStringResource
-    @Binding var isOn: Bool
-
-    var body: some View {
-        Toggle(isOn: $isOn) {
-            Text(title)
-                .font(.subheadline)
-                .foregroundStyle(KestaColor.ink)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .toggleStyle(.kesta)
-        .padding(.vertical, Spacing.small)
-        .frame(minHeight: HitTarget.standard + Spacing.xSmall)
+    private func toggle(_ title: LocalizedStringResource, _ isOn: Binding<Bool>) -> some View {
+        OnboardingReply(title: title, isSelected: isOn.wrappedValue) { isOn.wrappedValue.toggle() }
     }
 }
 

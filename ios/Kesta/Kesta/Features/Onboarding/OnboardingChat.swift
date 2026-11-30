@@ -124,7 +124,7 @@ final class OnboardingChat {
         run {
             await self.say([
                 .text(String(localized: "Welcome to Kesta! I'm Coach Kai.")),
-                .text(String(localized: "I'll help you level up your cardio fitness by raising your VO2 max, with a mix of Zone 2 and interval training. Put simply, you get fitter: faster, and able to go for longer, whatever your level today.")),
+                .text(String(localized: "I'll help you raise your VO2 max with a mix of easy Zone 2 and short intervals. Put simply, you'll get faster and last longer, whatever your level today.")),
                 .approach,
                 .text(String(localized: "Don't worry if this seems like a lot. I'll be with you every step of the way. Ready to get started?")),
             ])
@@ -246,26 +246,26 @@ final class OnboardingChat {
         case .goal:
             return [.text(String(localized: "First, what do you want from training?"))]
         case .eventDate:
-            return [.text(String(localized: "When is it? I'll plan the weeks leading up to it."))]
+            return [.text(String(localized: "When is it?"))]
         case .machines:
-            return [.text(String(localized: "What can you train on? Pick everything you have, and I'll spread sessions across them."))]
+            return [.text(String(localized: "What can you train on? Pick everything you have."))]
         case .sessionsPerWeek:
             return [.text(String(localized: "How many cardio sessions do you do in a usual week?"))]
         case .sessionLength:
             return [.text(String(localized: "How long does each one usually last?"))]
         case .usualEffort:
-            return [.text(String(localized: "And how do they usually feel?"))]
+            return [.text(String(localized: "And how hard do they feel?"))]
         case .appleHealth:
             return [
-                .text(String(localized: "Shall we connect Apple Health? I'll fill in what it already knows and save each session there.")),
+                .text(String(localized: "Want to connect Apple Health? I'll fill in what it knows and save each session there.")),
                 .healthInfo,
             ]
         case .fitness:
             // After Apple Health had no VO2 max, Kai has already said it'll be estimated.
             if model.checkedHealth, model.healthVO2Max == nil {
-                return [.text(String(localized: "Done a fitness test recently? If not, just pick Not sure."))]
+                return [.text(String(localized: "Done a fitness test recently? If not, pick Not sure."))]
             }
-            return [.text(String(localized: "Do you know your fitness? It sets your starting VO2 max, and a fitness test later makes it more accurate."))]
+            return [.text(String(localized: "How should I set your starting VO2 max? A recent test is best, but an estimate is fine."))]
         case .cooperDistance:
             return [.text(String(localized: "How far did you run in 12 minutes?"))]
         case .mileTime:
@@ -286,7 +286,7 @@ final class OnboardingChat {
         case .sex:
             return [.text(String(localized: "Which sex should the fitness formulas use?"))]
         case .knowsHeartRates:
-            return [.text(String(localized: "Do you know your max and resting heart rates? Measured ones make your targets more accurate."))]
+            return [.text(String(localized: "Do you know your max and resting heart rates? Measured ones sharpen your targets."))]
         case .heartRates:
             return [.text(String(localized: "What are they? Fill in one or both."))]
         case .schedule:
@@ -296,10 +296,10 @@ final class OnboardingChat {
         case .longDay:
             return [.text(String(localized: "Which day has the most time? The week's longest session goes there."))]
         case .safety:
-            return [.text(String(localized: "A quick safety check. Intervals are demanding, so turn on anything that applies to you."))]
+            return [.text(String(localized: "A quick safety check. Intervals are demanding, so tap anything that applies."))]
         case .coaching:
             return [
-                .text(String(localized: "Last one. I can use Google's Gemini models for richer plans and a natural voice, or stay on this iPhone. Your training rules are the same either way.")),
+                .text(String(localized: "Last one. I can coach with Google's Gemini for richer plans and a natural voice, or stay on this iPhone. The training rules are the same either way.")),
                 .cloudDisclosure,
             ]
         }
@@ -309,7 +309,7 @@ final class OnboardingChat {
 
     func begin() {
         answer(.start, String(localized: "Let's go")) {
-            [.text(String(localized: "Great. A few quick questions, about two minutes, then I'll build your plan."))]
+            [.text(String(localized: "A few quick questions, about two minutes, then I'll build your plan."))]
         }
     }
 
@@ -317,9 +317,9 @@ final class OnboardingChat {
         model.goal = goal
         answer(.goal, String(localized: goal.choiceName)) {
             switch goal {
-            case .getFitter: [.text(String(localized: "Good. That's exactly what Kesta is built for."))]
+            case .getFitter: [.text(String(localized: "Then let's build your engine."))]
             case .trainForEvent: [.text(String(localized: "Nice, something to aim for."))]
-            case .comeBack: [.text(String(localized: "Welcome back. We'll rebuild steadily, without rushing."))]
+            case .comeBack: [.text(String(localized: "Welcome back. We'll rebuild steadily."))]
             }
         }
     }
@@ -327,7 +327,7 @@ final class OnboardingChat {
     func confirmEventDate() {
         guard let date = model.eventDate else { return }
         answer(.eventDate, date.formatted(.dateTime.weekday(.wide).day().month(.wide))) {
-            [.text(String(localized: "Got it. I'll build your plan back from that day."))]
+            [.text(String(localized: "Got it. I'll plan the weeks back from that day."))]
         }
     }
 
@@ -364,7 +364,7 @@ final class OnboardingChat {
     func choose(effort: UsualEffort) {
         model.usualEffort = effort
         answer(.usualEffort, String(localized: effort.choiceName)) {
-            [.text(String(localized: "Thanks, that tells me where to start."))]
+            [.text(String(localized: "That tells me where to start."))]
         }
     }
 
@@ -372,6 +372,7 @@ final class OnboardingChat {
     var healthAlreadyAsked: Bool { health.access == .asked }
 
     func connectHealth() {
+        declinedHealth = false
         answer(.appleHealth, String(localized: "Connect Apple Health")) {
             self.isReadingHealth = true
             await self.health.requestAccess()
@@ -419,15 +420,20 @@ final class OnboardingChat {
         run { await self.ask(.fitness) }
     }
 
+    /// The athlete said Not now to Apple Health, so it isn't offered again.
+    private(set) var declinedHealth = false
+
     func skipHealth() {
+        declinedHealth = true
         answer(.appleHealth, String(localized: "Not now")) {
-            [.text(String(localized: "No problem. We'll go by your answers."))]
+            [.text(String(localized: "Sure, we can skip it."))]
         }
     }
 
-    /// Whether "From Apple Health" can be picked: not once Health has been read without a VO2 max.
+    /// Whether "From Apple Health" can be picked: not after Not now, nor once Health has been
+    /// read without a VO2 max.
     var canChooseHealthFitness: Bool {
-        !(model.checkedHealth && model.healthVO2Max == nil)
+        !declinedHealth && !(model.checkedHealth && model.healthVO2Max == nil)
     }
 
     func choose(fitness: FitnessAnswer) {
@@ -632,7 +638,7 @@ final class OnboardingChat {
 
     private func build() async {
         isBuilding = true
-        await say([.text(String(localized: "Give me a moment, I'm building your plan…"))])
+        await say([.text(String(localized: "One moment, I'm building your plan…"))])
         guard !Task.isCancelled else { return }
         isTyping = true
         let started = ContinuousClock.now

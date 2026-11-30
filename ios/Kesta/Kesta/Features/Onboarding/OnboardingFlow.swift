@@ -106,6 +106,10 @@ struct OnboardingThread: View {
             scrollRequest += 1
             try? await Task.sleep(for: .milliseconds(380))
             scrollRequest += 1
+            // And once more after the answer tray's entrance has finished and its height has
+            // settled, so it never covers Kai's question.
+            try? await Task.sleep(for: .milliseconds(420))
+            scrollRequest += 1
         }
     }
 

@@ -270,7 +270,7 @@ struct SessionCoachContent: View {
             .accessibilityElement(children: .combine)
 
             VStack(alignment: .leading, spacing: Spacing.medium) {
-                ChangeSummary(change: exchange.change)
+                ChangeSummary(change: exchange.change, skipped: exchange.skipped)
                 StructureStrip(steps: steps, current: current, currentProgress: progress)
                     .frame(height: ShapeSize.row * 2)
                     .accessibilityHidden(true)
@@ -342,16 +342,19 @@ private struct QuickReplies: View {
 /// shape below already carries the signal colour.
 private struct ChangeSummary: View {
     let change: AdaptationChange?
+    var skipped = false
+
+    private var changed: Bool { change != nil || skipped }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
-            Image(systemName: change == nil ? "equal" : "arrow.turn.down.right")
+            Image(systemName: skipped ? "forward.end" : change == nil ? "equal" : "arrow.turn.down.right")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(change == nil ? KestaColor.inkMuted : KestaColor.ink)
+                .foregroundStyle(changed ? KestaColor.ink : KestaColor.inkMuted)
                 .accessibilityHidden(true)
-            Text(change?.summary ?? "No change to the session")
+            Text(skipped ? "Skipped to the next step" : change?.summary ?? "No change to the session")
                 .font(.numeral(.headline, weight: .medium))
-                .foregroundStyle(change == nil ? KestaColor.inkMuted : KestaColor.ink)
+                .foregroundStyle(changed ? KestaColor.ink : KestaColor.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)

@@ -39,6 +39,8 @@ final class LiveSessionModel {
     let session: PlannedSession
     private(set) var engine: SessionEngine
     private(set) var phase: Phase = .ready
+    /// Set while handling a reply that skipped the current step by voice.
+    @ObservationIgnored private var skippedByVoice = false
     private(set) var heartRate: Int?
     /// Seconds of the session with no heart-rate reading, to stop waiting for one that won't come.
     private(set) var secondsWithoutReading: TimeInterval = 0
@@ -76,6 +78,8 @@ final class LiveSessionModel {
         var source: CoachSource
         /// The change made to the rest of the session, or nil when nothing changed.
         var change: AdaptationChange?
+        /// The athlete asked to move on, and the session skipped to the next step.
+        var skipped = false
     }
 
     /// Talking to the coach: the in-session panel follows this.
@@ -812,16 +816,46 @@ final class LiveSessionModel {
         )
         talking?.cancel()
         answering = true
+        // "Skip this" or "I'm done" needs no model: act now, while the athlete is still moving.
+        if let immediate = MidSessionResponse.immediate(for: request) {
+            coachReplied(said: said, result: CoachResult(value: immediate, source: .rules, task: .midSession, promptVersion: 0, attempts: []), askedAt: request.currentIndex)
+            return
+        }
         talking = Task { [weak self, coach] in
             let result = await coach.respondMidSession(request)
             guard let self, !Task.isCancelled, self.phase == .running else { return }
-            self.coachReplied(said: said, result: result)
+            self.coachReplied(said: said, result: result, askedAt: request.currentIndex)
         }
     }
 
-    private func coachReplied(said: String, result: CoachResult<MidSessionResponse>) {
+    /// `askedAt` is the step the athlete was on when they spoke: a skip applies only if the
+    /// session is still on it, so a slow reply never skips the step after.
+    private func coachReplied(said: String, result: CoachResult<MidSessionResponse>, askedAt: Int) {
         let response = result.value
+        switch response.action {
+        case .endSession?:
+            // Ending by voice: the session's own closing line answers, then the debrief.
+            exchanges.append(CoachExchange(said: said, reply: response.line, source: result.source, change: nil))
+            answering = false
+            coachTalk = .idle
+            end()
+            return
+        case .skipStep?:
+            if phase == .running, engine.index == askedAt, let current = engine.current {
+                skippedByVoice = true
+                // Quietly: the coach's reply says it, then the next step's cues carry on.
+                quiet = true
+                handle(engine.skip(), finishing: current)
+                quiet = false
+                lastAnnounced = engine.index
+                playStepHaptic()
+                transcript = audio == .guided ? SessionScript.stepStarts(at: engine.index, in: engine.steps).map { Transcript(line: $0) } : nil
+            }
+        case nil:
+            break
+        }
         var applied: AdaptationChange?
+        defer { skippedByVoice = false }
         // The rules allowed the change for the session as it was asked about; the session kept
         // running meanwhile, so it must still apply now. Pain and feeling unwell apply past the
         // adaptation limit.
@@ -842,7 +876,7 @@ final class LiveSessionModel {
                 transcript = audio == .guided ? SessionScript.stepStarts(at: engine.index, in: engine.steps).map { Transcript(line: $0) } : nil
             }
         }
-        let exchange = CoachExchange(said: said, reply: response.line, source: result.source, change: applied)
+        let exchange = CoachExchange(said: said, reply: response.line, source: result.source, change: applied, skipped: skippedByVoice)
         exchanges.append(exchange)
         if exchanges.count > 8 { exchanges.removeFirst() }
 

@@ -116,13 +116,15 @@ Weeks with a fitness test are **measurement weeks**: the test counts toward the 
 |---|---|
 | HR above the zone ceiling + 5 bpm for over 60 s in a work rep | Next reps shortened by 25% or one rep removed |
 | HR not below about 75% HRmax by the end of a recovery | Recovery +30–60 s |
-| The athlete tells the coach it's too hard | Shorter reps (25%), a minute more rest, or each remaining rep one effort level easier |
+| The athlete tells the coach it's too hard | Each remaining rep one effort level easier, more rest (30–90 s, default 60), or shorter reps (15–40%, default 25%) |
 | The athlete tells the coach they're off today (poor sleep, stress, tired) | Each remaining rep one effort level easier (never below steady), shorter reps, or the last third of the reps dropped |
 | The athlete says something hurts | No more hard work: straight to the cool-down, and "if it's sharp or getting worse, stop". Allowed past the two-change limit |
 | The athlete says they feel unwell, or uses danger words (dizzy, faint, chest pain, can't breathe), whatever a model reads | Straight to the cool-down, and the coach says to stop completely and get help if it's serious. Always the same wording, from code |
 | The athlete feels good or wants more | No change. Nothing ever makes a session harder mid-session |
+| The athlete asks to skip ("skip this", "I'm done with this rep") | The current step ends and the next one starts. Only the step they were on when they asked |
+| The athlete asks to end ("I'm done", "end the workout") | The session ends and the debrief opens, keeping what's done |
 
-A model reads what the athlete said and picks one of the changes the rules allow for it; code applies it and says what changed. Every report except feeling good counts as cutting the session short, so the next similar session steps back (§4).
+A model reads what the athlete said and picks one of the changes the rules allow for it, and how much within the limits above (dropping reps: one to three, always leaving one); code clamps the amount, applies it and says what changed. Short, clear controls (skip, end; eight words or fewer, no pain or danger words) are acted on at once by code, without waiting for a model. Every report except feeling good counts as cutting the session short, so the next similar session steps back (§4).
 
 ## 5. Benchmarks and VO2 max estimation
 

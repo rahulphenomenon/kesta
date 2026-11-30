@@ -7,16 +7,12 @@ import TrainingKit
 enum OnboardingStep: Int, CaseIterable, Hashable {
     case goal
     case cardio
-    case routine
     /// Connect Apple Health, before the steps it can fill in.
     case appleHealth
     case fitness
     case body
     case schedule
     case health
-    /// Whether coaching may use the cloud (App Store Review Guideline 5.1.2(i)), last, right
-    /// before the plan is built.
-    case coaching
 
     /// The steps shown on this device: without Apple Health, its step is left out.
     static func steps(healthAvailable: Bool) -> [OnboardingStep] {
@@ -46,12 +42,10 @@ final class OnboardingModel {
     // Step 1
     var goal: TrainingGoal?
     var eventDate: Date?
+    /// What the athlete is training for, in their words. Empty when they skipped it.
+    var eventGoal = ""
     // Step 2
     var modes: Set<CardioMode> = []
-    // Step 3
-    var sessionsPerWeek = 2
-    var typicalMinutes: Int? = 30
-    var usualEffort: UsualEffort?
     // Step 4
     var fitnessAnswer: FitnessAnswer = .notSure
     var cooperDistance = ""
@@ -81,6 +75,8 @@ final class OnboardingModel {
     // From Apple Health, when the athlete connects it.
     private(set) var healthVO2Max: Measured<Double>?
     private(set) var healthRestingHeartRate: Measured<Int>?
+    /// The sex Apple Health has, said back for the athlete to confirm. Never chosen for them.
+    private(set) var healthSex: FormulaSex?
     /// Whether Apple Health has been read, so "nothing found" can be said honestly.
     private(set) var checkedHealth = false
     private(set) var filledBodyFromHealth = false
@@ -112,7 +108,7 @@ final class OnboardingModel {
         if choosingFitness, healthVO2Max != nil { fitnessAnswer = .appleHealth }
         var filled = false
         if birthYear.isEmpty, let year = snapshot.birthYear { birthYear = String(year); filled = true }
-        if sex == nil, let value = snapshot.sex { sex = value; filled = true }
+        healthSex = snapshot.sex
         if let cm = snapshot.heightCm {
             if usesMetric, heightCm.isEmpty { heightCm = String(Int(cm.rounded())); filled = true }
             if !usesMetric, heightFeet.isEmpty {
@@ -141,11 +137,10 @@ final class OnboardingModel {
         switch step {
         case .goal: goal != nil && (goal != .trainForEvent || eventDate != nil)
         case .cardio: !modes.isEmpty
-        case .routine: sessionsPerWeek == 0 || (typicalMinutes != nil && usualEffort != nil)
         case .fitness: fitnessValue != nil || fitnessAnswer == .notSure
         case .body: bodyIssue == nil && parsedBody != nil
         case .schedule: weekdays.count >= daysPerWeek && daysPerWeek >= 2 && maxSessionMinutes != nil
-        case .appleHealth, .health, .coaching: true
+        case .appleHealth, .health: true
         }
     }
 
@@ -247,10 +242,10 @@ final class OnboardingModel {
         guard let goal, let body = parsedBody, let maxSessionMinutes else { return nil }
         let date = now()
         let heartRates = knowsHeartRates ? parsedHeartRates : nil
-        return AthleteProfile(
+        var profile = AthleteProfile(
             goal: goal,
             modes: modes,
-            current: CurrentTraining(sessionsPerWeek: sessionsPerWeek, typicalMinutes: sessionsPerWeek == 0 ? 0 : (typicalMinutes ?? 0), usualEffort: usualEffort ?? .easy),
+            current: currentTraining(sex: body.sex, age: calendar.component(.year, from: date) - body.birthYear),
             birthYear: body.birthYear,
             sex: body.sex,
             weightKg: body.weightKg,
@@ -266,6 +261,17 @@ final class OnboardingModel {
             health: health,
             eventDate: goal == .trainForEvent ? eventDate : nil
         )
+        let typedGoal = eventGoal.trimmingCharacters(in: .whitespacesAndNewlines)
+        profile.eventGoal = goal == .trainForEvent && !typedGoal.isEmpty ? typedGoal : nil
+        return profile
+    }
+
+    /// Onboarding doesn't ask about the current routine. A measured fitness (a test, a lab or
+    /// Apple Health's VO2 max) sets the starting level; without one the plan starts from the
+    /// population estimate and the safe beginner routine (docs/TRAINING.md §3).
+    private func currentTraining(sex: FormulaSex, age: Int) -> CurrentTraining {
+        guard fitnessAnswer != .notSure, let vo2Max = fitnessValue else { return .unasked }
+        return .matching(.suggested(vo2Max: vo2Max, sex: sex, age: age))
     }
 
     /// Builds the first plan: the rules set the frame, the coach shapes it, and the rules check

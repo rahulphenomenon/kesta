@@ -47,10 +47,10 @@ final class Preferences {
         didSet { defaults.set(heartRateAlerts, forKey: Self.heartAlertsKey) }
     }
 
-    /// Whether the athlete allowed coaching in the cloud: their answers, plan and session
-    /// summaries go to Google's Gemini through Firebase AI Logic (App Store Review Guideline
-    /// 5.1.2(i)). `nil` until asked; only `true` lets anything reach the cloud.
-    var cloudCoaching: Bool? {
+    /// Whether coaching may use the cloud: answers, plan and session summaries go to Google's
+    /// Gemini through Firebase AI Logic, with the on-device model as the fallback. On unless the
+    /// athlete turns it off in Settings.
+    var cloudCoaching: Bool {
         didSet { defaults.set(cloudCoaching, forKey: Self.cloudCoachingKey) }
     }
 
@@ -58,6 +58,6 @@ final class Preferences {
         self.defaults = defaults
         audio = defaults.string(forKey: Self.audioKey).flatMap(AudioGuidance.init) ?? .guided
         heartRateAlerts = defaults.object(forKey: Self.heartAlertsKey) as? Bool ?? true
-        cloudCoaching = defaults.object(forKey: Self.cloudCoachingKey) as? Bool
+        cloudCoaching = defaults.object(forKey: Self.cloudCoachingKey) as? Bool ?? true
     }
 }

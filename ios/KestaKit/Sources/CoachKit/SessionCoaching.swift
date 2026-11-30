@@ -145,7 +145,8 @@ enum SessionTemplates {
         }
         // What comes next is a plan fact, so code says it (as with the plan's own explanation).
         guard words.isDisjoint(with: ["next", "tomorrow", "repeat", "progress", "plan"]) else { return nil }
-        return today + " " + next(context)
+        // What comes next is said by the app, from the rules' own change.
+        return today
     }
 
     static func adaptation(_ context: AdaptationContext) -> String {
@@ -184,7 +185,7 @@ enum SessionTemplates {
         case .tooHard:
             String(localized: "Easing off today was the right call, and the work you did still counts.", bundle: .module, comment: "Debrief note when the session felt too hard.")
         }
-        return today + " " + next(context)
+        return today
     }
 
     /// What the rules did to the next similar session, said plainly. Always true, because the

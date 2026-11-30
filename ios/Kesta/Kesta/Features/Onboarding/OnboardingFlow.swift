@@ -165,8 +165,6 @@ private struct OnboardingMessageView: View {
             ChatRow(.coach) { ApproachCard() }
         case .healthInfo:
             ChatRow(.coach) { HealthInfoCard() }
-        case .cloudDisclosure:
-            ChatRow(.coach) { CloudDisclosureCard() }
         case .plan:
             if let block = chat.model.result?.block {
                 ChatRow(.coach) { PlanCard(block: block) }

@@ -2,8 +2,8 @@ import CoachKit
 import SwiftUI
 import TrainingKit
 
-// The rich messages Kai sends in onboarding: the picture of the approach, the Apple Health and
-// cloud coaching disclosures, and the finished plan.
+// The rich messages Kai sends in onboarding: the picture of the approach, the Apple Health
+// disclosure, and the finished plan.
 
 /// The rounded, softly lit ground every card Kai sends sits on, like a photo in a thread.
 private struct KaiCardBackground: ViewModifier {
@@ -200,68 +200,6 @@ struct HealthInfoCard: View {
     }
 }
 
-/// What cloud coaching sends, to whom, and what happens without it (App Store Review
-/// Guideline 5.1.2(i)): a one-line summary, with every item behind "What's sent".
-struct CloudDisclosureCard: View {
-    @State private var expanded = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
-            Label {
-                Text("Coaching from the cloud")
-                    .font(.headline)
-            } icon: {
-                Image(systemName: "cloud")
-            }
-            .foregroundStyle(KestaColor.ink)
-            .accessibilityAddTraits(.isHeader)
-
-            Text("Your answers, your plan, summaries of finished sessions and the lines Kesta speaks go to Google, through Firebase.")
-                .font(.subheadline)
-                .foregroundStyle(KestaColor.ink)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Button {
-                withAnimation(reduceMotion ? nil : .kesta) { expanded.toggle() }
-            } label: {
-                HStack(spacing: Spacing.xSmall) {
-                    Text("What's sent")
-                    Image(systemName: "chevron.down")
-                        .font(.footnote.weight(.semibold))
-                        .rotationEffect(.degrees(expanded ? 180 : 0))
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(KestaColor.inkMuted)
-                .frame(minHeight: HitTarget.standard)
-                .contentShape(.rect)
-            }
-            .buttonStyle(PressableStyle())
-            .accessibilityValue(expanded ? Text("Shown") : Text("Hidden"))
-
-            if expanded {
-                VStack(alignment: .leading, spacing: Spacing.large) {
-                    DisclosureSection(title: "Sent to Google, through Firebase", items: [
-                        "Your answers here: goal, machines, schedule, age, sex, height, weight, fitness and the safety check",
-                        "Your plan, and summaries of finished sessions: times, effort and heart rate",
-                        "Lines Kesta speaks during sessions, to make the voice",
-                    ])
-                    DisclosureSection(title: "Without it", text: "Apple's on-device model writes your plan's shape and coaching notes, or Kesta's own words where this iPhone doesn't have Apple Intelligence. The iPhone's voice speaks.")
-                }
-                .transition(.opacity)
-            }
-
-            Text("Kesta never uses your data for ads or sells it. You can change this any time in Settings.")
-                .font(.footnote)
-                .foregroundStyle(KestaColor.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(Spacing.large)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .kaiCard()
-    }
-}
-
 /// A titled part of a disclosure: short facts as a list, or a sentence.
 private struct DisclosureSection: View {
     let title: LocalizedStringResource
@@ -301,27 +239,22 @@ private struct DisclosureSection: View {
 // MARK: - The plan
 
 /// The finished plan, as Kai sends it: VO2 max now and the target, where the number came from,
-/// the first week by name, and how the block builds.
+/// a week by name (the first, with ‹ › to look ahead), and how the block builds.
 struct PlanCard: View {
     let block: TrainingBlock
     @State private var shown = false
+    /// The week shown, from 0.
+    @State private var weekIndex = 0
+    /// The last step was forward, so the new week slides in from the trailing side.
+    @State private var forward = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.large) {
             fitness
             Divider().overlay(KestaColor.hairline)
-            if let firstWeek = block.weeks.first {
-                VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                    Text("Your first week")
-                        .font(.headline)
-                        .foregroundStyle(KestaColor.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    ForEach(Array(firstWeek.sessions.enumerated()), id: \.element.id) { index, session in
-                        if index > 0 { Divider().overlay(KestaColor.hairline) }
-                        PlanCardSessionRow(session: session)
-                    }
-                }
+            if block.weeks.indices.contains(weekIndex) {
+                weekSection(block.weeks[weekIndex])
             }
             Divider().overlay(KestaColor.hairline)
             HowItBuilds(weeks: block.weeks)
@@ -330,6 +263,54 @@ struct PlanCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .kaiCard()
         .onAppear { shown = true }
+    }
+
+    private func weekSection(_ week: PlanWeek) -> some View {
+        let count = block.weeks.count
+        return VStack(alignment: .leading, spacing: Spacing.xSmall) {
+            HStack(alignment: .center, spacing: Spacing.small) {
+                Text("Week \(weekIndex + 1) of \(count)")
+                    .font(.headline)
+                    .foregroundStyle(KestaColor.ink)
+                    .contentTransition(.numericText(value: Double(weekIndex)))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Spacing.small)
+                GlassEffectContainer(spacing: Spacing.small) {
+                    HStack(spacing: Spacing.small) {
+                        WeekStepButton(symbol: "chevron.left", label: "Previous week", isEnabled: weekIndex > 0) { step(-1) }
+                        WeekStepButton(symbol: "chevron.right", label: "Next week", isEnabled: weekIndex < count - 1) { step(1) }
+                    }
+                }
+            }
+            // Only the week's sessions change; the rest of the card stays put.
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(week.sessions.enumerated()), id: \.element.id) { index, session in
+                    if index > 0 { Divider().overlay(KestaColor.hairline) }
+                    PlanCardSessionRow(session: session)
+                }
+            }
+            .id(weekIndex)
+            .transition(weekTransition)
+        }
+        .sensoryFeedback(.selection, trigger: weekIndex)
+    }
+
+    private var weekTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        let shift = Spacing.xLarge
+        return .asymmetric(
+            insertion: .offset(x: forward ? shift : -shift).combined(with: .opacity),
+            removal: .offset(x: forward ? -shift : shift).combined(with: .opacity)
+        )
+    }
+
+    private func step(_ delta: Int) {
+        let next = weekIndex + delta
+        guard block.weeks.indices.contains(next) else { return }
+        forward = delta > 0
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.4, bounce: 0.12)) {
+            weekIndex = next
+        }
     }
 
     private var fitness: some View {
@@ -390,6 +371,27 @@ struct PlanCard: View {
     }
 }
 
+/// A small round glass button that steps the plan card's week.
+private struct WeekStepButton: View {
+    let symbol: String
+    let label: LocalizedStringResource
+    let isEnabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(isEnabled ? KestaColor.ink : KestaColor.inkFaint)
+                .frame(width: Spacing.large + Spacing.xSmall, height: Spacing.large + Spacing.xSmall)
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .disabled(!isEnabled)
+        .accessibilityLabel(Text(label))
+    }
+}
+
 /// A session in the plan card: day, name, its shape and minutes, stacking at large sizes.
 private struct PlanCardSessionRow: View {
     let session: PlannedSession
@@ -432,11 +434,10 @@ private struct PlanCardSessionRow: View {
         .background(KestaColor.ground)
 }
 
-#Preview("Disclosures, AX3") {
+#Preview("Disclosure, AX3") {
     ScrollView {
         VStack(spacing: Spacing.large) {
             HealthInfoCard()
-            CloudDisclosureCard()
         }
         .padding()
     }

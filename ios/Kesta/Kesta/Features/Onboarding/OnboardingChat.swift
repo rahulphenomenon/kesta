@@ -11,10 +11,9 @@ enum OnboardingQuestion: Hashable {
     case start
     case goal
     case eventDate
+    /// The event's goal, typed in the athlete's words, or skipped.
+    case eventGoal
     case machines
-    case sessionsPerWeek
-    case sessionLength
-    case usualEffort
     case appleHealth
     case fitness
     case cooperDistance
@@ -30,7 +29,6 @@ enum OnboardingQuestion: Hashable {
     case longestSession
     case longDay
     case safety
-    case coaching
     /// The plan is in: "Start training".
     case finish
 
@@ -52,8 +50,6 @@ struct OnboardingMessage: Identifiable, Equatable {
         case approach
         /// What Apple Health shares with Kesta.
         case healthInfo
-        /// What cloud coaching sends, to whom, and what happens without it.
-        case cloudDisclosure
         /// The finished plan.
         case plan
         /// Kai saying it will start from Apple Health's VO2 max, with a way to give another.
@@ -187,11 +183,9 @@ final class OnboardingChat {
         switch question {
         case .start: return .goal
         case .goal: return model.goal == .trainForEvent ? .eventDate : .machines
-        case .eventDate: return .machines
-        case .machines: return .sessionsPerWeek
-        case .sessionsPerWeek: return model.sessionsPerWeek == 0 ? afterRoutine : .sessionLength
-        case .sessionLength: return .usualEffort
-        case .usualEffort: return afterRoutine
+        case .eventDate: return .eventGoal
+        case .eventGoal: return .machines
+        case .machines: return afterMachines
         case .appleHealth: return usesHealthFitness ? .birthYear : .fitness
         case .fitness:
             switch model.fitnessAnswer {
@@ -210,12 +204,12 @@ final class OnboardingChat {
         case .schedule: return .longestSession
         case .longestSession: return .longDay
         case .longDay: return .safety
-        case .safety: return .coaching
-        case .coaching, .finish: return nil
+        // The safety check is the last question: the plan is built after it.
+        case .safety, .finish: return nil
         }
     }
 
-    private var afterRoutine: OnboardingQuestion { healthAvailable ? .appleHealth : .fitness }
+    private var afterMachines: OnboardingQuestion { healthAvailable ? .appleHealth : .fitness }
 
     /// Kai asks `question`, then the composer opens on it. `nil` means the questions are done.
     private func ask(_ question: OnboardingQuestion?) async {
@@ -250,17 +244,13 @@ final class OnboardingChat {
             return [.text(String(localized: "First, what do you want from training?"))]
         case .eventDate:
             return [.text(String(localized: "When is it?"))]
+        case .eventGoal:
+            return [.text(String(localized: "What's the goal for the event? A race and a time, or just to finish."))]
         case .machines:
             return [.text(String(localized: "What can you train on? Pick everything you have."))]
-        case .sessionsPerWeek:
-            return [.text(String(localized: "How many cardio sessions do you do in a usual week?"))]
-        case .sessionLength:
-            return [.text(String(localized: "How long does each one usually last?"))]
-        case .usualEffort:
-            return [.text(String(localized: "And how hard do they feel?"))]
         case .appleHealth:
             return [
-                .text(String(localized: "Want to connect Apple Health? I'll fill in what it knows and save each session there.")),
+                .text(String(localized: "Can I connect to Apple Health? I'll fill in what it already knows and save each session there.")),
                 .healthInfo,
             ]
         case .fitness:
@@ -287,24 +277,27 @@ final class OnboardingChat {
         case .weight:
             return [.text(String(localized: "And your weight?"))]
         case .sex:
-            return [.text(String(localized: "Which sex should the fitness formulas use?"))]
+            // Apple Health's answer is said, never chosen for them: one tap confirms it.
+            switch model.healthSex {
+            case .male?:
+                return [.text(String(localized: "Apple Health says you're male. Is that right? Your sex makes the fitness formulas more accurate."))]
+            case .female?:
+                return [.text(String(localized: "Apple Health says you're female. Is that right? Your sex makes the fitness formulas more accurate."))]
+            default:
+                return [.text(String(localized: "What's your sex? It's needed to make the fitness formulas more accurate."))]
+            }
         case .knowsHeartRates:
             return [.text(String(localized: "Do you know your max and resting heart rates? Measured ones sharpen your targets."))]
         case .heartRates:
             return [.text(String(localized: "What are they? Fill in one or both."))]
         case .schedule:
-            return [.text(String(localized: "Now your week. How many days can you train, and which days are open?"))]
+            return [.text(String(localized: "How many days a week can you train? Just cardio, so don't count strength training or anything else."))]
         case .longestSession:
             return [.text(String(localized: "What's the longest session that fits your day?"))]
         case .longDay:
             return [.text(String(localized: "Which day has the most time? The week's longest session goes there."))]
         case .safety:
             return [.text(String(localized: "A quick safety check. Intervals are demanding, so tap anything that applies."))]
-        case .coaching:
-            return [
-                .text(String(localized: "Last one. I can coach with Google's Gemini for richer plans and a natural voice, or stay on this iPhone. The training rules are the same either way.")),
-                .cloudDisclosure,
-            ]
         }
     }
 
@@ -334,6 +327,22 @@ final class OnboardingChat {
         }
     }
 
+    func confirmEventGoal() {
+        let typed = model.eventGoal.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else { return }
+        model.eventGoal = typed
+        answer(.eventGoal, typed) {
+            [.text(String(localized: "Love it. Everything builds toward that."))]
+        }
+    }
+
+    func skipEventGoal() {
+        model.eventGoal = ""
+        answer(.eventGoal, String(localized: "Skip")) {
+            [.text(String(localized: "No problem. We'll aim to arrive fit and fresh on the day."))]
+        }
+    }
+
     func toggle(_ mode: CardioMode) {
         if model.modes.contains(mode) { model.modes.remove(mode) } else { model.modes.insert(mode) }
     }
@@ -344,30 +353,6 @@ final class OnboardingChat {
         let many = model.modes.count > 1
         answer(.machines, names.formatted(.list(type: .and, width: .narrow))) {
             [.text(many ? String(localized: "A good mix. Variety is easier on your joints.") : String(localized: "Good, I'll plan around that."))]
-        }
-    }
-
-    func choose(sessionsPerWeek count: Int) {
-        model.sessionsPerWeek = count
-        let text = switch count {
-        case 0: String(localized: "None right now")
-        case 1: String(localized: "1 session")
-        default: String(localized: "\(count) sessions")
-        }
-        answer(.sessionsPerWeek, text) {
-            count == 0 ? [.text(String(localized: "That's fine. Your plan starts gently."))] : []
-        }
-    }
-
-    func choose(sessionLength minutes: Int) {
-        model.typicalMinutes = minutes
-        answer(.sessionLength, String(localized: "About \(minutes) min"))
-    }
-
-    func choose(effort: UsualEffort) {
-        model.usualEffort = effort
-        answer(.usualEffort, String(localized: effort.choiceName)) {
-            [.text(String(localized: "That tells me where to start."))]
         }
     }
 
@@ -537,13 +522,6 @@ final class OnboardingChat {
         }
     }
 
-    func chooseCoaching(cloud: Bool) {
-        preferences.cloudCoaching = cloud
-        answer(.coaching, cloud ? String(localized: "Allow and build my plan") : String(localized: "Keep it on this iPhone")) {
-            [.text(cloud ? String(localized: "Thanks. You can change this any time in Settings.") : String(localized: "Understood. Everything stays on this iPhone."))]
-        }
-    }
-
     /// Saves the plan, which hands over to the main app.
     func startTraining(in store: TrainingStore) {
         guard prompt == .finish, let profile = model.profile, let result = model.result else { return }
@@ -688,7 +666,7 @@ final class OnboardingChat {
         switch content {
         case .text(let text, _), .healthFitness(let text): min(max(0.5 + Double(text.count) * 0.01, 0.65), 1.5)
         case .approach: 1.2
-        case .healthInfo, .cloudDisclosure, .plan: 0.8
+        case .healthInfo, .plan: 0.8
         }
     }
 
@@ -718,24 +696,6 @@ extension TrainingGoal {
         case .getFitter: "Raise your cardio fitness and keep it there."
         case .trainForEvent: "A race, a ride, a big hike."
         case .comeBack: "Rebuild steadily after time off."
-        }
-    }
-}
-
-extension UsualEffort {
-    var choiceName: LocalizedStringResource {
-        switch self {
-        case .easy: "Easy"
-        case .moderate: "Steady"
-        case .hard: "Hard"
-        }
-    }
-
-    var choiceDetail: LocalizedStringResource {
-        switch self {
-        case .easy: "You could chat the whole time."
-        case .moderate: "Short sentences, steady breathing."
-        case .hard: "A few words at a time, at least in parts."
         }
     }
 }

@@ -189,7 +189,6 @@ extension PlanNote {
     let model = OnboardingModel(usesMetric: true)
     model.goal = .getFitter
     model.modes = [.outdoorRun, .rower]
-    model.usualEffort = .moderate
     model.birthYear = "1990"
     model.sex = .female
     model.heightCm = "168"

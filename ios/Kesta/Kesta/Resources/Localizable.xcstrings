@@ -137,6 +137,26 @@
         }
       }
     },
+    "%@ gets %lld s more rest between reps, since %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ gets %2$lld s more rest between reps, since %3$@."
+          }
+        }
+      }
+    },
+    "%@ has one rep fewer, %lld instead of %lld, since %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ has one rep fewer, %2$lld instead of %3$lld, since %4$@."
+          }
+        }
+      }
+    },
     "%@ in %@" : {
       "localizations" : {
         "en" : {
@@ -203,6 +223,9 @@
         }
       }
     },
+    "%@ repeats this one instead of stepping up, since it felt hard." : {
+
+    },
     "%@ since %@. Target %@." : {
       "localizations" : {
         "en" : {
@@ -224,6 +247,9 @@
       }
     },
     "%@ so far" : {
+
+    },
+    "%@ steps up as planned." : {
 
     },
     "%@ to go" : {
@@ -727,9 +753,6 @@
     "1 mile" : {
 
     },
-    "1 session" : {
-
-    },
     "1-mile walk test" : {
 
     },
@@ -790,9 +813,6 @@
     "A few words at a time" : {
 
     },
-    "A few words at a time, at least in parts." : {
-
-    },
     "A good mix. Variety is easier on your joints." : {
 
     },
@@ -815,9 +835,6 @@
 
     },
     "A workout you built. It counts toward your week, and the plan around it stays as it is." : {
-
-    },
-    "About %lld min" : {
 
     },
     "About %lld minutes: a warm-up, the test, then a cool-down." : {
@@ -865,16 +882,13 @@
     "All-out bursts for top-end power." : {
 
     },
-    "Allow and build my plan" : {
-
-    },
     "An estimate from a published formula, %@." : {
 
     },
-    "And %lld more later in the block." : {
+    "Analyzing your workout…" : {
 
     },
-    "And how hard do they feel?" : {
+    "And %lld more later in the block." : {
 
     },
     "And your weight?" : {
@@ -914,10 +928,13 @@
         }
       }
     },
-    "Apple Intelligence is off" : {
+    "Apple Health says you're female. Is that right? Your sex makes the fitness formulas more accurate." : {
 
     },
-    "Apple's on-device model writes your plan's shape and coaching notes, or Kesta's own words where this iPhone doesn't have Apple Intelligence. The iPhone's voice speaks." : {
+    "Apple Health says you're male. Is that right? Your sex makes the fitness formulas more accurate." : {
+
+    },
+    "Apple Intelligence is off" : {
 
     },
     "Applied. Your plan is updated." : {
@@ -968,6 +985,16 @@
     },
     "Base" : {
 
+    },
+    "Baseline done: VO2 max %@. I've set your target to %@ for week %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Baseline done: VO2 max %1$@. I've set your target to %2$@ for week %3$lld."
+          }
+        }
+      }
     },
     "Best %@: %@, %@" : {
       "localizations" : {
@@ -1022,6 +1049,9 @@
 
     },
     "Built-in rules" : {
+
+    },
+    "Can I connect to Apple Health? I'll fill in what it already knows and save each session there." : {
 
     },
     "Can I move today's session to tomorrow?" : {
@@ -1116,22 +1146,29 @@
     "Coach Kai" : {
 
     },
-    "Coach Kai is typing" : {
+    "Coach Kai is analyzing your workout" : {
 
     },
-    "Coach Kai is writing" : {
+    "Coach Kai is typing" : {
 
     },
     "Coach Kai: %@" : {
 
     },
+    "Coach Kai: %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Coach Kai: %1$@ %2$@"
+          }
+        }
+      }
+    },
     "Coach said: %@" : {
 
     },
     "Coach: %@" : {
-
-    },
-    "Coaching from the cloud" : {
 
     },
     "Codes never use I, O, 0 or 1." : {
@@ -1527,6 +1564,9 @@
     "Half marathon" : {
 
     },
+    "Half marathon under 2 hours" : {
+
+    },
     "Halfway." : {
 
     },
@@ -1610,9 +1650,6 @@
     "Hi, I'm Kai, your coach." : {
 
     },
-    "Hidden" : {
-
-    },
     "High" : {
 
     },
@@ -1640,13 +1677,10 @@
     "How it runs, or change the test" : {
 
     },
-    "How long does each one usually last?" : {
-
-    },
-    "How many cardio sessions do you do in a usual week?" : {
-
-    },
     "How many days a week" : {
+
+    },
+    "How many days a week can you train? Just cardio, so don't count strength training or anything else." : {
 
     },
     "How should I set your starting VO2 max? A recent test is best, but an estimate is fine." : {
@@ -1716,7 +1750,7 @@
     "It usually drifts down as aerobic fitness builds. Sleep, stress and illness move it too, so the trend matters more than any one day." : {
 
     },
-    "Kai's voice takes over once it's ready." : {
+    "It was a workout of your own, so your plan stays as it is." : {
 
     },
     "Keep at least one day open." : {
@@ -1729,9 +1763,6 @@
 
     },
     "Keep it" : {
-
-    },
-    "Keep it on this iPhone" : {
 
     },
     "Keep linked" : {
@@ -1764,9 +1795,6 @@
     "Kesta isn't a medical device and doesn't give medical advice. Stop and get help if you have chest pain, unusual breathlessness, dizziness or palpitations." : {
 
     },
-    "Kesta never uses your data for ads or sells it. You can change this any time in Settings." : {
-
-    },
     "Kesta reads" : {
 
     },
@@ -1780,9 +1808,6 @@
 
     },
     "Last one. Go." : {
-
-    },
-    "Last one. I can coach with Google's Gemini for richer plans and a natural voice, or stay on this iPhone. The training rules are the same either way." : {
 
     },
     "Last rep in ten seconds." : {
@@ -1822,9 +1847,6 @@
     "Lighter than planned today. That's fine. Your plan carries on, and the next one is there when you're ready." : {
 
     },
-    "Lines Kesta speaks during sessions, to make the voice" : {
-
-    },
     "Link" : {
 
     },
@@ -1862,6 +1884,9 @@
 
     },
     "Looking through your sessions…" : {
+
+    },
+    "Love it. Everything builds toward that." : {
 
     },
     "Low" : {
@@ -1993,6 +2018,12 @@
     "Next test" : {
 
     },
+    "Next week" : {
+
+    },
+    "Nice work on the %@." : {
+
+    },
     "Nice work on the %@. Rest up." : {
 
     },
@@ -2020,6 +2051,12 @@
     "No problem. I'll estimate it from your answers." : {
 
     },
+    "No problem. We'll aim to arrive fit and fresh on the day." : {
+
+    },
+    "No rating this time, so your plan carries on as it is." : {
+
+    },
     "No set long day" : {
 
     },
@@ -2029,16 +2066,10 @@
     "No token" : {
 
     },
-    "None" : {
-
-    },
     "None of these" : {
 
     },
     "None of these apply" : {
-
-    },
-    "None right now" : {
 
     },
     "Not applied. Your plan is as it was." : {
@@ -2069,9 +2100,6 @@
 
     },
     "Now a few basics. I've filled in what Apple Health knows, so just check each one." : {
-
-    },
-    "Now your week. How many days can you train, and which days are open?" : {
 
     },
     "Off" : {
@@ -2243,6 +2271,9 @@
     "Pregnancy" : {
 
     },
+    "Previous week" : {
+
+    },
     "Privacy policy" : {
 
     },
@@ -2259,9 +2290,6 @@
 
     },
     "Put simply, I'll help you get fitter and faster." : {
-
-    },
-    "Puts what you said in the message" : {
 
     },
     "Puts your plan back as it was" : {
@@ -2498,7 +2526,7 @@
     "Save what you did" : {
 
     },
-    "Save without rating" : {
+    "Save your result above and I'll set your target from it." : {
 
     },
     "Save your test result above to update your VO2 max." : {
@@ -2511,6 +2539,12 @@
 
     },
     "Saved to Apple Health" : {
+
+    },
+    "Saves the session" : {
+
+    },
+    "Saves the session without a rating" : {
 
     },
     "Say how it's going." : {
@@ -2534,10 +2568,10 @@
     "Sends this to the coach" : {
 
     },
-    "Sends what you said to your coach. It also sends after a short pause." : {
+    "Sends what you said to the coach" : {
 
     },
-    "Sent to Google, through Firebase" : {
+    "Sends what you said to your coach. It also sends after a short pause." : {
 
     },
     "Series" : {
@@ -2576,12 +2610,6 @@
     "Short sentences" : {
 
     },
-    "Short sentences, steady breathing." : {
-
-    },
-    "Shown" : {
-
-    },
     "Shows this week's sessions" : {
 
     },
@@ -2606,7 +2634,13 @@
     "Skip" : {
 
     },
+    "Skip the event goal" : {
+
+    },
     "Slept badly" : {
+
+    },
+    "Solid work on the %@." : {
 
     },
     "Some of your data couldn't be deleted. Try again." : {
@@ -2735,7 +2769,23 @@
     "Test" : {
 
     },
+    "Test done. No result was saved, so your VO2 max and target stay as they were." : {
+
+    },
+    "Test done: VO2 max %@. Your target is %@ by week %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Test done: VO2 max %1$@. Your target is %2$@ by week %3$lld."
+          }
+        }
+      }
+    },
     "Thanks for checking." : {
+
+    },
+    "Thanks for getting the %@ started." : {
 
     },
     "Thanks for telling me. Check with your doctor before hard intervals. Until you confirm clearance, every session stays at Steady or easier." : {
@@ -2756,7 +2806,7 @@
     "Thanks. I'll start from your lab result." : {
 
     },
-    "Thanks. You can change this any time in Settings." : {
+    "That %@ was a tough one, and you got through it." : {
 
     },
     "That code has expired or doesn't exist. Codes last 10 minutes, so check the glasses for a new one." : {
@@ -2768,9 +2818,6 @@
     "That day has passed. Changes apply from today." : {
 
     },
-    "That tells me where to start." : {
-
-    },
     "That works. I'll keep the hard sessions apart." : {
 
     },
@@ -2778,9 +2825,6 @@
 
     },
     "That's fine." : {
-
-    },
-    "That's fine. Your plan starts gently." : {
 
     },
     "That's outside this block." : {
@@ -2833,7 +2877,13 @@
     "The glasses send the time and intervals done, not each step, so this receipt is shorter than one from the iPhone." : {
 
     },
+    "The goal for the event" : {
+
+    },
     "The hardest work of the block, to bring your fitness to its peak." : {
+
+    },
+    "The iPhone's voice reads the rest." : {
 
     },
     "The microphone is busy. Try again in a moment, or type instead." : {
@@ -2936,6 +2986,9 @@
     "Too many attempts, try later" : {
 
     },
+    "Train" : {
+
+    },
     "Train anyway" : {
 
     },
@@ -2967,9 +3020,6 @@
 
     },
     "Unavailable" : {
-
-    },
-    "Understood. Everything stays on this iPhone." : {
 
     },
     "Undo" : {
@@ -3052,9 +3102,6 @@
 
     },
     "Walk a half marathon outdoors to set this." : {
-
-    },
-    "Want to connect Apple Health? I'll fill in what it knows and save each session there." : {
 
     },
     "Warm up easy for %@. %@, and loosen up." : {
@@ -3177,13 +3224,16 @@
     "What's ahead, each rep, how to hold it, and heart-rate nudges. No need to look." : {
 
     },
-    "What's sent" : {
+    "What's the goal for the event? A race and a time, or just to finish." : {
 
     },
     "What's the longest session that fits your day?" : {
 
     },
     "What's your best recent 1.5-mile time?" : {
+
+    },
+    "What's your sex? It's needed to make the fitness formulas more accurate." : {
 
     },
     "When is it?" : {
@@ -3195,13 +3245,7 @@
     "Which days are open" : {
 
     },
-    "Which sex should the fitness formulas use?" : {
-
-    },
     "Why is my next session %@?" : {
-
-    },
-    "Without it" : {
 
     },
     "Workouts" : {
@@ -3223,9 +3267,6 @@
 
     },
     "Yes, I know them" : {
-
-    },
-    "You could chat the whole time." : {
 
     },
     "You said: %@" : {
@@ -3252,6 +3293,16 @@
     "You: %@" : {
 
     },
+    "Your %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your %1$@ %2$@"
+          }
+        }
+      }
+    },
     "Your VO2 max stays as it is until a test result is saved." : {
 
     },
@@ -3265,19 +3316,10 @@
         }
       }
     },
-    "Your answers here: goal, machines, schedule, age, sex, height, weight, fitness and the safety check" : {
-
-    },
-    "Your answers, your plan, summaries of finished sessions and the lines Kesta speaks go to Google, through Firebase." : {
-
-    },
     "Your best recent time" : {
 
     },
     "Your body adapts to training on rest days. An easy walk is fine." : {
-
-    },
-    "Your first week" : {
 
     },
     "Your history and records stay." : {
@@ -3302,10 +3344,16 @@
     "Your next bike, elliptical and treadmill sessions go to the glasses. Workouts you finish there come back to Kesta." : {
 
     },
+    "Your next one" : {
+
+    },
     "Your plan" : {
 
     },
     "Your plan already fits that." : {
+
+    },
+    "Your plan carries on as it is." : {
 
     },
     "Your plan starts gently and builds from there, which is safest for you." : {
@@ -3323,9 +3371,6 @@
           }
         }
       }
-    },
-    "Your plan, and summaries of finished sessions: times, effort and heart rate" : {
-
     },
     "Your plan, sessions and progress stay as they are." : {
 
@@ -3467,6 +3512,16 @@
     },
     "coach voice" : {
 
+    },
+    "coach voice %lld/%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "coach voice %1$lld/%2$lld"
+          }
+        }
+      }
     },
     "coaching" : {
 
@@ -3730,6 +3785,9 @@
     "open" : {
 
     },
+    "optional" : {
+
+    },
     "outside the plan" : {
 
     },
@@ -3884,10 +3942,16 @@
     "target · week %lld" : {
 
     },
+    "that one felt too hard" : {
+
+    },
     "the session" : {
 
     },
     "thinking" : {
+
+    },
+    "this one was cut short" : {
 
     },
     "this week" : {

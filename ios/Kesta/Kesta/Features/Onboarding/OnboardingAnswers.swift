@@ -25,6 +25,9 @@ struct OnboardingAnswerPanel: View {
             if let numeric {
                 NumberComposer(chat: chat, question: numeric, isReady: chat.prompt == numeric)
                     .transition(transition)
+            } else if chat.prompt == .eventGoal {
+                EventGoalComposer(chat: chat)
+                    .transition(transition)
             } else if let prompt = chat.prompt {
                 // The choices scroll when they're tall; the action under them never does.
                 VStack(spacing: Spacing.small) {
@@ -46,7 +49,7 @@ struct OnboardingAnswerPanel: View {
         .frame(maxWidth: .infinity)
         // The thread fades out under the answers instead of showing between them.
         .background(alignment: .top) {
-            if chat.prompt != nil, numeric == nil {
+            if chat.prompt != nil, chat.prompt != .eventGoal, numeric == nil {
                 VStack(spacing: 0) {
                     LinearGradient(colors: [KestaColor.ground.opacity(0), KestaColor.ground], startPoint: .top, endPoint: .bottom)
                         .frame(height: Spacing.large)
@@ -76,22 +79,11 @@ struct OnboardingAnswerPanel: View {
             EventDateAnswer(chat: chat)
         case .machines:
             MachinesAnswer(chat: chat)
-        case .sessionsPerWeek:
-            ChipAnswer(Array(0...7), selected: chat.isRevisiting(question) ? model.sessionsPerWeek : nil) { count in
-                count == 0 ? "None" : "\(count)"
-            } spoken: { count in
-                count == 0 ? "None" : count == 1 ? "1 session" : "\(count) sessions"
-            } choose: { chat.choose(sessionsPerWeek: $0) }
-        case .sessionLength:
-            ChipAnswer([15, 20, 30, 45, 60, 90], selected: chat.isRevisiting(question) ? model.typicalMinutes : nil) { "\($0) min" } choose: { chat.choose(sessionLength: $0) }
-        case .usualEffort:
-            OptionList(UsualEffort.allCases, selected: model.usualEffort) { effort in
-                (effort.choiceName, effort.choiceDetail)
-            } choose: { chat.choose(effort: $0) }
         case .fitness:
             FitnessChoices(chat: chat)
         case .sex:
-            ChipAnswer([FormulaSex.female, .male, .unspecified], selected: model.sex, isNumeric: false) { $0.choiceName } choose: { chat.choose(sex: $0) }
+            // Nothing is chosen for the athlete, even when Apple Health knows: one tap answers.
+            ChipAnswer([FormulaSex.female, .male, .unspecified], selected: chat.isRevisiting(question) ? model.sex : nil, isNumeric: false) { $0.choiceName } choose: { chat.choose(sex: $0) }
         case .knowsHeartRates:
             ChipAnswer([true, false], selected: chat.isRevisiting(question) ? model.knowsHeartRates : nil, isNumeric: false) { knows in
                 knows ? "Yes, I know them" : "No"
@@ -104,7 +96,7 @@ struct OnboardingAnswerPanel: View {
             LongDayAnswer(chat: chat)
         case .safety:
             SafetyAnswer(chat: chat)
-        case .start, .appleHealth, .coaching, .finish, .cooperDistance, .mileTime, .labValue, .birthYear, .height, .weight, .heartRates:
+        case .start, .appleHealth, .eventGoal, .finish, .cooperDistance, .mileTime, .labValue, .birthYear, .height, .weight, .heartRates:
             EmptyView()
         }
     }
@@ -112,7 +104,7 @@ struct OnboardingAnswerPanel: View {
     /// Whether `question` has choices above its action.
     private func hasChoices(_ question: OnboardingQuestion) -> Bool {
         switch question {
-        case .start, .appleHealth, .coaching, .finish: false
+        case .start, .appleHealth, .eventGoal, .finish: false
         default: !question.isNumeric
         }
     }
@@ -148,12 +140,6 @@ struct OnboardingAnswerPanel: View {
                 Text(model.health.hasFlag ? "Done" : "None of these apply")
             }
             .buttonStyle(.primary)
-        case .coaching:
-            ActionPair {
-                Button("Allow and build my plan") { chat.chooseCoaching(cloud: true) }
-                    .buttonStyle(.primary)
-                GlassAction(title: "Keep it on this iPhone") { chat.chooseCoaching(cloud: false) }
-            }
         case .finish:
             ActionPair {
                 Button("Start training") { onStart(false) }
@@ -349,7 +335,7 @@ private struct FitnessChoices: View {
     }
 }
 
-/// Days a week and which days are open, as two rows of quick replies.
+/// Days a week on one stepper row, then which days are open as quick replies.
 private struct ScheduleAnswer: View {
     let chat: OnboardingChat
     private let calendar = Calendar.current
@@ -358,15 +344,7 @@ private struct ScheduleAnswer: View {
         @Bindable var model = chat.model
         let tooFew = model.weekdays.count < model.daysPerWeek
         VStack(alignment: .trailing, spacing: Spacing.small) {
-            Text("Days a week")
-                .modifier(RowTitle())
-            OnboardingReplies {
-                ForEach(2...6, id: \.self) { count in
-                    OnboardingReply(title: "\(count)", isSelected: model.daysPerWeek == count, isNumeric: true, showsCheck: false, accessibilityName: "\(count) days a week") {
-                        model.daysPerWeek = count
-                    }
-                }
-            }
+            CountStepper(label: "Training days a week", value: $model.daysPerWeek, range: 2...6, unit: "days a week")
             Text("Open days")
                 .modifier(RowTitle())
                 .padding(.top, Spacing.small)
@@ -456,6 +434,50 @@ private struct SafetyAnswer: View {
 
     private func toggle(_ title: LocalizedStringResource, _ isOn: Binding<Bool>) -> some View {
         OnboardingReply(title: title, isSelected: isOn.wrappedValue) { isOn.wrappedValue.toggle() }
+    }
+}
+
+// MARK: - Words
+
+/// The event's goal in the athlete's own words, typed in the composer, with Skip above it.
+private struct EventGoalComposer: View {
+    let chat: OnboardingChat
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        @Bindable var model = chat.model
+        let canSend = !model.eventGoal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        VStack(alignment: .trailing, spacing: Spacing.small) {
+            OnboardingReplies {
+                OnboardingReply(title: "Skip", isSelected: false, showsCheck: false, accessibilityName: "Skip the event goal") {
+                    chat.skipEventGoal()
+                }
+            }
+            ChatComposer(canSend: canSend, onSend: chat.confirmEventGoal) {
+                TextField(text: $model.eventGoal, prompt: Text("Half marathon under 2 hours").foregroundStyle(KestaColor.inkFaint), axis: .vertical) {
+                    Text("The goal for the event")
+                }
+                .lineLimit(1...4)
+                .font(.body)
+                .foregroundStyle(KestaColor.ink)
+                .submitLabel(.send)
+                .textInputAutocapitalization(.sentences)
+                .focused($focused)
+                .padding(.vertical, Spacing.small)
+                .onSubmit { if canSend { chat.confirmEventGoal() } }
+                .onChange(of: model.eventGoal) { _, typed in
+                    // Return sends, rather than starting a new line.
+                    if typed.hasSuffix("\n") {
+                        model.eventGoal = String(typed.dropLast())
+                        if canSend { chat.confirmEventGoal() }
+                    }
+                }
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+        .padding(.horizontal, Spacing.page)
+        .padding(.vertical, Spacing.small)
+        .onAppear { focused = true }
     }
 }
 

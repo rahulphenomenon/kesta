@@ -3,13 +3,12 @@
 <!-- Merged with the generated Info.plist. Holds only what build settings can't express. -->
 <plist version="1.0">
 <dict>
-	<!-- A workout session keeps the session running with the phone locked; audio speaks its cues;
-	     location measures an outdoor session's distance and route. -->
+	<!-- Audio keeps the session running and speaking its cues with the phone locked; location
+	     measures an outdoor session's distance and route. iPhone has no workout background mode. -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 		<string>location</string>
-		<string>workout-processing</string>
 	</array>
 	<!-- Kesta only uses the system's HTTPS, so App Store Connect asks no export questions. -->
 	<key>ITSAppUsesNonExemptEncryption</key>

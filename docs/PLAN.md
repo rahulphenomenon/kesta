@@ -17,7 +17,7 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
 | Nov 27 | Benchmarks and progress | Cooper, 1.5-mile and ramp test; VO2 max chart with sources; fitness band | done: tests, VO2 max chart with sources, projection, records and heart trends; the fitness band (FRIEND percentiles) is cut |
 | Nov 28 | Polish | Design pass, accessibility pass, edge cases, performance; P1 items if time allows (Live Activity, Health write-back) | Live Activity and Health write-back done |
 | Nov 29 | Ship | Repo public with README; video recorded, edited and uploaded; Devpost form submitted by 6 PM PT | |
-| Nov 30 | Buffer | Fixes only, before 2 PM PT | |
+| Nov 30 | The coach | Talk to the coach mid-workout (speech, Gemini with on-device fallback, rules decide); the Coach tab (Gemini 4 Hydrogen as an agent with tools, on-device fallback, change cards with Undo); time away with free days; plan reveal by name; coral accent; TestFlight | in progress: see Nov 30 notes |
 | Nov 25 | SPECS link, iPhone side | Settings → Link glasses; the next session per machine sent after `TrainingRules`; results imported into history | done: round trip verified in the Simulator against the dev project with `firebase/tools/lens-standin.mjs` playing the Lens (see Nov 25 notes, night). Unlink, relink and a live import verified Nov 27; link-screen error states not yet exercised by hand |
 
 ### Nov 18 notes
@@ -52,6 +52,13 @@ Dates are 2026. Update the status column as work lands, and keep this file hones
   - `detailWeek` (AI-chosen session parameters): session parameters come from the rules' progression ladders for now.
   - Restoring from the account shows onboarding for a moment before the plan appears.
   - Benchmarks are mentioned in onboarding copy ("a fitness test later") and land on Nov 27.
+
+### Nov 30 notes
+
+- **TestFlight:** Kesta 1.0 (202611301038, the Nov 28 code plus the background-mode fix) is uploaded as the new app, in an internal group and in the external "Public" group, and waiting for Beta App Review. Public link: https://testflight.apple.com/join/vwFAxmBH (works once approved). App Store Connect rejects the `workout-processing` background mode on iPhone; it's gone.
+- **The coach, mid-workout (`midSession`):** the rules decide what each kind of report allows; Gemini reads the words with signal, the on-device model without. On-device eval (`KESTA_LIVE_EVAL=1 swift test --filter MidSessionEval`) gets all six reports right; code says what changed so the reply always matches the rules.
+- **The Coach tab (`coachChat`):** Gemini 4 Hydrogen with five tools; verified live on the vacation request (the right change, a good explanation; about 40 s before the profile and plan went into the prompt, which cuts the round trips). Gemini rejects a reasoning level with tools. The on-device path passes the plan-edit eval (10 of 10, including the vacation case) after time away moved to week-and-weekday slots.
+- **Not yet verified:** speech on a real iPhone (the Simulator has no speech models); the Gemini agent's latency after the prompt change.
 
 ### Nov 27 notes (later): App Store readiness
 

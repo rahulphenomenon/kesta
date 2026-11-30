@@ -111,16 +111,15 @@ The Lens Studio rules above (e.g. "always work inside `Assets/`") apply to Lens 
 1. [`docs/PRODUCT.md`](docs/PRODUCT.md): who it's for, principles, the experience, scope, quality bar.
 2. [`docs/TRAINING.md`](docs/TRAINING.md): the deterministic training rules and formulas (safety-critical).
 3. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): system design, AI routing, data model.
-4. [`docs/HACKATHONS.md`](docs/HACKATHONS.md): submission rules we must not break. [`docs/PLAN.md`](docs/PLAN.md): milestones and status.
 
 ## Hard rules
 
-1. **Original work only.** Every line of code is written fresh in this repo. Don't copy code from other projects or repos. Third-party libraries are fine; add each new one to the disclosure list in `docs/HACKATHONS.md`.
+1. **Original work only.** Every line of code is written fresh in this repo. Don't copy code from other projects or repos. Third-party libraries are fine; list each new one under Tech stack in the README.
 2. **Kesta is the only product name in this repo.** Never mention other apps or products as Kesta's origin or predecessor, and never mention future business plans. That applies to code, comments, docs, commit messages and PR text.
 3. **No secrets in git.** That covers `GoogleService-Info.plist`, App Check debug tokens, API keys, and the `.mcp.json` / `ls-live-instance.json` tokens. Check `git diff --cached` before every commit.
 4. **Training safety.** AI output never reaches the user without passing `TrainingRules` (see `docs/TRAINING.md`). The AI never produces VO2 max values, percentiles, zones or safety thresholds; those come from code and cited formulas.
 5. **Honest data.** Never fabricate a measurement. Simulated signals exist only in clearly labeled demo mode.
-6. **Shared session format.** Any change under `shared/` must be applied to both the iOS app and the Lens in the same change, or tracked in `docs/PLAN.md`.
+6. **Shared session format.** Any change under `shared/` must be applied to both the iOS app and the Lens in the same change, or tracked in an issue.
 7. **Lens Studio work only in the checkout Lens Studio has open** (the main project folder). The Lens Studio MCP edits the open project, so never drive it from another worktree.
 8. **Never edit inside the Lens Studio managed blocks** in `AGENTS.md` or `.gitignore`.
 
@@ -136,7 +135,7 @@ The Lens Studio rules above (e.g. "always work inside `Assets/`") apply to Lens 
 - It builds with no new warnings and its tests pass.
 - It's verified running in the iOS Simulator or the Lens Studio preview, with screenshots checked.
 - It meets the quality bar in `docs/PRODUCT.md` §8 (accessibility, no placeholder UI, honest data, copy voice).
-- `docs/PLAN.md` status is updated, and docs are updated when behavior changes.
+- Docs are updated when behavior changes.
 
 ## Git
 

@@ -150,7 +150,7 @@ The full design is owned by the Lens planning brief in `devpost/design-brief.md`
 - When the session ends, a short summary appears in view.
 - In the Lens Studio preview, session and heart-rate data are simulated, in the same session format the iPhone app uses (see [ARCHITECTURE.md](ARCHITECTURE.md)).
 
-## 7. Scope for the hackathon builds
+## 7. Scope for the first release
 
 **P0, must ship by 2026-11-29 (iPhone):**
 - Onboarding, plan generation with progressive reveal, the week view, and Today.
@@ -167,7 +167,7 @@ The full design is owned by the Lens planning brief in `devpost/design-brief.md`
 
 **P1, if time allows:** a Live Activity, Apple Health workout write-back, Apple Health VO2 max import, and the Rockport walk test.
 
-**Not now:** an Apple Watch app, Bluetooth sensors, social features, a paywall (the hackathon build is free), Android, and web.
+**Not now:** an Apple Watch app, Bluetooth sensors, social features, a paywall (Kesta is free), Android, and web.
 
 **Specs Lens:** scoped by `devpost/design-brief.md`. Due 2026-12-07.
 

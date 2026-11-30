@@ -9,7 +9,7 @@ Applies to everything under `ios/`. Read the root [`AGENTS.md`](../AGENTS.md) ha
 - **Dependencies:** SPM only. Firebase Apple SDK **13.2.0 or later, up to the next major version**. Products: `FirebaseAILogic`, `FirebaseAppCheck`, `FirebaseAuth`, `FirebaseFirestore`, `FirebaseRemoteConfig`.
 - **AI:** Apple's `LanguageModelSession`, with either `SystemLanguageModel.default` (on-device) or Firebase's `GeminiLanguageModel` (cloud), chosen by `HybridRouter` (see `docs/ARCHITECTURE.md` §4.3–4.4).
 - **Don't follow the legacy pages.** Firebase's older "hybrid/ios" page shows the removed 12.x `HybridModel` API, so don't use it.
-- **Structured output:** Apple `@Generable` DTOs in `CoachKit`. Add nothing else without a strong reason, and record it in `docs/HACKATHONS.md` disclosures.
+- **Structured output:** Apple `@Generable` DTOs in `CoachKit`. Add nothing else without a strong reason, and list it under Tech stack in the README.
 - **Modules:** domain logic goes in the local package `ios/KestaKit` (`TrainingKit`, `SessionKit`, `CoachKit`); UI and services go in the `Kesta` app target. `TrainingKit` imports Foundation only.
 
 ## Commands
@@ -78,4 +78,3 @@ The primary Simulator is **iPhone 18 Pro, iOS 27.2**. This Mac has Apple Intelli
 2. The app builds with no new warnings.
 3. Run it in the Simulator and exercise the feature, including airplane mode for on-device paths. Capture and inspect screenshots.
 4. Check the large Dynamic Type and dark mode previews.
-5. Update `docs/PLAN.md` status.

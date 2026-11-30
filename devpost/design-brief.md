@@ -116,7 +116,7 @@ Each one can be checked in Lens Studio's preview.
 ## Out of scope
 - Outdoor running and routes (a later version). Treadmill pace and distance are read from the machine, not measured by Kesta.
 - Live heart rate from an Apple Watch. The preview uses the labeled DEMO signal.
-- Live sync during a workout. Only the finished workout is sent, and only when the user pinches Save to Kesta. The iPhone app's Link glasses screen, workout sending and import are built separately (tracked in `docs/PLAN.md`).
+- Live sync during a workout. Only the finished workout is sent, and only when the user pinches Save to Kesta. The iPhone app's Link glasses screen, workout sending and import are built separately.
 - Reading a real treadmill screen with the glasses camera (the preview reads the virtual console).
 - Choosing or editing workouts, AI coaching, voice commands. Each machine has one fixed demo workout.
 - A rowing machine, ski erg or other machine layouts. The bike, cross trainer and treadmill stand-ins are the only setups. Machines that need both hands (rower, ski erg) will get a different interaction chosen in the Kesta app per machine; not this version.

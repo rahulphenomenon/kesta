@@ -433,7 +433,7 @@ public final class FirebaseCoach: Coach {
         // The first on-device request after launch also loads the model.
         case (_, .onDevice): .seconds(20)
         // The athlete watches the plan being built; a stalled request falls back quickly.
-        case (.outlineBlock, .cloud): .seconds(15)
+        case (.outlineBlock, .cloud): .seconds(25)
         case (_, .cloud): .seconds(30)
         }
     }

@@ -157,7 +157,7 @@ let response = try await session.respond(to: task.prompt, generating: TaskOutput
 - **Why this beats a fixed primary/secondary pair:** routing considers *prompt size and app state* before the call. A request that can't fit on-device goes straight to the cloud instead of failing first, and nothing waits on a request that can't succeed.
 
 **Cloud models** (Remote Config defaults; GA; no billing required; verified 2026-11-23):
-- `gemini-4-hydrogen` for `outlineBlock` (at the lowest reasoning level, Apple `.light` = Gemini `low`) and the `coachChat` agent (default reasoning: Gemini rejects a reasoning level alongside tools). About 10 s for an outline; the outline's cloud timeout is 15 s, then on-device.
+- `gemini-4-hydrogen` for `outlineBlock` (at the lowest reasoning level, Apple `.light` = Gemini `low`) and the `coachChat` agent (default reasoning: Gemini rejects a reasoning level alongside tools). About 10 s for an outline; the outline's cloud timeout is 25 s, then on-device.
 - `gemini-3.5-flash-lite` for the latency-sensitive tasks when they fall back to the cloud (about 2 s).
 
 **Prompting rules** (Apple guided generation and Google's Gemini docs, checked 2026-11-23):

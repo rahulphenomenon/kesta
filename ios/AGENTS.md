@@ -6,11 +6,11 @@ Applies to everything under `ios/`. Read the root [`AGENTS.md`](../AGENTS.md) ha
 
 - **Language and platform:** Swift 6 language mode with strict concurrency. iOS 27.0 deployment target, which Firebase's `GeminiLanguageModel` requires. Built with Xcode 27.
 - **Frameworks:** SwiftUI and Observation (`@Observable`); no UIKit unless a framework requires it. FoundationModels is imported only in `CoachKit` (by `FirebaseCoach`, next to Firebase AI Logic). The app target never imports it.
-- **Dependencies:** SPM only. Firebase Apple SDK **13.2.0 or later, up to the next major version**. Products: `FirebaseAILogic`, `FirebaseAppCheck`, `FirebaseAuth`, `FirebaseFirestore`, `FirebaseRemoteConfig`.
+- **Dependencies:** SPM only. Firebase Apple SDK **13.2.0 or later, up to the next major version**. Products: `FirebaseAILogic`, `FirebaseAppCheck`, `FirebaseAuth`, `FirebaseCrashlytics`, `FirebaseFirestore`, `FirebaseRemoteConfig`. RevenueCat 5.115.1 or later (payments, imported only by `Services/PurchaseService.swift`) and PostHog 4.8.0 or later (analytics, imported only by `TelemetryKit`, with its optional features turned off).
 - **AI:** Apple's `LanguageModelSession`, with either `SystemLanguageModel.default` (on-device) or Firebase's `GeminiLanguageModel` (cloud), chosen by `HybridRouter` (see `docs/ARCHITECTURE.md` §4.3–4.4).
 - **Don't follow the legacy pages.** Firebase's older "hybrid/ios" page shows the removed 12.x `HybridModel` API, so don't use it.
 - **Structured output:** Apple `@Generable` DTOs in `CoachKit`. Add nothing else without a strong reason, and list it under Tech stack in the README.
-- **Modules:** domain logic goes in the local package `ios/KestaKit` (`TrainingKit`, `SessionKit`, `CoachKit`); UI and services go in the `Kesta` app target. `TrainingKit` imports Foundation only.
+- **Modules:** domain logic goes in the local package `ios/KestaKit` (`TrainingKit`, `SessionKit`, `CoachKit`, `ProductKit`, `TelemetryKit`); UI and services go in the `Kesta` app target. `TrainingKit` imports Foundation only.
 
 ## Commands
 
@@ -23,7 +23,7 @@ xcodebuild -project ios/Kesta/Kesta.xcodeproj -scheme Kesta \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' build
 ```
 
-Unit tests live in KestaKit (`TrainingKitTests`, `CoachKitTests`). The app target has none; verify it by running it.
+Unit tests live in KestaKit (`TrainingKitTests`, `SessionKitTests`, `CoachKitTests`, `ProductKitTests`). The app target has none; verify it by running it.
 
 **Layout:** the project is `ios/Kesta/Kesta.xcodeproj` and the app sources are the synchronized folder `ios/Kesta/Kesta/` (`App/`, `Features/`, `DesignSystem/`, `Services/`, `Resources/`). New files in that folder join the target automatically.
 
@@ -71,6 +71,14 @@ The primary Simulator is **iPhone 18 Pro, iOS 27.2**. This Mac has Apple Intelli
 - **Remote Config** defaults are bundled (`Resources/RemoteConfigDefaults.plist`), so the first launch works offline. Keep them in sync with `firebase/remoteconfig.template.json`.
 - **Backend config** (Firestore rules, Remote Config template, Auth providers) lives in `firebase/` and deploys with `firebase deploy --only firestore:rules,remoteconfig,auth --project <projectId>` from that folder. `.firebaserc` is git-ignored, so no project ID is committed.
 - **Cost:** never trigger a cloud (Gemini) call without the user's OK. Debug builds default the Route (System check, later Settings → Developer) to **On device**, so nothing reaches Gemini unless someone picks Automatic or Cloud.
+
+## Payments, analytics and crash reports
+
+- **Keys** live in `ios/Kesta/Kesta/Resources/KestaKeys.plist`, which is **git-ignored**. Copy `ios/Tools/KestaKeys.example.plist` there. Without it the app runs with everything open and nothing measured.
+- **Testing purchases** without App Store Connect: choose `Kesta.storekit` under Run → Options in your user scheme.
+- **What needs Kesta Pro** is decided in one place, `AccessPolicy` in ProductKit. It never blocks a session that's running, and it lets the athlete train when the subscription can't be checked.
+- **Events** are the closed list in `AnalyticsEvent`. Never add a health value, a fitness result, a location or anything the athlete wrote. When what's collected changes, update `docs/PRIVACY.md`, `PrivacyPolicyView.swift` and `PrivacyInfo.xcprivacy` together.
+- **Sharing** follows the athlete's choice in Settings. Before they've made one it's on, except in the EEA, the UK, Switzerland and unknown regions, where it's off.
 
 ## Verification before "done"
 

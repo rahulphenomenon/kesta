@@ -32,7 +32,7 @@ final class AppEnvironment {
     let analytics: any AnalyticsSink
     private let crashes = CrashReporter()
     /// The conversation with Kai. It lives as long as the app, so switching tabs never loses it.
-    @ObservationIgnored private(set) lazy var conversation = CoachModel(coach: coach, store: training)
+    private(set) var conversation: CoachModel
     /// A session that was running when Kesta last closed, to pick up or save.
     var interruptedSession = SessionJournal.load()
     /// Set when onboarding ends with "Edit plan": the main app opens the Coach tab to carry on.
@@ -85,7 +85,7 @@ final class AppEnvironment {
 
         // Limited-use App Check tokens prepare AI Logic calls for replay protection.
         let ai = FirebaseAI.firebaseAI(backend: .googleAI(), useLimitedUseAppCheckTokens: true)
-        self.coach = FirebaseCoach(
+        let coach = FirebaseCoach(
             ai: ai,
             environment: CoachEnvironment(
                 configuration: { await Self.coachConfiguration(remoteConfig: remoteConfig, developerSettings: developerSettings, preferences: preferences) },
@@ -93,6 +93,8 @@ final class AppEnvironment {
                 isOnline: { await connectivity.isOnline }
             )
         )
+        self.coach = coach
+        conversation = CoachModel(coach: coach, store: training)
         crashes.setSharing(sharesUsage)
     }
 

@@ -36,6 +36,15 @@ swift test --package-path ios/KestaKit
 cd firebase/tests && npm install && npm test
 ```
 
+### Payments and reminders
+
+1. In your user scheme, choose `Kesta.storekit` under Run → Options → StoreKit Configuration, and put a RevenueCat key in `KestaKeys.plist`.
+2. **Free allowance.** Finish three sessions (30× speed). The fourth Start opens Kesta Pro. Close it: the plan, history and settings still work.
+3. **Buy.** Start the trial: the session you asked for starts, and Settings shows the plan and its renewal date.
+4. **Restore.** Delete the app, install it again, and tap Restore in Settings.
+5. **Offline.** In airplane mode with a subscription, sessions still start.
+6. **Reminders.** Turn them on, set the time two minutes ahead on a training day, and lock the iPhone.
+
 ## 2. Release to the App Store
 
 ### One-time setup
@@ -43,7 +52,7 @@ cd firebase/tests && npm install && npm test
 **Firebase, production.** Use a separate Firebase project for the App Store build, so testing never touches real athletes' data. Put it on the Blaze plan: the paid Gemini API terms are what the privacy policy promises (Google doesn't use the data to improve its products), and Blaze lets you set budget alerts. Then:
 
 1. Register an iOS app with the App Store app's bundle ID, and download its `GoogleService-Info.plist`. Keep it outside the repo.
-2. Turn on Anonymous sign-in in Authentication.
+2. Turn on Anonymous and Apple sign-in in Authentication. For Apple, add the Services ID, team ID and a Sign in with Apple key, so deleting an account also removes Kesta from the athlete's Apple Account. Turn on Crashlytics.
 3. Create Firestore, then deploy the rules and Remote Config template: `firebase deploy --only firestore:rules,remoteconfig --project <production project>`, run from `firebase/`.
 4. App Check:
    - register App Attest for the iOS app;
@@ -51,17 +60,30 @@ cd firebase/tests && npm install && npm test
 5. AI Logic: turn on the Gemini Developer API, and set a per-user request limit.
 6. Billing: set a budget alert.
 
+**RevenueCat.**
+
+1. Create a project with an App Store app for the bundle ID. Add an In-App Purchase key and an App Store Connect API key from App Store Connect.
+2. Add an entitlement with the identifier `premium`, exactly, and attach both products to it.
+3. Make an offering, set it as current, and give it an annual and a monthly package. The paywall reads prices and the trial from it.
+4. Turn on the PostHog integration, so revenue sits next to usage.
+5. Copy the public App Store key (`appl_…`).
+
+**PostHog.** Create a project and copy its key (`phc_…`). The host in `KestaKeys.plist` must match its region.
+
 **App Store Connect.**
+
+0. Business → accept the Paid Apps agreement, and add tax and bank details. Subscriptions don't load without them. Then make one subscription group, "Kesta Pro", with two products, `kesta_pro_annual` and `kesta_pro_monthly`, their prices, any free trial, and a review screenshot of the paywall. Submit them with the first build that has them.
 
 1. Apps → + → New App: platform iOS, name Kesta, bundle ID `app.kesta.ios` (it's in the list once a release build has been archived), and any SKU, such as `kesta-ios`. Under User Access, choose Full Access.
 2. Add the subtitle, description, keywords and screenshots. The icon comes from the build.
 3. Fill in the age rating questionnaire, and choose Health & Fitness as the category.
 4. Set the privacy policy URL to [`docs/PRIVACY.md`](PRIVACY.md) on GitHub. It resolves once the repo is public. Settings links to the same page through the `privacy_policy_url` Remote Config value, so it can move to a website later.
 5. Answer App Privacy to match [`PrivacyInfo.xcprivacy`](../ios/Kesta/Kesta/Resources/PrivacyInfo.xcprivacy):
-   - collected: Health, Fitness and User ID;
-   - all linked to the user, none used for tracking, all for app functionality.
+   - collected: Health, Fitness, Other User Content, Purchase History, User ID, Product Interaction and Crash Data;
+   - all linked to the user, none used for tracking. Product Interaction is for analytics; Purchase History and User ID are for app functionality and analytics; the rest are for app functionality.
 6. In the review notes, say:
-   - there's no sign-in;
+   - there's no sign-in to use Kesta; linking an Apple Account is optional and in Settings;
+   - the first three finished sessions are free, and Settings → Kesta Pro opens the paywall at any time;
    - Settings → Demo → Simulated heart rate shows coaching without a sensor, and is always labelled demo;
    - Settings → Delete all data deletes the account.
 
@@ -70,7 +92,8 @@ cd firebase/tests && npm install && npm test
 - the bundle ID, `app.kesta.ios`, the same as in the project;
 - your team ID;
 - the version;
-- the path to the production `GoogleService-Info.plist`.
+- the path to the production `GoogleService-Info.plist`;
+- the path to the production `KestaKeys.plist`, made from `ios/Tools/KestaKeys.example.plist`.
 
 ### Each release
 
@@ -80,10 +103,11 @@ ios/Tools/release.sh
 
 The script:
 
-1. checks the config;
+1. checks the config and the keys;
 2. runs the package tests;
-3. archives a Release build with the production Firebase config, and puts the development config back afterwards;
-4. uploads the build to App Store Connect.
+3. archives a Release build with the production Firebase config and keys, and puts the development ones back afterwards;
+4. sends the crash symbols to Crashlytics;
+5. uploads the build to App Store Connect.
 
 Test the build in TestFlight, then submit it for review. To export an `.ipa` without uploading, use `--no-upload`.
 
@@ -93,3 +117,9 @@ These Remote Config values take effect on the next launch:
 
 - `ai_routing`: set each task to `onDeviceOnly` to stop all Gemini text calls.
 - `ai_speech_model`: an empty value stops the cloud voice.
+
+### Controlling Kesta Pro without an app update
+
+- `paywall_enabled`: `false` opens everything to everyone.
+- `paywall_free_sessions`: how many finished sessions are free (1 to 30).
+- `paywall_after_onboarding`: whether the paywall is shown once after onboarding.

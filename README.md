@@ -118,6 +118,7 @@ Kai asks about your goal, what you train on, how many days you have, and a few s
 - **iPhone app:** Swift 6, SwiftUI with Liquid Glass, iOS 27, Xcode 27. Apple FoundationModels, SpeechAnalyzer, AVFoundation, HealthKit, CoreLocation, ActivityKit and Charts.
 - **Firebase:** AI Logic (`GeminiLanguageModel`, Gemini 4 Hydrogen, Gemini TTS), App Check (App Attest), Remote Config, Authentication, Cloud Firestore.
 - **Packages:** `TrainingKit` (formulas and rules), `CoachKit` (prompts, router, tools), `SessionKit` (the session engine), unit-tested with Swift Testing.
+- **Payments, analytics and crash reports:** RevenueCat (`purchases-ios-spm`), PostHog (`posthog-ios`, without replay, surveys or crash capture) and Firebase Crashlytics. `ProductKit` holds the free allowance and the closed list of events; `TelemetryKit` sends them.
 - **SPECS Lens:** Lens Studio, TypeScript, Spectacles Interaction Kit and UI Kit.
 
 ## Build and run

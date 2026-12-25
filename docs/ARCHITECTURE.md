@@ -258,6 +258,18 @@ users/{uid}/sessions/{id}           A workout finished on the glasses, imported 
   - Enforced for AI Logic only. Firestore is **unenforced** (requests are counted, not refused) because the SPECS Lens can't get an App Check token. Firestore data stays protected by the security rules (each document readable and writable only by its owner; link codes readable only by exact code, for 10 minutes).
 - **Remote Config** (template in `firebase/remoteconfig.template.json`): `ai_cloud_model`, `ai_cloud_model_fast`, `ai_routing` (JSON task → mode), `ai_adapt_budget_ms` (clamped to 0.5–5 s in the app), and `feature_*` flags as features land. Defaults are bundled in-app, so the app works on first launch offline.
 
+### Payments, analytics, crash reports and reminders
+
+| Part | Where | How it works |
+|---|---|---|
+| Kesta Pro | `PurchaseService` (RevenueCat), `AccessPolicy` (ProductKit) | The RevenueCat customer is the account's uid, so a subscription follows the account. One entitlement, `premium`. `AccessPolicy` is pure and tested: it combines the subscription's status, the Remote Config switches and the number of finished sessions. An unknown status opens everything. |
+| Paywall | `Features/Paywall` | Native SwiftUI over RevenueCat's current offering. `SessionLauncher` asks before a session starts, so a running session is never interrupted, and starts the requested one after a purchase. |
+| Analytics | `AnalyticsEvent` (ProductKit), `PostHogAnalytics` (TelemetryKit) | A closed list of events with fixed properties. Screen capture, replay, surveys and automatic events are off. No health values, fitness results, locations or written words. |
+| Crash reports | `CrashReporter` (Crashlytics) | Off in `Info.plist`, turned on in code once sharing is known to be allowed. |
+| Reminders | `ReminderService`, `ReminderPlanner` (ProductKit) | Local notifications for the next two weeks of planned sessions, rebuilt whenever the plan changes. One more before a free trial ends. |
+
+`AnalyticsConsent` decides sharing for both analytics and crash reports: the athlete's choice, or their region's default before they've made one. Keys come from the git-ignored `KestaKeys.plist`; without a key, that part does nothing.
+
 ## 7. Shared session format (`shared/`)
 
 - `shared/schema/session.schema.json` is the JSON Schema for `SessionStructure` plus `SessionSnapshot` (the live state any display renders).

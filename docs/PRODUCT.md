@@ -167,7 +167,9 @@ The full design is owned by the Lens planning brief in `devpost/design-brief.md`
 
 **P1, if time allows:** a Live Activity, Apple Health workout write-back, Apple Health VO2 max import, and the Rockport walk test.
 
-**Not now:** an Apple Watch app, Bluetooth sensors, social features, a paywall (Kesta is free), Android, and web.
+**Not now:** an Apple Watch app, Bluetooth sensors, social features, Android, and web.
+
+**Kesta Pro:** the first three finished sessions are free, with everything in them. After that, starting a session, messaging Kai and building a new plan need Kesta Pro (yearly or monthly, through the App Store). Always free: seeing and moving the plan, history, progress, settings, and deleting everything. The paywall is shown once after onboarding, easy to put away, and never during a session. If Kesta can't tell whether someone has paid, it lets them train.
 
 **Specs Lens:** scoped by `devpost/design-brief.md`. Due 2026-12-07.
 

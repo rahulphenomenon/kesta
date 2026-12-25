@@ -16,8 +16,6 @@ final class CoachModel {
     private(set) var isWorking = false
     /// Kai is looking over a session just finished, before saying what it changed.
     private(set) var isAnalyzing = false
-    /// The message whose change was applied last, the one Undo puts back.
-    private(set) var lastAppliedID: UUID?
 
     // Haptic triggers.
     private(set) var sentCount = 0
@@ -28,13 +26,39 @@ final class CoachModel {
     @ObservationIgnored let store: TrainingStore
     @ObservationIgnored private let thread: CoachThread
     @ObservationIgnored private var calendar: Calendar
+    /// The answer being worked on, and which one it is, so a reply that was stopped or cleared
+    /// never lands.
+    @ObservationIgnored private var work: Task<Void, Never>?
+    @ObservationIgnored private var turn = 0
+    /// Kai looking over finished sessions.
+    @ObservationIgnored private var analysis: Task<Void, Never>?
+    /// Kai's line a beat after a change.
+    @ObservationIgnored private var confirmation: Task<Void, Never>?
+    /// The saved thread can't be opened until the phone is unlocked; until then, nothing is saved
+    /// over it.
+    @ObservationIgnored private var isLocked = false
+    @ObservationIgnored private var isShutDown = false
+
+    /// The longest message Kai reads, in characters.
+    static let maximumDraftLength = CoachConversationRequest.maximumTextLength
 
     init(coach: any Coach, store: TrainingStore, thread: CoachThread = CoachThread(), calendar: Calendar = .current) {
         self.coach = coach
         self.store = store
         self.thread = thread
         self.calendar = calendar
-        self.messages = thread.load()
+        self.messages = []
+        loadThread()
+    }
+
+    private func loadThread() {
+        switch thread.load() {
+        case .messages(let saved):
+            messages = saved + messages
+            isLocked = false
+        case .locked:
+            isLocked = true
+        }
     }
 
     var canSend: Bool {
@@ -55,9 +79,12 @@ final class CoachModel {
         return days
     }
 
-    /// The last coach message, when no model could answer it, so it can be asked again.
+    /// The message to offer Try again under: the coach's, when no model could answer, or the
+    /// athlete's own, when it never got an answer (they stopped it, or Kesta quit).
     var retryableID: UUID? {
-        guard !isWorking, let last = messages.last, last.speaker == .coach, last.source == .rules, last.proposal == nil,
+        guard !isWorking, !isAnalyzing, let last = messages.last else { return nil }
+        if last.speaker == .athlete { return last.id }
+        guard last.proposal == nil, last.isUnanswered ?? (last.source == .rules),
               messages.dropLast().last?.speaker == .athlete else { return nil }
         return last.id
     }
@@ -68,8 +95,8 @@ final class CoachModel {
 
     /// Sends the draft, or `text` (a suggestion) when given.
     func send(_ text: String? = nil) {
-        let words = (text ?? draft).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isWorking, !isAnalyzing, !words.isEmpty else { return }
+        let words = String((text ?? draft).trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maximumDraftLength))
+        guard !isWorking, !isAnalyzing, !isShutDown, !words.isEmpty else { return }
         if text == nil { draft = "" }
         let history = messages.map(\.chatTurn)
         messages.append(CoachMessage(speaker: .athlete, text: words, date: .now))
@@ -78,36 +105,73 @@ final class CoachModel {
         ask(words, history: history)
     }
 
-    /// Asks again after an answer no model could give.
+    /// Asks the athlete's last message again.
     func retry() {
-        guard let id = retryableID, let index = messages.firstIndex(where: { $0.id == id }), index > 0 else { return }
-        let question = messages[index - 1].text
-        messages.remove(at: index)
-        let history = messages.dropLast().map(\.chatTurn)
+        guard !isShutDown, retryableID != nil else { return }
+        if messages.last?.speaker == .coach { messages.removeLast() }
+        guard let question = messages.last, question.speaker == .athlete else { return }
         save()
-        ask(question, history: Array(history))
+        ask(question.text, history: messages.dropLast().map(\.chatTurn))
+    }
+
+    /// Stops the answer being worked on. Nothing it was about to say or change happens; the
+    /// message stays, to ask again.
+    func stop() {
+        guard isWorking else { return }
+        cancelAnswer()
+        AccessibilityNotification.Announcement(String(localized: "Stopped")).post()
+    }
+
+    private func cancelAnswer() {
+        turn += 1
+        work?.cancel()
+        work = nil
+        isWorking = false
+        activity = nil
+    }
+
+    /// Stops everything under way and never saves the thread again. Used when the athlete's data
+    /// is being deleted, before `CoachThread.eraseAll()`.
+    func shutDown() {
+        guard !isShutDown else { return }
+        isShutDown = true
+        cancelAll()
+        thread.flush()
+    }
+
+    private func cancelAll() {
+        cancelAnswer()
+        analysis?.cancel()
+        analysis = nil
+        isAnalyzing = false
+        confirmation?.cancel()
+        confirmation = nil
     }
 
     private func ask(_ text: String, history: [CoachChatTurn]) {
+        confirmation?.cancel()
         isWorking = true
         activity = nil
+        turn += 1
+        let current = turn
         let (stream, continuation) = AsyncStream.makeStream(of: CoachActivity.self)
         let request = CoachConversationRequest(text: text, history: history, today: .now, calendar: calendar, data: TrainingStoreCoachData(store: store))
-        Task {
+        work = Task {
             // The coach reports what it's doing from wherever it runs; the stream keeps the
             // order and lands each step here.
             let watcher = Task {
-                for await step in stream { self.activity = step }
+                for await step in stream where self.turn == current { self.activity = step }
             }
             let result = await coach.converse(request) { continuation.yield($0) }
             continuation.finish()
             await watcher.value
+            guard turn == current else { return }
             receive(result)
         }
     }
 
     private func receive(_ result: CoachResult<CoachTurn>) {
-        var reply = CoachMessage(speaker: .coach, text: result.value.text, date: .now, source: result.source)
+        var reply = CoachMessage(speaker: .coach, text: result.value.text, date: .now, source: result.source, isUnanswered: result.value.isUnanswered)
         if let edit = result.value.edit {
             // The coach proposes only what the rules accept; checking again here shows exactly
             // what changes, from the plan as it is now.
@@ -117,12 +181,13 @@ final class CoachModel {
                 let changes = preview.revision.changes.map(ChangeLine.init)
                 let title = KaiLines.changeTitle(changes, fallback: edit.title)
                 store.apply(preview, title: title)
-                reply.proposal = CoachProposal(edit: edit, title: title, changes: changes, state: .applied)
+                reply.proposal = CoachProposal(edit: edit, title: title, changes: changes, state: .applied, editID: store.lastEdit?.id)
                 reply.text = Self.withoutApplyInvitation(reply.text)
-                lastAppliedID = reply.id
                 appliedCount += 1
             case .failure(let refusal):
-                reply.text += "\n\n" + String(localized: refusal.message)
+                // The plan moved on while Kai was answering. Its words describe a change that
+                // didn't happen, so they go.
+                reply.text = String(localized: refusal.message) + " " + String(localized: "Your plan hasn't changed.")
             }
         }
         messages.append(reply)
@@ -132,9 +197,10 @@ final class CoachModel {
         save()
         AccessibilityNotification.Announcement(String(localized: "Coach: \(reply.text)")).post()
         if let proposal = reply.proposal, proposal.state == .applied {
-            Task {
+            confirmation = Task {
                 // Kai's confirmation follows a beat after the card, like a second message.
                 try? await Task.sleep(for: .milliseconds(700))
+                guard !Task.isCancelled else { return }
                 say(KaiLines.applied(proposal.changes))
             }
         }
@@ -149,7 +215,7 @@ final class CoachModel {
             store.apply(result, title: proposal.title)
             proposal.changes = result.revision.changes.map(ChangeLine.init)
             proposal.state = .applied
-            lastAppliedID = id
+            proposal.editID = store.lastEdit?.id
             appliedCount += 1
             messages[index].proposal = proposal
             say(KaiLines.applied(proposal.changes))
@@ -161,8 +227,8 @@ final class CoachModel {
         save()
     }
 
-    /// The coach is told the athlete taps Apply, but accepted changes now apply at once: drops
-    /// the sentence asking them to, so the words match the card.
+    /// Accepted changes apply at once: drops any sentence asking the athlete to apply it, so the
+    /// words match the card.
     static func withoutApplyInvitation(_ text: String) -> String {
         let pattern = /(?i)(tap|hit|press)\s+apply|apply it|if it looks right|it is not applied|isn't applied yet/
         var kept: [String] = []
@@ -180,13 +246,14 @@ final class CoachModel {
 
     /// Whether Undo can still put this change back: it's the last change made to the plan.
     func canUndo(_ id: UUID) -> Bool {
-        lastAppliedID == id && store.lastEdit != nil
+        guard let edit = messages.first(where: { $0.id == id })?.proposal?.editID else { return false }
+        return store.lastEdit?.id == edit
     }
 
     func undo(_ id: UUID) {
         guard canUndo(id) else { return }
+        confirmation?.cancel()
         store.undoLastEdit()
-        lastAppliedID = nil
         // Put back, with Apply still there if the athlete changes their mind.
         setState(.dismissed, for: id)
         say(KaiLines.undone)
@@ -208,8 +275,9 @@ final class CoachModel {
     // MARK: - The thread
 
     func clear() {
+        cancelAll()
         messages = []
-        lastAppliedID = nil
+        isLocked = false
         thread.erase()
         greetIfEmpty()
     }
@@ -219,8 +287,22 @@ final class CoachModel {
     /// The tab came into view: Kai greets an empty thread, then mentions every session
     /// finished since the last one it mentioned.
     func appeared() {
+        guard !isShutDown else { return }
+        if isLocked { loadThread() }
+        settleUndoneChanges()
         greetIfEmpty()
         mentionFinishedSessions()
+    }
+
+    /// A change put back from the Plan tab reads as put back here too.
+    private func settleUndoneChanges() {
+        let undone = messages.indices.filter { index in
+            guard let proposal = messages[index].proposal, proposal.state == .applied, let edit = proposal.editID else { return false }
+            return store.undoneEdits.contains(edit)
+        }
+        guard !undone.isEmpty else { return }
+        for index in undone { messages[index].proposal?.state = .dismissed }
+        save()
     }
 
     /// Kai opens the conversation, so it never starts with the athlete.
@@ -250,7 +332,7 @@ final class CoachModel {
         thread.receiptsThrough = max(finished.last?.record.endedAt ?? .distantPast, thread.receiptsThrough ?? .now)
         guard !fresh.isEmpty else { return }
         isAnalyzing = true
-        Task {
+        analysis = Task {
             for done in fresh {
                 messages.append(CoachMessage(speaker: .coach, text: KaiLines.receipt(done, in: snapshot.block), date: .now, receiptFor: done.id))
                 if let why = KaiLines.adaptations(done.record) {
@@ -259,6 +341,7 @@ final class CoachModel {
                 replyCount += 1
                 save()
                 await waitForNote(on: done.id)
+                guard !Task.isCancelled else { return }
                 guard let latest = store.snapshot else { break }
                 let session = latest.sessions.first { $0.id == done.id } ?? done
                 say(KaiLines.afterSession(session, snapshot: latest))
@@ -271,7 +354,7 @@ final class CoachModel {
     /// for the analysis to read, and never more than a few seconds.
     private func waitForNote(on id: UUID) async {
         let started = ContinuousClock.now
-        while ContinuousClock.now - started < .seconds(8) {
+        while !Task.isCancelled, ContinuousClock.now - started < .seconds(8) {
             try? await Task.sleep(for: .milliseconds(300))
             let written = store.snapshot?.sessions.first { $0.id == id }?.note != nil
             if written, ContinuousClock.now - started >= .milliseconds(1600) { return }
@@ -310,12 +393,14 @@ final class CoachModel {
     }
 
     private func save() {
+        guard !isLocked, !isShutDown else { return }
         thread.save(messages)
     }
 
     /// Picks up from onboarding's "Edit plan": Kai shows the plan just made and asks what to
     /// change, so the conversation carries on here.
     func continueFromOnboarding() {
+        guard !isShutDown else { return }
         let now = Date.now
         messages.append(CoachMessage(speaker: .coach, text: String(localized: "Here's the plan we just made."), date: now, showsPlan: true))
         messages.append(CoachMessage(speaker: .coach, text: String(localized: "What would you like to change? Type or tap the mic and tell me."), date: now))

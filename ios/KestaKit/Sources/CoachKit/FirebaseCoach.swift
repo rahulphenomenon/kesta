@@ -90,7 +90,11 @@ public final class FirebaseCoach: Coach {
     }
 
     public func debriefNote(_ context: DebriefContext) async -> CoachResult<String> {
-        await run(
+        // After pain or feeling unwell the note is a safety note, so code writes it.
+        if let safety = SafetyReplies.debrief(for: context.adaptations) {
+            return CoachResult(value: safety, source: .rules, task: .debrief, promptVersion: 0, attempts: [])
+        }
+        return await run(
             PromptLibrary.debrief(context),
             generating: DebriefNoteOutput.self,
             validate: { SessionTemplates.validated($0, context: context) },
@@ -99,24 +103,54 @@ public final class FirebaseCoach: Coach {
     }
 
     public func respondMidSession(_ request: MidSessionRequest) async -> CoachResult<MidSessionResponse> {
+        // Danger, pain and plain controls never wait on a model, or reach one.
+        if let immediate = MidSessionResponse.immediate(for: request) {
+            return CoachResult(value: immediate, source: .rules, task: .midSession, promptVersion: 0, attempts: [])
+        }
         let result = await run(
             PromptLibrary.midSession(request),
             generating: MidSessionOutput.self,
             validate: { output -> MidSessionOutput? in output },
             fallback: nil
         )
+        let response = MidSessionRules.response(for: result.value, request: request)
         return CoachResult(
-            value: MidSessionRules.response(for: result.value, request: request),
-            source: result.source,
+            value: response,
+            source: response.isSafetyReply ? .rules : result.source,
             task: .midSession,
             promptVersion: result.promptVersion,
             attempts: result.attempts
         )
     }
 
-    /// Gemini as an agent with tools when the route allows the cloud and there's signal; the
-    /// on-device path otherwise, or when the agent fails or its answer breaks the rules.
+    /// The longest the Coach tab waits for an answer, whichever models are tried.
+    private static let converseBudget: Duration = .seconds(45)
+    /// Gemini's share of it, so the on-device model still has time to answer.
+    private static let agentBudget: Duration = .seconds(28)
+
+    /// Safety replies from code first. Then Gemini as an agent with tools when the route allows
+    /// the cloud and there's signal; the on-device path otherwise, or when the agent fails or its
+    /// answer breaks the rules. Always answers within `converseBudget`.
     public func converse(_ request: CoachConversationRequest, activity: @escaping CoachActivityHandler) async -> CoachResult<CoachTurn> {
+        if let safety = SafetyReplies.turn(for: request.text) {
+            return CoachResult(value: safety, source: .rules, task: .coachChat, promptVersion: PromptLibrary.coachAgentVersion, attempts: [])
+        }
+        do {
+            return try await withDeadline(Self.converseBudget) {
+                await self.answer(request, activity: activity)
+            }
+        } catch {
+            // Out of time, or the athlete stopped it: the work was cancelled with it.
+            logger.notice("coachChat ended without an answer: \(String(describing: Self.fallbackReason(for: error)), privacy: .public)")
+            return unanswered([])
+        }
+    }
+
+    private func unanswered(_ attempts: [CoachAttempt]) -> CoachResult<CoachTurn> {
+        CoachResult(value: .unanswered, source: .rules, task: .coachChat, promptVersion: PromptLibrary.coachAgentVersion, attempts: attempts)
+    }
+
+    private func answer(_ request: CoachConversationRequest, activity: @escaping CoachActivityHandler) async -> CoachResult<CoachTurn> {
         let configuration = await environment.configuration()
         let mode = configuration.mode(for: .coachChat)
         let model = configuration.cloudModel(for: .coachChat)
@@ -133,9 +167,7 @@ public final class FirebaseCoach: Coach {
                     return CoachResult(value: turn, source: .cloud(model: model), task: .coachChat, promptVersion: PromptLibrary.coachAgentVersion, attempts: attempts)
                 }
             } catch {
-                if Task.isCancelled {
-                    return CoachResult(value: CoachTurn(text: CoachAnswers.fallback), source: .rules, task: .coachChat, promptVersion: PromptLibrary.coachAgentVersion, attempts: attempts)
-                }
+                if Task.isCancelled { return unanswered(attempts) }
                 let reason = Self.fallbackReason(for: error)
                 attempts.append(CoachAttempt(route: .cloud(model: model), outcome: .failed(reason), duration: clock.now - start))
                 logger.notice("coachChat failed on Gemini: \(String(describing: reason), privacy: .public)")
@@ -143,15 +175,14 @@ public final class FirebaseCoach: Coach {
         } else if mode != .onDeviceOnly {
             attempts.append(CoachAttempt(route: .cloud(model: model), outcome: .skipped(.offline)))
         }
-        guard mode != .cloudOnly else {
-            return CoachResult(value: CoachTurn(text: CoachAnswers.fallback), source: .rules, task: .coachChat, promptVersion: PromptLibrary.coachAgentVersion, attempts: attempts)
-        }
+        guard mode != .cloudOnly else { return unanswered(attempts) }
         let result = await converseOnDevice(request, activity: activity)
         return CoachResult(value: result.value, source: result.source, task: result.task, promptVersion: result.promptVersion, attempts: attempts + result.attempts)
     }
 
     /// One agent turn on Gemini: tools for reading and proposing, then a reply checked against
-    /// what the tools returned. `nil` when the reply breaks the rules.
+    /// what the tools returned. `nil` when the reply breaks the rules. A change the rules
+    /// accepted always survives: if the words fail, code describes it instead.
     private func agentTurn(_ request: CoachConversationRequest, model name: String, activity: @escaping CoachActivityHandler) async throws -> CoachTurn? {
         let dates = CoachDates(calendar: request.calendar, today: request.today)
         let ledger = CoachTurnLedger()
@@ -183,21 +214,29 @@ public final class FirebaseCoach: Coach {
         let session = LanguageModelSession(model: ai.geminiLanguageModel(name: name), tools: tools, instructions: Instructions(instructions))
         // No reasoning level: with tools, Gemini rejects it (tested 2026-11-30), and its default
         // thinking reads the tool results well.
-        let response = try await withDeadline(.seconds(60)) {
-            try await session.respond(to: prompt)
+        let reply: String?
+        do {
+            let response = try await withDeadline(Self.agentBudget) {
+                try await session.respond(to: prompt)
+            }
+            activity(.writing)
+            reply = CoachAgentReplies.validated(response.content, facts: ledger.facts(dates: dates))
+        } catch {
+            guard !Task.isCancelled, ledger.edit != nil else { throw error }
+            reply = nil
         }
-        activity(.writing)
-        let hasEvent = await data.profile()?.eventDate != nil
-        let facts = [instructions, prompt, ledger.facts].joined(separator: "\n")
-        guard let text = CoachAgentReplies.validated(response.content, facts: facts, hasEvent: hasEvent) else { return nil }
-        return CoachTurn(text: text, edit: ledger.edit)
+        let edit = ledger.edit
+        if let reply { return CoachTurn(text: reply, edit: edit) }
+        guard let edit, case .success(let result) = await data.preview(edit, today: request.today) else { return nil }
+        return CoachTurn(text: CoachEditSummary.text(for: result, edit: edit, calendar: request.calendar), edit: edit)
     }
 
-    /// The Coach tab without Gemini: the two-step on-device path over the same facts.
+    /// The Coach tab without Gemini: the two-step on-device path over the same facts. It never
+    /// goes back to the cloud, so one message costs at most one Gemini turn.
     func converseOnDevice(_ request: CoachConversationRequest, activity: @escaping CoachActivityHandler) async -> CoachResult<CoachTurn> {
         activity(.readingProfile)
         guard let profile = await request.data.profile(), let block = await request.data.block() else {
-            return CoachResult(value: CoachTurn(text: CoachAnswers.fallback), source: .rules, task: .answerQuestion, promptVersion: 1, attempts: [])
+            return CoachResult(value: CoachTurn.unanswered, source: .rules, task: .answerQuestion, promptVersion: 1, attempts: [])
         }
         activity(.readingPlan)
         activity(.readingHistory)
@@ -206,7 +245,7 @@ public final class FirebaseCoach: Coach {
         let reply = await self.chat(chat)
         switch reply.value {
         case .answer(let text):
-            return CoachResult(value: CoachTurn(text: text), source: reply.source, task: reply.task, promptVersion: reply.promptVersion, attempts: reply.attempts)
+            return CoachResult(value: CoachTurn(text: text, isUnanswered: reply.source == .rules), source: reply.source, task: reply.task, promptVersion: reply.promptVersion, attempts: reply.attempts)
         case .edit(let edit):
             activity(.checkingChange)
             let text: String
@@ -223,29 +262,31 @@ public final class FirebaseCoach: Coach {
     /// The on-device path for the Coach tab: two small steps (what kind of message, then its
     /// details) that fit the on-device context, answering from a compact set of facts.
     func chat(_ request: CoachChatRequest) async -> CoachResult<CoachChatReply> {
-        let edit = await interpretPlanEdit(request.planEdit, allowsQuestions: true)
+        let edit = await interpretPlanEdit(request.planEdit, mode: .onDeviceOnly)
         if let value = edit.value {
             return CoachResult(value: .edit(value), source: edit.source, task: .interpretEdit, promptVersion: edit.promptVersion, attempts: edit.attempts)
         }
         let prompt = PromptLibrary.answerQuestion(request)
-        let hasEvent = request.profile.eventDate != nil
+        let facts = CoachFacts(text: PromptLibrary.chatFacts(request))
         return await run(
             prompt,
             generating: CoachAnswerOutput.self,
-            validate: { CoachAnswers.validated($0, facts: prompt.text, hasEvent: hasEvent).map(CoachChatReply.answer) },
+            mode: .onDeviceOnly,
+            validate: { CoachAnswers.validated($0, facts: facts).map(CoachChatReply.answer) },
             fallback: .answer(CoachAnswers.fallback)
         )
     }
 
     public func interpretPlanEdit(_ request: PlanEditRequest) async -> CoachResult<PlanEdit?> {
-        await interpretPlanEdit(request, allowsQuestions: false)
+        await interpretPlanEdit(request, mode: nil)
     }
 
-    private func interpretPlanEdit(_ request: PlanEditRequest, allowsQuestions: Bool) async -> CoachResult<PlanEdit?> {
+    private func interpretPlanEdit(_ request: PlanEditRequest, mode: InferenceMode?) async -> CoachResult<PlanEdit?> {
         // Two small steps read better on device than one wide form: the kind, then its details.
         let kind = await run(
             PromptLibrary.interpretEditKind(request),
             generating: PlanEditKindChoice.self,
+            mode: mode,
             validate: { $0.kind },
             fallback: PlanEditKindOutput.unclear
         )
@@ -257,24 +298,25 @@ public final class FirebaseCoach: Coach {
         case .unclear, .question:
             return answer(nil)
         case .addMachines, .removeMachines:
-            return await details(prompt, MachinesOutput.self, kind: kind.value, request: request)
+            return await details(prompt, MachinesOutput.self, kind: kind.value, request: request, mode: mode)
         case .swapMachine:
-            return await details(prompt, SwapOutput.self, kind: kind.value, request: request)
+            return await details(prompt, SwapOutput.self, kind: kind.value, request: request, mode: mode)
         case .moveSession:
-            return await details(prompt, MoveOutput.self, kind: kind.value, request: request)
+            return await details(prompt, MoveOutput.self, kind: kind.value, request: request, mode: mode)
         case .away:
-            return await details(prompt, AwayOutput.self, kind: kind.value, request: request)
+            return await details(prompt, AwayOutput.self, kind: kind.value, request: request, mode: mode)
         case .trainingDays, .longDay:
-            return await details(prompt, DaysOutput.self, kind: kind.value, request: request)
+            return await details(prompt, DaysOutput.self, kind: kind.value, request: request, mode: mode)
         case .daysPerWeek, .longestSession:
-            return await details(prompt, NumberOutput.self, kind: kind.value, request: request)
+            return await details(prompt, NumberOutput.self, kind: kind.value, request: request, mode: mode)
         }
     }
 
-    private func details<Output: Generable & Sendable>(_ prompt: CoachPrompt, _ type: Output.Type, kind: PlanEditKindOutput, request: PlanEditRequest) async -> CoachResult<PlanEdit?> {
+    private func details<Output: Generable & Sendable>(_ prompt: CoachPrompt, _ type: Output.Type, kind: PlanEditKindOutput, request: PlanEditRequest, mode: InferenceMode?) async -> CoachResult<PlanEdit?> {
         await run(
             prompt,
             generating: type,
+            mode: mode,
             validate: { output -> PlanEdit?? in PlanEditInterpreter.edit(kind: kind, details: output, request: request).map { .some($0) } },
             fallback: nil
         )
@@ -313,14 +355,17 @@ public final class FirebaseCoach: Coach {
 
     // MARK: - Routing and execution
 
+    /// - Parameter override: how this request may use the models, in place of the configured
+    ///   mode. The fallbacks of a cloud turn pass `.onDeviceOnly`.
     private func run<Output: Generable & Sendable, Value: Sendable>(
         _ prompt: CoachPrompt,
         generating outputType: Output.Type,
+        mode override: InferenceMode? = nil,
         validate: @Sendable (Output) -> Value?,
         fallback: @autoclosure () -> Value
     ) async -> CoachResult<Value> {
         let configuration = await environment.configuration()
-        let mode = configuration.mode(for: prompt.task)
+        let mode = override ?? configuration.mode(for: prompt.task)
         let cloudModel = configuration.cloudModel(for: prompt.task)
         var conditions = RoutingConditions(
             onDevice: Self.onDeviceStatus,
@@ -426,7 +471,7 @@ public final class FirebaseCoach: Coach {
 
     private func timeout(for task: CoachTask, route: ModelRoute, configuration: CoachConfiguration) -> Duration {
         switch (task, route) {
-        case (.adaptInSession, .onDevice): configuration.adaptBudget
+        case (.adaptInSession, _): configuration.adaptBudget
         // The athlete is mid-rep, waiting: a slow cloud answer hands over to the device.
         case (.midSession, .cloud): .seconds(10)
         case (.midSession, .onDevice): .seconds(10)

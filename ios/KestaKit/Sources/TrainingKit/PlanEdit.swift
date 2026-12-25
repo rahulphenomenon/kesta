@@ -52,16 +52,46 @@ public enum PlanEditRefusal: Error, Hashable, Sendable {
 public struct PlanEditResult: Sendable {
     public var revision: PlanRevision
     public var profile: AthleteProfile
+    /// What the edit was worked out from, so it can be worked out again if the plan has moved on
+    /// by the time the athlete confirms. Set by whoever holds the plan.
+    public var basis: PlanEditBasis?
 
-    public init(revision: PlanRevision, profile: AthleteProfile) {
+    public init(revision: PlanRevision, profile: AthleteProfile, basis: PlanEditBasis? = nil) {
         self.revision = revision
         self.profile = profile
+        self.basis = basis
+    }
+}
+
+/// The plan and the request behind a previewed edit.
+public struct PlanEditBasis: Sendable {
+    public var block: TrainingBlock
+    public var profile: AthleteProfile
+    /// The edit asked for. `nil` when the athlete changed their training setup by hand.
+    public var edit: PlanEdit?
+
+    public init(block: TrainingBlock, profile: AthleteProfile, edit: PlanEdit?) {
+        self.block = block
+        self.profile = profile
+        self.edit = edit
     }
 }
 
 extension RuleBasedPlanner {
     /// Applies one edit under the training rules, from `today` on. Nothing in the past changes.
+    /// While the block is easy-only after pain or feeling unwell (§6), no edit brings hard work
+    /// back into those days.
     public func apply(_ edit: PlanEdit, to block: TrainingBlock, profile: AthleteProfile, today: Date, guidance: PlanGuidance? = nil) -> Result<PlanEditResult, PlanEditRefusal> {
+        checked(edit, to: block, profile: profile, today: today, guidance: guidance).flatMap { result in
+            let today = calendar.startOfDay(for: today)
+            var result = result
+            guard !result.revision.block.keepEasy(from: today).isEmpty else { return .success(result) }
+            result.revision.changes = Self.changes(from: block, to: result.revision.block, after: today, calendar: calendar)
+            return result.revision.isEmpty ? .failure(.nothingToChange) : .success(result)
+        }
+    }
+
+    private func checked(_ edit: PlanEdit, to block: TrainingBlock, profile: AthleteProfile, today: Date, guidance: PlanGuidance?) -> Result<PlanEditResult, PlanEditRefusal> {
         let today = calendar.startOfDay(for: today)
         var profile = profile
 

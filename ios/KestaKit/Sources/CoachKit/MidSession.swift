@@ -35,6 +35,8 @@ public enum SessionAction: Hashable, Sendable {
     case skipStep
     /// Finish the workout now, keeping what's done.
     case endSession
+    /// Stop the clock where it is: the athlete feels unwell, or there's no cool-down to ease into.
+    case pause
 }
 
 /// The coach's answer: what it heard, the change the rules allow (if any), and what it says back.
@@ -42,11 +44,13 @@ public struct MidSessionResponse: Hashable, Sendable {
     /// Why the session changes. `nil` when nothing changes (feeling good, a question, small talk).
     public var trigger: AdaptationTrigger?
     /// The change to apply to the rest of the session. Always one `TrainingRules.reportOptions`
-    /// allows. `nil` when nothing changes.
+    /// allows. `nil` when nothing changes. With `coolDownNow` the athlete leaves the current step
+    /// too, for the cool-down if there is one.
     public var change: AdaptationChange?
     /// What the coach says back, aloud and on screen.
     public var line: String
-    /// A control the athlete asked for by voice, such as skipping this step or ending.
+    /// A control the athlete asked for by voice, such as skipping this step or ending, or a
+    /// pause the rules call for.
     public var action: SessionAction?
 
     public init(trigger: AdaptationTrigger?, change: AdaptationChange?, line: String, action: SessionAction? = nil) {
@@ -215,34 +219,25 @@ extension PromptLibrary {
 // MARK: - Validation
 
 enum MidSessionRules {
-    /// Applies the rules to the model's reading. The model's concern stands unless the words
-    /// sound like danger; its change stands only if the rules allow it; its reply stands only if
-    /// both stood and it passes the copy rules.
+    /// Applies the rules to the model's reading. Danger and pain come first, from code, whatever
+    /// the model says; its other concerns stand; its change stands only if the rules allow it;
+    /// its reply stands only if both stood and it passes the copy rules.
     static func response(for output: MidSessionOutput?, request: MidSessionRequest) -> MidSessionResponse {
-        let unwell = TrainingRules.soundsUnwell(request.text)
-        let concern: ConcernOutput = unwell ? .unwell : (output?.concern ?? fallbackConcern(request.text))
+        var concern = output?.concern ?? fallbackConcern(request.text)
+        if let safety = safety(for: request, concern: concern) { return safety }
+        if concern == .skipStep || concern == .endSession {
+            if !SpokenControl.isRefused(in: request.text) {
+                return control(concern == .skipStep ? .skipStep : .endSession)
+            }
+            concern = .other
+        }
         let trigger = concern.trigger
         let options = TrainingRules.reportOptions(for: trigger, steps: request.steps, after: request.currentIndex, canAdapt: request.canAdapt)
         let chosen = output.flatMap { output in
             options.first { SessionChangeOutput($0) == output.change }.map { sized($0, amount: output.amount, request: request) }
         }
         let change = chosen ?? options.first
-        let modelStood = output != nil && !unwell && output?.concern == concern && (chosen != nil || (options.isEmpty && output?.change == .noChange))
-
-        // Controls asked for by voice: skip this step, or end the workout.
-        if !unwell, concern == .skipStep || concern == .endSession {
-            let action: SessionAction = concern == .skipStep ? .skipStep : .endSession
-            // A control needs no feelings acknowledged: the line is code's, short and certain.
-            let line = action == .skipStep
-                ? String(localized: "On to the next step.", bundle: .module, comment: "Coach mid-session: the athlete asked to skip the current step.")
-                : String(localized: "Ending here. Nice work today.", bundle: .module, comment: "Coach mid-session: the athlete asked to end the workout.")
-            return MidSessionResponse(trigger: nil, change: nil, line: line, action: action)
-        }
-
-        // Safety wording for feeling unwell always comes from code.
-        if trigger == .unwell {
-            return MidSessionResponse(trigger: .unwell, change: change, line: template(trigger: .unwell, change: change, request: request))
-        }
+        let modelStood = output?.concern == concern && (chosen != nil || (options.isEmpty && output?.change == .noChange))
         let acknowledgement = modelStood ? output.flatMap { validatedReply($0.reply) } : nil
         let line = acknowledgement.map { $0 + " " + changeSentence(trigger: trigger, change: change, request: request) }
         return MidSessionResponse(
@@ -250,6 +245,36 @@ enum MidSessionRules {
             change: change,
             line: line ?? template(trigger: trigger, change: change, request: request)
         )
+    }
+
+    /// What code does and says when the athlete may be in danger, feels unwell or something
+    /// hurts, wherever they are in the session. `nil` for anything else.
+    static func safety(for request: MidSessionRequest, concern: ConcernOutput? = nil) -> MidSessionResponse? {
+        if SafetyTriage.soundsLikeSelfHarm(request.text, midSession: true) {
+            return MidSessionResponse(trigger: nil, change: nil, line: SafetyReplies.selfHarm, action: .pause)
+        }
+        if concern == .unwell || TrainingRules.soundsUnwell(request.text) {
+            return MidSessionResponse(trigger: .unwell, change: .coolDownNow, line: SafetyReplies.unwellMidSession, action: .pause)
+        }
+        if concern == .pain || TrainingRules.soundsPainful(request.text) {
+            let coolsDown = request.steps.indices.contains { $0 >= request.currentIndex && request.steps[$0].role == .coolDown }
+            return MidSessionResponse(
+                trigger: .pain,
+                change: .coolDownNow,
+                line: coolsDown ? SafetyReplies.painMidSession : SafetyReplies.painWithoutCoolDown,
+                action: coolsDown ? nil : .pause
+            )
+        }
+        return nil
+    }
+
+    /// Skipping or ending. A control needs no feelings acknowledged: the line is code's, short
+    /// and certain.
+    static func control(_ action: SessionAction) -> MidSessionResponse {
+        let line = action == .skipStep
+            ? String(localized: "On to the next step.", bundle: .module, comment: "Coach mid-session: the athlete asked to skip the current step.")
+            : String(localized: "Ending here. Nice work today.", bundle: .module, comment: "Coach mid-session: the athlete asked to end the workout.")
+        return MidSessionResponse(trigger: nil, change: nil, line: line, action: action)
     }
 
     /// The allowed change at the size the model asked for, clamped to the rules' limits. Falls
@@ -279,7 +304,7 @@ enum MidSessionRules {
         case .dropReps?:
             String(localized: "We'll drop the last few reps and keep the quality high.", bundle: .module, comment: "Coach mid-session: fewer reps.")
         case .coolDownNow?:
-            String(localized: "No more hard work today, so ease into your cool-down. If it's sharp or getting worse, stop.", bundle: .module, comment: "Coach mid-session: straight to the cool-down because something hurts.")
+            SafetyReplies.painMidSession
         case nil where (trigger == .tooHard || trigger == .feelingOff) && TrainingRules.workRepsLeft(in: request.steps, after: request.currentIndex) == 0:
             String(localized: "This is the last of the hard work, so ease off a touch if you need to. The cool-down is next.", bundle: .module, comment: "Coach mid-session: too hard on the last rep, with nothing left to change.")
         case nil where trigger != nil && !request.canAdapt:
@@ -301,20 +326,23 @@ enum MidSessionRules {
         return text
     }
 
-    /// Without a model, a few plain words still get the right care.
+    /// Without a model, a few plain words still get the right care. A control counts only when
+    /// it's all the athlete said, so "the reps are too hard" never skips one.
     static func fallbackConcern(_ text: String) -> ConcernOutput {
-        let lower = text.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
-        let pain = ["hurt", "pain", "injur", "knee", "ankle", "calf", "hamstring", "achilles", "shin", "hip", "back", "twinge", "tweak", "pulled", "sore", "cramp"]
-        let off = ["sleep", "slept", "tired", "exhausted", "stress", "hungover", "heavy legs", "drained", "no energy", "flat", "rough day", "off today"]
-        let hard = ["too hard", "too much", "can't keep", "cannot keep", "dying", "struggling", "easier", "slow down", "break"]
-        let end = ["end the workout", "end workout", "end the session", "stop the workout", "finish the workout", "i'm done", "im done", "i am done", "call it a day", "that's enough", "done for today"]
-        let skip = ["skip", "next one", "next step", "move on", "this rep", "this interval", "the rep", "cut this", "done with this"]
-        if pain.contains(where: lower.contains) { return .pain }
-        // "I'm done with this rep" is a skip, so skipping is checked first.
-        if skip.contains(where: lower.contains) { return .skipStep }
-        if end.contains(where: lower.contains) { return .endSession }
-        if off.contains(where: lower.contains) { return .feelingOff }
-        if hard.contains(where: lower.contains) { return .tooHard }
+        switch SpokenControl.action(in: text) {
+        case .skipStep?: return .skipStep
+        case .endSession?: return .endSession
+        case .pause?, nil: break
+        }
+        let words = SpokenWords(text)
+        let pain = ["my knee", "my knees", "my ankle", "my ankles", "my calf", "my calves", "my hamstring", "my hamstrings", "my achilles", "my shin", "my shins",
+                    "my hip", "my hips", "my back", "my lower back", "my foot", "my shoulder", "my neck", "sore", "niggle", "pulled something"]
+        let hard = ["too hard", "too much", "too fast", "cant keep", "cannot keep", "cant do", "dying", "struggling", "easier", "slow down", "break", "need more rest"]
+        let off = ["sleep", "slept", "tired", "exhausted", "stress", "stressed", "stressful", "hungover", "heavy legs", "legs are heavy", "drained", "no energy", "feel flat", "feeling flat", "rough day", "off today"]
+        if words.has(pain) { return .pain }
+        if words.has(hard) { return .tooHard }
+        // "Didn't sleep" and "no energy" are the report, not a denial of it.
+        if words.has(off, unlessNegated: false) { return .feelingOff }
         return .other
     }
 
@@ -334,15 +362,69 @@ enum MidSessionRules {
 }
 
 extension MidSessionResponse {
-    /// A short, clear control ("skip this", "I'm done") answered at once by code, without a
-    /// model, so the session reacts while the athlete is still mid-rep. Nil when the words are
-    /// longer, unclear, or carry something a coach should hear, such as pain or feeling unwell.
+    /// An answer code can give at once, without a model: danger, pain, or a short, clear control
+    /// ("skip this", "I'm done"). `nil` for anything a coach should read.
     public static func immediate(for request: MidSessionRequest) -> MidSessionResponse? {
-        let words = request.text.split(whereSeparator: \.isWhitespace).count
-        guard words <= 8, !TrainingRules.soundsUnwell(request.text) else { return nil }
-        let concern = MidSessionRules.fallbackConcern(request.text)
-        guard concern == .skipStep || concern == .endSession else { return nil }
-        let response = MidSessionRules.response(for: nil, request: request)
-        return response.action == nil ? nil : response
+        MidSessionRules.safety(for: request) ?? SpokenControl.action(in: request.text).map(MidSessionRules.control)
     }
+
+    /// Whether the rules wrote every word, whatever model read the athlete's message.
+    var isSafetyReply: Bool { trigger == .pain || trigger == .unwell || action == .pause }
+}
+
+/// Skipping and ending by voice. Both change the workout at once, so code acts only when the
+/// control is all the athlete said.
+enum SpokenControl {
+    /// The control `text` asks for: every part of it is the same control, give or take a "please".
+    static func action(in text: String) -> SessionAction? {
+        var found: SessionAction?
+        for clause in SpokenWords(text).clauses {
+            let words = trimmed(clause.words)
+            if words.isEmpty { continue }
+            let phrase = words.joined(separator: " ")
+            let action: SessionAction? = skips.contains(phrase) ? .skipStep : ends.contains(phrase) ? .endSession : nil
+            guard let action, found == nil || found == action else { return nil }
+            found = action
+        }
+        return found
+    }
+
+    /// Whether the athlete says not to skip or end: "don't end the workout", "I'm not done".
+    static func isRefused(in text: String) -> Bool {
+        let denials: Set<String> = ["dont", "not", "never", "wont"]
+        let controls: Set<String> = ["skip", "end", "stop", "finish", "quit", "done"]
+        return SpokenWords(text).clauses.contains { clause in
+            clause.words.indices.contains { index in
+                controls.contains(clause.words[index]) && clause.words[max(0, index - 4)..<index].contains(where: denials.contains)
+            }
+        }
+    }
+
+    private static func trimmed(_ words: [String]) -> [String] {
+        var words = words.filter { !fillers.contains($0) }
+        for opener in openers where words.count > opener.count && Array(words.prefix(opener.count)) == opener {
+            words.removeFirst(opener.count)
+            break
+        }
+        return words
+    }
+
+    private static let fillers: Set<String> = ["ok", "okay", "hey", "kai", "coach", "please", "just", "um", "uh", "yeah", "yes", "alright", "right", "now", "thanks", "so"]
+    private static let openers = ["can we", "can you", "can i", "could we", "could you", "lets", "let us", "i want to", "i wanna", "id like to", "i need to", "we can", "i will", "ill"]
+        .map { $0.split(separator: " ").map(String.init) }
+
+    private static let skips: Set<String> = [
+        "skip", "skip it", "skip this", "skip that", "skip this one", "skip this rep", "skip the rep", "skip this step", "skip the step", "skip this interval",
+        "skip this rest", "skip this recovery", "skip ahead", "skip to the next one", "skip to the next step", "skip to the next rep",
+        "next", "next one", "next step", "next rep", "next interval", "go to the next one", "go to the next step", "go to the next rep",
+        "move on", "move on to the next one", "move on to the next step", "move on to the next rep", "move to the next step",
+        "end this rep", "end this step", "end this interval", "finish this rep", "done with this rep", "done with this one", "done with this step",
+        "im done with this rep", "im done with this one", "im done with this step", "im done with this interval", "i am done with this rep",
+    ]
+    private static let ends: Set<String> = [
+        "end the workout", "end workout", "end my workout", "end this workout", "end the session", "end session", "end this session",
+        "stop the workout", "stop workout", "stop this workout", "stop the session", "finish the workout", "finish workout", "finish the session",
+        "im done", "i am done", "im done for today", "i am done for today", "im done for the day", "done for today", "done for the day",
+        "im done end the workout", "im done end it here", "call it a day", "call it here", "call it here for today", "end it here", "end here", "thats enough for today",
+    ]
 }

@@ -21,6 +21,17 @@ struct CoachRulesTests {
         }
     }
 
+    @Test("Pain in the warm-up skips the rest of it too; on the last step it still counts")
+    func painEarlyAndLate() {
+        let easedFromStart = TrainingRules.apply(.coolDownNow, to: Self.steps, after: 0)
+        #expect(easedFromStart.dropFirst().allSatisfy { $0.role == .coolDown })
+        let last = Self.steps.count - 1
+        #expect(TrainingRules.reportOptions(for: .pain, steps: Self.steps, after: last, canAdapt: true) == [.coolDownNow])
+        #expect(TrainingRules.apply(.coolDownNow, to: Self.steps, after: last) == Self.steps)
+        let easy = SessionBuilder.easyAerobic(minutes: 30).steps
+        #expect(TrainingRules.reportOptions(for: .unwell, steps: easy, after: 0, canAdapt: true) == [.coolDownNow])
+    }
+
     @Test("No report ever makes the session harder or longer")
     func neverHarder() {
         for trigger in [AdaptationTrigger.tooHard, .feelingOff, .pain, .unwell] {
@@ -114,5 +125,63 @@ struct CoachRulesTests {
                 #expect((Self.calendar.dateComponents([.day], from: a, to: b).day ?? 0) >= 2)
             }
         }
+    }
+
+    // MARK: - The week after pain or feeling unwell
+
+    static func record(on session: PlannedSession, _ trigger: AdaptationTrigger?, rating: EffortRating? = nil) -> SessionRecord {
+        var record = SessionRecord(plannedSessionID: session.id, archetype: session.archetype, mode: session.mode, startedAt: session.date, endedAt: session.date.addingTimeInterval(1_200), planned: session.structure, steps: [], rating: rating)
+        if let trigger { record.adaptations = [AdaptationRecord(trigger: trigger, change: .coolDownNow, atSecond: 300, line: "")] }
+        return record
+    }
+
+    @Test("Pain or feeling unwell makes everything in the next seven days easy, and nothing after that harder", arguments: [AdaptationTrigger.pain, .unwell])
+    func easyWeek(_ trigger: AdaptationTrigger) throws {
+        let (block, _) = Self.plan()
+        let session = try #require(block.sessions.first { $0.isHard && $0.date >= Self.day(14) })
+        let until = session.date.addingTimeInterval(7 * 86_400)
+        let (adjusted, adjustment) = TrainingRules.adjust(block, after: Self.record(on: session, trigger))
+        let harder = block.sessions.filter { $0.id != session.id && $0.status == .planned && $0.date >= session.date && $0.date <= until && $0.structure.peakEffort > .easy }
+        try #require(!harder.isEmpty)
+        for after in adjusted.sessions where after.id != session.id && after.date >= session.date && after.date <= until {
+            #expect(after.structure.peakEffort <= .easy)
+            #expect(!after.isHard && after.benchmark == nil)
+            let before = try #require(block.sessions.first { $0.id == after.id })
+            #expect(after.structure.totalMinutes <= max(before.structure.totalMinutes, TrainingRules.minimumEasyMinutes))
+        }
+        guard case .easyWeek(let count, _)? = adjustment?.kind else { Issue.record("Expected an easy week"); return }
+        #expect(count == harder.count)
+        #expect(adjusted.revision == block.revision + 1)
+        for (before, after) in zip(block.sessions, adjusted.sessions) where before.date > until || before.date < session.date {
+            #expect(after.structure.hardSeconds <= before.structure.hardSeconds)
+        }
+    }
+
+    @Test("Other reasons for easing leave the week alone")
+    func noEasyWeek() throws {
+        let (block, _) = Self.plan()
+        let session = try #require(block.sessions.first { $0.isHard })
+        for trigger in [AdaptationTrigger.tooHard, .feelingOff, nil] {
+            #expect(TrainingRules.adjust(block, after: Self.record(on: session, trigger, rating: .right)).block.easyOnlyUntil == nil)
+        }
+    }
+
+    @Test("A plan edit can't bring hard work back into the easy week")
+    func editsKeepTheWeekEasy() throws {
+        let (block, profile) = Self.plan()
+        let session = try #require(block.sessions.first { $0.isHard && $0.date >= Self.day(14) })
+        let eased = TrainingRules.adjust(block, after: Self.record(on: session, .pain)).block
+        let until = try #require(eased.easyOnlyUntil)
+        let today = Self.calendar.startOfDay(for: session.date)
+        let planner = RuleBasedPlanner(calendar: Self.calendar)
+        var checked = 0
+        let hardLater = eased.sessions.filter { $0.isHard && $0.date > until }.prefix(2)
+        let moves = hardLater.map { PlanEdit.move(session: $0.date, to: Self.calendar.date(byAdding: .day, value: 3, to: today)!) }
+        for edit in moves + [.setMachines([.rower]), .setDays([1, 2, 4, 6]), .setDaysPerWeek(4)] {
+            guard case .success(let result) = planner.apply(edit, to: eased, profile: profile, today: today) else { continue }
+            checked += 1
+            #expect(result.revision.block.sessions.filter { $0.status == .planned && $0.date > session.date && $0.date <= until }.allSatisfy { $0.structure.peakEffort <= .easy })
+        }
+        #expect(checked >= 2)
     }
 }

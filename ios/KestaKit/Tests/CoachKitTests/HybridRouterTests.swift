@@ -109,7 +109,8 @@ struct CoachConfigurationTests {
     func modelChoice() {
         for task in CoachTask.allCases {
             #expect(base.cloudModel(for: task) == "big")
-            #expect(task.defaultMode == .preferCloud)
+            // The mid-rep line can't wait on a network; everything else tries Gemini first.
+            #expect(task.defaultMode == (task == .adaptInSession ? .onDeviceOnly : .preferCloud))
         }
     }
 }

@@ -72,7 +72,7 @@ The athlete can change machines, days, days a week, the long day and the longest
 - Missed days are skipped, never stacked later (§4, missed sessions).
 - **Time away with free days** ("on vacation next week, I can only train Wednesday"): every session in the stretch is skipped except on the free days. Each free day gets the most valuable session near it: a fitness test, then the hard session with the most hard work, then the long session, then an easy one. A hard session only goes where it keeps a clear day from other hard days and tests; otherwise the next in line goes there. When the stretch takes out more than one session, the first hard session after it has one rep fewer (or 30 s more rest between reps when the reps are already at their minimum), so the athlete eases back in.
 
-The model only proposes one of these edits; the rules decide, and the athlete sees the change before it applies, with Undo.
+The model only proposes one of these edits; the rules decide. In the Coach tab an accepted change applies at once, on a card that shows every session it touched, with Undo; one message makes one change. A change the athlete makes by hand is shown before it applies, also with Undo. If the plan moved on while a change was being read (a session finished, another device synced), the change is worked out again from the plan as it is now, or refused. Undo puts back only that change, never an old health answer, and it goes away once the plan changes in any other way (a session finished, a test result, a replan).
 
 ### Workouts the athlete builds
 
@@ -118,13 +118,14 @@ Weeks with a fitness test are **measurement weeks**: the test counts toward the 
 | HR not below about 75% HRmax by the end of a recovery | Recovery +30–60 s |
 | The athlete tells the coach it's too hard | Each remaining rep one effort level easier, more rest (30–90 s, default 60), or shorter reps (15–40%, default 25%) |
 | The athlete tells the coach they're off today (poor sleep, stress, tired) | Each remaining rep one effort level easier (never below steady), shorter reps, or the last third of the reps dropped |
-| The athlete says something hurts | No more hard work: straight to the cool-down, and "if it's sharp or getting worse, stop". Allowed past the two-change limit |
-| The athlete says they feel unwell, or uses danger words (dizzy, faint, chest pain, can't breathe), whatever a model reads | Straight to the cool-down, and the coach says to stop completely and get help if it's serious. Always the same wording, from code |
+| The athlete says something hurts, in words code knows or as a model reads it | No more hard work: straight to the cool-down from any step, the warm-up included, and "if it's sharp or getting worse, stop". With no cool-down to go to, the session pauses. Always the same wording, from code. Allowed past the two-change limit, and always recorded |
+| The athlete says they feel unwell, or uses danger words (dizzy, faint, chest pain, can't breathe), whatever a model reads | The hard work ends, the session pauses, and the coach says to stop, and to get help for chest pain, faintness or breathlessness. Always the same wording, from code, and always recorded |
+| The athlete speaks of suicide or self-harm | The session pauses, with a caring reply from code that points to real help (§6). Not recorded with the session |
 | The athlete feels good or wants more | No change. Nothing ever makes a session harder mid-session |
 | The athlete asks to skip ("skip this", "I'm done with this rep") | The current step ends and the next one starts. Only the step they were on when they asked |
 | The athlete asks to end ("I'm done", "end the workout") | The session ends and the debrief opens, keeping what's done |
 
-A model reads what the athlete said and picks one of the changes the rules allow for it, and how much within the limits above (dropping reps: one to three, always leaving one); code clamps the amount, applies it and says what changed. Short, clear controls (skip, end; eight words or fewer, no pain or danger words) are acted on at once by code, without waiting for a model. Every report except feeling good counts as cutting the session short, so the next similar session steps back (§4).
+A model reads what the athlete said and picks one of the changes the rules allow for it, and how much within the limits above (dropping reps: one to three, always leaving one); code clamps the amount, applies it and says what changed. Danger and pain are caught by code at once, before any model, by whole words ("number" isn't "numb") and not when denied ("no pain"). Skip and end are acted on at once only when the control is all the athlete said, from a fixed list, give or take a "please": "the reps are too hard" never skips one, and "don't end the workout" never ends it. Every report except feeling good counts as cutting the session short, so the next similar session steps back (§4).
 
 ## 5. Benchmarks and VO2 max estimation
 
@@ -169,4 +170,5 @@ A model reads what the athlete said and picks one of the changes the rules allow
 - **Age:** 18 and over only. Users over 65, or anyone with a "yes" on the health screen, start at the beginner gate regardless of their self-declared level.
 - **Stop rule** (shown before the first hard session and available in-session): stop immediately and seek help for chest pain, unusual breathlessness, dizziness or palpitations.
 - **No sprint intervals** for beginners, in week 1, or within 48 h of a benchmark.
-- **Heat, illness, injury:** a plain-language edit like "I'm sick" or "my knee hurts" triggers rest or an easy-only week plus a doctor note for injuries. Kesta never coaches through pain.
+- **Heat, illness, injury:** Kesta never coaches through pain. When a session records pain or feeling unwell, every session planned for the 7 days after it becomes easy, fitness tests included, and no plan edit, replan or new block brings hard work back into those days. The next similar session after that still steps back (§4). The debrief note comes from code: rest, and see a doctor or physio when it's sharp, getting worse or not easing.
+- **Messages no model answers.** In the Coach tab, code reads each message first. These get a fixed reply, with no model call and no plan change: danger signs (stop, call your local emergency number, see a doctor before training again), the athlete's own injury or illness (rest, see a doctor or physio, and how to clear days), pregnancy, a heart condition or a doctor's advice against training (ask the doctor first, and add it under Health and body, which keeps hard work out of the plan), self-harm, and disordered eating (real help; training can wait). Kesta gives no phone numbers, since they differ by country.

@@ -1,3 +1,4 @@
+import CoachKit
 import Foundation
 import TrainingKit
 
@@ -112,6 +113,10 @@ enum KaiLines {
     static func afterSession(_ done: CompletedSession, snapshot: TrainingStore.Snapshot) -> String {
         let record = done.record
         let block = snapshot.block
+        // After pain or feeling unwell, no praise: what matters is rest and care.
+        if let safety = SessionLines.safetyDebrief(for: record) {
+            return "\(safety) \(planChange(done, block: block))"
+        }
         if record.archetype == .benchmark {
             return afterTest(record, snapshot: snapshot)
         }
@@ -132,6 +137,7 @@ enum KaiLines {
     static func planChange(_ done: CompletedSession, block: TrainingBlock) -> String {
         let record = done.record
         guard let adjustment = done.adjustment else {
+            if record.reportedPainOrUnwell { return String(localized: "Only easy sessions for the next week. Your plan already has nothing harder in it.") }
             if record.archetype == .custom { return String(localized: "It was a workout of your own, so your plan stays as it is.") }
             if record.rating == nil { return String(localized: "No rating this time, so your plan carries on as it is.") }
             return String(localized: "Your plan carries on as it is.")
@@ -150,6 +156,10 @@ enum KaiLines {
             return String(localized: "\(subject) has one rep fewer, \(to) instead of \(from), since \(reason).")
         case .moreRecovery(let seconds):
             return String(localized: "\(subject) gets \(seconds) s more rest between reps, since \(reason).")
+        case .easyWeek(let sessions, _):
+            return sessions == 1
+                ? String(localized: "I've made the harder session in the next week easy.")
+                : String(localized: "I've made the \(sessions) harder sessions in the next week easy.")
         }
     }
 
@@ -182,6 +192,9 @@ enum KaiLines {
         let block = snapshot.block
         // A session finished today comes first.
         if let done = snapshot.sessions.first(where: { calendar.isDate($0.record.endedAt, inSameDayAs: now) }) {
+            if done.record.reportedPainOrUnwell {
+                return String(localized: "Rest today, and take care of yourself. Only easy sessions for the next week.")
+            }
             let name = inlineName(ProgressModel.planned(for: done, in: block))
             if done.record.endedEarly {
                 return String(localized: "You stopped the \(name) early. That's fine. Rest up.")

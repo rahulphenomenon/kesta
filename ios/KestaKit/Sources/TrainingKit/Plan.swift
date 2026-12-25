@@ -73,6 +73,9 @@ public struct TrainingBlock: Identifiable, Hashable, Codable, Sendable {
     public var targetVO2Max: Double
     public var weeks: [PlanWeek]
     public var revision: Int
+    /// Until this time, only easy sessions: the athlete reported pain or feeling unwell (§6).
+    /// Plan edits keep to it too.
+    public var easyOnlyUntil: Date?
 
     public init(
         id: UUID = UUID(),
@@ -82,7 +85,8 @@ public struct TrainingBlock: Identifiable, Hashable, Codable, Sendable {
         startingFitness: FitnessEstimate,
         targetVO2Max: Double,
         weeks: [PlanWeek],
-        revision: Int = 1
+        revision: Int = 1,
+        easyOnlyUntil: Date? = nil
     ) {
         self.id = id
         self.goal = goal
@@ -92,6 +96,7 @@ public struct TrainingBlock: Identifiable, Hashable, Codable, Sendable {
         self.targetVO2Max = targetVO2Max
         self.weeks = weeks
         self.revision = revision
+        self.easyOnlyUntil = easyOnlyUntil
     }
 
     public var sessions: [PlannedSession] { weeks.flatMap(\.sessions) }

@@ -28,13 +28,15 @@ public protocol Coach: Sendable {
 
     /// The athlete's words mid-session ("I slept badly", "my knee hurts"): what they mean, the
     /// change the rules allow for it, and what the coach says back. Gemini first, the on-device
-    /// model when there's no signal, then keyword rules. Danger words always end the hard work.
+    /// model when there's no signal, then keyword rules. Danger and pain are answered by code,
+    /// without a model, and always end the hard work.
     func respondMidSession(_ request: MidSessionRequest) async -> CoachResult<MidSessionResponse>
 
     /// A message in the Coach tab. Gemini answers as an agent with tools over the athlete's
     /// profile, plan, history and fitness, and may propose one plan change, which the rules
     /// check before the athlete sees it. Without the cloud, the on-device model answers from the
-    /// same facts. `activity` reports what the coach is doing, for a live status line.
+    /// same facts. A message about danger, injury, illness, self-harm or disordered eating gets
+    /// a fixed reply from code and never reaches a model. `activity` reports what the coach is doing, for a live status line.
     func converse(_ request: CoachConversationRequest, activity: @escaping CoachActivityHandler) async -> CoachResult<CoachTurn>
 
     /// A spoken cue rendered by Gemini text-to-speech, as WAV audio. `nil` when the cloud voice

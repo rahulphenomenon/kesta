@@ -33,6 +33,7 @@ extension RuleBasedPlanner {
     /// - Sessions from `date` on come from the rules for the new profile, at the same point in the
     ///   block, so the phases and progression carry on rather than starting over.
     /// - A new hard session is never placed the day before or after a kept hard session.
+    /// - An easy-only week after pain or feeling unwell stays easy (§6).
     public func replan(_ block: TrainingBlock, for profile: AthleteProfile, from date: Date, guidance: PlanGuidance? = nil) -> PlanRevision {
         let cutoff = calendar.startOfDay(for: date)
         let startDay = calendar.startOfDay(for: block.startDate)
@@ -99,6 +100,7 @@ extension RuleBasedPlanner {
         revised.level = fresh.block.level
         revised.weeks = weeks
         revised.revision += 1
+        revised.keepEasy(from: cutoff)
         return PlanRevision(block: revised, changes: Self.changes(from: block, to: revised, after: cutoff, calendar: calendar), notes: fresh.notes)
     }
 

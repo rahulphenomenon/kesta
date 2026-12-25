@@ -8,6 +8,8 @@ import PackageDescription
 /// - `TrainingKit` depends on nothing but Foundation.
 /// - `SessionKit` depends on `TrainingKit`.
 /// - `CoachKit` depends on `TrainingKit` and Firebase AI Logic.
+/// - `ProductKit` depends on nothing but Foundation: what's free, what's measured, reminders.
+/// - `TelemetryKit` depends on `ProductKit` and PostHog, and is the only target that knows PostHog.
 let swiftSettings: [SwiftSetting] = [
     .enableUpcomingFeature("ApproachableConcurrency"),
     .enableUpcomingFeature("MemberImportVisibility"),
@@ -24,9 +26,13 @@ let package = Package(
         .library(name: "TrainingKit", targets: ["TrainingKit"]),
         .library(name: "SessionKit", targets: ["SessionKit"]),
         .library(name: "CoachKit", targets: ["CoachKit"]),
+        .library(name: "ProductKit", targets: ["ProductKit"]),
+        .library(name: "TelemetryKit", targets: ["TelemetryKit"]),
     ],
     dependencies: [
         .package(url: "https://github.com/firebase/firebase-ios-sdk", "13.2.0"..<"14.0.0"),
+        // No traits: session replay, surveys and crash reporting aren't even compiled in.
+        .package(url: "https://github.com/PostHog/posthog-ios", from: "4.8.0", traits: []),
     ],
     targets: [
         .target(
@@ -45,6 +51,23 @@ let package = Package(
                 .product(name: "FirebaseAILogic", package: "firebase-ios-sdk"),
             ],
             resources: [.process("Resources")],
+            swiftSettings: swiftSettings
+        ),
+        .target(
+            name: "ProductKit",
+            swiftSettings: swiftSettings
+        ),
+        .target(
+            name: "TelemetryKit",
+            dependencies: [
+                "ProductKit",
+                .product(name: "PostHog", package: "posthog-ios"),
+            ],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "ProductKitTests",
+            dependencies: ["ProductKit"],
             swiftSettings: swiftSettings
         ),
         .testTarget(

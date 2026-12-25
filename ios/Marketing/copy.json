@@ -1,0 +1,20 @@
+{
+  "screenshots": [
+    { "capture": "live-coach.png", "title": "A coach in every interval", "detail": "Kai talks you through each rep, and changes the session when your body needs it." },
+    { "capture": "plan-reveal.png", "title": "A plan built around your week", "detail": "Eight weeks from your fitness, your days and your machines." },
+    { "capture": "mid-session-change.png", "title": "Too hard? Say so", "detail": "Tell Kai mid-rep and the next ones change." },
+    { "capture": "coach-vacation.png", "title": "Plans change. Yours can too", "detail": "Say you're away. Kai moves what matters, and you can undo it." },
+    { "capture": "session-detail.png", "title": "See the shape of the work", "detail": "Every session drawn before you start it." },
+    { "capture": "debrief-map.png", "title": "A receipt for every session", "detail": "What you did, what changed, and where you ran." },
+    { "capture": "plan-tab.png", "title": "Your whole block at a glance", "detail": "One row a week, one bar a session." }
+  ],
+  "preview": [
+    { "card": "Intervals,\ncoached", "seconds": 2.0 },
+    { "clip": "onboarding.mp4", "from": 34.0, "seconds": 6.0, "speed": 1 },
+    { "card": "Too hard?\nSay so", "seconds": 1.8 },
+    { "clip": "mid-workout.mp4", "from": 5.0, "seconds": 7.5, "speed": 1 },
+    { "card": "Plans change.\nYours can too", "seconds": 1.8 },
+    { "clip": "coach-plan-change.mp4", "from": 9.5, "seconds": 6.5, "speed": 1 },
+    { "end": "Kesta", "detail": "Your first three sessions are free.\nAfter that, Kesta needs a subscription.", "seconds": 3.0 }
+  ]
+}

@@ -113,7 +113,7 @@ Kesta ships as an update to the App Store record that already exists, so its rat
 5. Point the PostHog integration at the new PostHog project, so revenue sits next to usage.
 6. Copy the public App Store key (`appl_…`).
 
-**PostHog.** Create a new project, not the one the App Store's current version reports to, so no earlier identity on the iPhone carries over. Copy its key (`phc_…`). The host in `KestaKeys.plist` must match its region.
+**PostHog.** Create a new project, not the one the App Store's current version reports to, so no earlier identity on the iPhone carries over. Copy its key (`phc_…`). The host in `KestaKeys.plist` must match its region. In the project's settings, turn on **Discard client IP data**, then build the dashboard in [`ANALYTICS.md`](ANALYTICS.md).
 
 **App Store Connect.**
 

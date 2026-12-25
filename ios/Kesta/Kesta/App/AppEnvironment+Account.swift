@@ -208,7 +208,8 @@ extension AppEnvironment {
         // Firestore's own copy goes at the next launch, the only time it can.
         FirebaseBootstrap.clearCacheAtNextLaunch()
         preferences.reset()
-        EarlierVersion().greeted()
+        EarlierVersion().forget()
+        forgetMeasuring()
         developerSettings.reset()
         // The choice to share usage went with the rest, so the region's default applies again.
         analytics.setSharing(sharesUsage)

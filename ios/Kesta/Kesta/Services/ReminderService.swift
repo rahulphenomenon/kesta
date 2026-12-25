@@ -19,8 +19,8 @@ final class ReminderService {
 
     private(set) var permission: Permission = .unknown
 
-    private static let sessionPrefix = "session."
-    private static let trialID = "trial-ending"
+    nonisolated private static let sessionPrefix = "session."
+    nonisolated private static let trialID = "trial-ending"
     @ObservationIgnored private let preferences: Preferences
     @ObservationIgnored private let calendar: Calendar
     /// The newest request wins, so two plan changes in a row never leave a stale reminder.
@@ -30,6 +30,12 @@ final class ReminderService {
     init(preferences: Preferences, calendar: Calendar = .current) {
         self.preferences = preferences
         self.calendar = calendar
+    }
+
+    /// Which reminder a notification is. `nil` for anything Kesta didn't send.
+    nonisolated static func kind(ofNotification id: String) -> AnalyticsEvent.Reminder? {
+        if id == trialID { return .trialEnding }
+        return id.hasPrefix(sessionPrefix) ? .training : nil
     }
 
     func refreshPermission() async {
@@ -141,5 +147,24 @@ final class ReminderService {
         } catch {
             logger.error("Couldn't schedule a reminder: \(String(describing: type(of: error)), privacy: .public)")
         }
+    }
+}
+
+/// Counts reminders that brought someone back. Opening one only opens Kesta, where today's session
+/// already is. Not tied to an actor: iOS calls it from wherever it likes.
+nonisolated final class ReminderTaps: NSObject, UNUserNotificationCenterDelegate {
+    private let analytics: any AnalyticsSink
+
+    init(analytics: any AnalyticsSink) {
+        self.analytics = analytics
+        super.init()
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+           let reminder = ReminderService.kind(ofNotification: response.notification.request.identifier) {
+            analytics.track(.reminderOpened(reminder))
+        }
+        completionHandler()
     }
 }

@@ -4,6 +4,7 @@ import CoreLocation
 import Foundation
 import HealthKit
 import Observation
+import ProductKit
 import SessionKit
 import TrainingKit
 
@@ -140,6 +141,8 @@ final class LiveSessionModel {
     private(set) var exchanges: [CoachExchange] = []
     /// Speech to text for talking to the coach. Attached by the view from the app environment.
     @ObservationIgnored private(set) var speech: SpeechInput?
+    /// Counts talking to Kai. Set by the view from the app environment.
+    @ObservationIgnored var track: (AnalyticsEvent) -> Void = { _ in }
     /// The Apple Health workout for this session.
     enum HealthWorkout: Equatable {
         case none
@@ -1026,29 +1029,34 @@ final class LiveSessionModel {
         )
         talking?.cancel()
         answering = true
+        let asked = ContinuousClock.now
         // Danger, pain, "skip this" and "I'm done" need no model: act now, while the athlete is
         // still moving.
         if let immediate = MidSessionResponse.immediate(for: request) {
-            coachReplied(said: said, result: CoachResult(value: immediate, source: .rules, task: .midSession, promptVersion: 0, attempts: []), askedAt: request.currentIndex)
+            coachReplied(said: said, result: CoachResult(value: immediate, source: .rules, task: .midSession, promptVersion: 0, attempts: []), askedAt: request.currentIndex, waited: .zero)
             return
         }
         talking = Task { [weak self, coach] in
             let result = await coach.respondMidSession(request)
             guard let self, !Task.isCancelled, self.phase == .running else { return }
-            self.coachReplied(said: said, result: result, askedAt: request.currentIndex)
+            self.coachReplied(said: said, result: result, askedAt: request.currentIndex, waited: ContinuousClock.now - asked)
         }
     }
 
     /// `askedAt` is the step the athlete was on when they spoke: a skip applies only if the
     /// session is still on it, so a slow reply never skips the step after.
-    private func coachReplied(said: String, result: CoachResult<MidSessionResponse>, askedAt: Int) {
+    private func coachReplied(said: String, result: CoachResult<MidSessionResponse>, askedAt: Int, waited: Duration) {
         let response = result.value
+        func count(changed: Bool) {
+            track(.sessionCoached(source: result.source.measured, milliseconds: Int(waited / .milliseconds(1)), changedSession: changed))
+        }
         switch response.action {
         case .endSession?:
             // Ending by voice: the session's own closing line answers, then the debrief.
             exchanges.append(CoachExchange(said: said, reply: response.line, source: result.source, change: nil))
             answering = false
             coachTalk = .idle
+            count(changed: true)
             end()
             return
         case .skipStep?:
@@ -1076,6 +1084,7 @@ final class LiveSessionModel {
             }
         }
         let pauses = response.action == .pause
+        count(changed: applied != nil || skippedByVoice || pauses)
         if pauses { pauseForSafety() }
         let exchange = CoachExchange(said: said, reply: response.line, source: result.source, change: applied, skipped: skippedByVoice)
         exchanges.append(exchange)

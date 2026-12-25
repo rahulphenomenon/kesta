@@ -18,7 +18,9 @@ public struct PostHogAnalytics: AnalyticsSink {
         config.sendFeatureFlagEvent = false
         config.preloadFeatureFlags = false
         config.personProfiles = .identifiedOnly
-        config.disableGeoIp = false
+        // The country in the iPhone's settings is enough (`AnalyticsContext`); no lookup of where
+        // the connection comes from.
+        config.disableGeoIp = true
         config.optOut = !sharing
         PostHogSDK.shared.setup(config)
         // The SDK remembers an earlier choice; the app's own setting always wins.
@@ -29,11 +31,23 @@ public struct PostHogAnalytics: AnalyticsSink {
         PostHogSDK.shared.capture(event.name, properties: event.properties.mapValues(\.raw))
     }
 
+    /// The account PostHog knows this iPhone by. The SDK ignores a second `identify` with another
+    /// ID, which would leave a joined or replaced account's events with the one before.
+    private static let accountKey = "analytics.account"
+
     public func identify(_ accountID: String) {
+        let known = UserDefaults.standard.string(forKey: Self.accountKey)
+        if let known, known != accountID { PostHogSDK.shared.reset() }
         PostHogSDK.shared.identify(accountID)
+        if known != accountID { UserDefaults.standard.set(accountID, forKey: Self.accountKey) }
+    }
+
+    public func describe(_ context: AnalyticsContext) {
+        PostHogSDK.shared.register(context.properties.mapValues(\.raw))
     }
 
     public func reset() {
+        UserDefaults.standard.removeObject(forKey: Self.accountKey)
         PostHogSDK.shared.reset()
     }
 

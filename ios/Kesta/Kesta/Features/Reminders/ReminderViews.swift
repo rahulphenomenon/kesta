@@ -90,6 +90,7 @@ extension AppEnvironment {
         preferences.remindsOnTrainingDays = on
         if on { await reminders.requestPermission() }
         updateReminders()
+        describeContext()
         analytics.track(.remindersChanged(on: on && reminders.permission == .allowed, place: place))
     }
 

@@ -490,7 +490,7 @@ private struct PaywallPreview: View {
     let trigger: AnalyticsEvent.PaywallTrigger
     let offer: PurchaseService.Offer
     var left: Int?
-    @State private var purchases = PurchaseService(apiKey: nil, analytics: NoAnalytics())
+    @State private var purchases = PurchaseService(apiKey: nil, analytics: NoAnalytics(), sharesUsage: false)
 
     var body: some View {
         PaywallView(trigger: trigger, purchases: purchases, reminders: ReminderService(preferences: Preferences()), structure: SessionBuilder.norwegian4x4(reps: 4), freeSessionsLeft: left, terms: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"), track: { _ in })

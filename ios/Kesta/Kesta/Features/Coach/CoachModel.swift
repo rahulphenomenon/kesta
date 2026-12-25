@@ -185,7 +185,7 @@ final class CoachModel {
             let changes = store.lastEdit?.id
             receive(result)
             let milliseconds = Int((ContinuousClock.now - asked) / .milliseconds(1))
-            track(.coachReplied(source: result.source.measured, milliseconds: milliseconds, changedPlan: store.lastEdit?.id != changes))
+            track(.coachReplied(source: result.source.measured, milliseconds: milliseconds, changedPlan: store.lastEdit?.id != changes, unanswered: result.value.isUnanswered))
         }
     }
 

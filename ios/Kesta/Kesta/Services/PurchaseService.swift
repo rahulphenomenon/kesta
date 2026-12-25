@@ -70,12 +70,19 @@ final class PurchaseService {
     @ObservationIgnored private var packages: [String: Package] = [:]
     @ObservationIgnored private var updates: Task<Void, Never>?
     @ObservationIgnored private var accountID: String?
+    /// Whether renewals and cancellations may be counted under the account's ID.
+    @ObservationIgnored private var sharesUsage: Bool
+    /// Called when the subscription changes. Set by the app environment.
+    @ObservationIgnored var onChange: (() -> Void)?
+    /// Called when a purchase Apple confirms can't be moved to the account, with the error's code.
+    @ObservationIgnored var onClaimFailed: ((Int) -> Void)?
     /// Apple says this iPhone has paid, but it couldn't be moved to the account yet.
     @ObservationIgnored private var hasUnclaimedPurchase = false
     private let logger = Logger(subsystem: "app.kesta", category: "Purchases")
 
-    init(apiKey: String?, analytics: any AnalyticsSink) {
+    init(apiKey: String?, analytics: any AnalyticsSink, sharesUsage: Bool) {
         self.apiKey = apiKey
+        self.sharesUsage = sharesUsage
         self.analytics = analytics
     }
 
@@ -117,8 +124,7 @@ final class PurchaseService {
             )
         }
         self.accountID = accountID
-        // Lets RevenueCat send renewals and cancellations to the same person's analytics.
-        Purchases.shared.attribution.setPostHogUserID(accountID)
+        attribute()
         if updates == nil {
             updates = Task { [weak self] in
                 for await info in Purchases.shared.customerInfoStream {
@@ -128,6 +134,20 @@ final class PurchaseService {
         }
         if let info = try? await Purchases.shared.customerInfo() { receive(info) }
         await claimExistingPurchase()
+    }
+
+    /// The athlete's choice about sharing usage, in Settings.
+    func setSharing(_ on: Bool) {
+        sharesUsage = on
+        if accountID != nil { attribute() }
+    }
+
+    /// RevenueCat sends renewals and cancellations to PostHog. They join the person's other events
+    /// only when usage is shared. Without an ID RevenueCat would send the account's own, so
+    /// everyone who doesn't share is counted together under one name.
+    private func attribute() {
+        guard let accountID else { return }
+        Purchases.shared.attribution.setPostHogUserID(sharesUsage ? accountID : "not-sharing")
     }
 
     /// The Apple Account may already have Kesta Pro from another iPhone, an earlier install or an
@@ -150,11 +170,14 @@ final class PurchaseService {
             hasUnclaimedPurchase = false
             receive(info)
         } catch {
-            logger.notice("Couldn't sync an existing purchase: \(Self.failure(error).rawValue, privacy: .public)")
+            let failure = Self.failure(error)
+            logger.notice("Couldn't sync an existing purchase: \(failure.rawValue, privacy: .public)")
+            if failure != .offline { onClaimFailed?((error as NSError).code) }
         }
     }
 
     private func receive(_ info: CustomerInfo) {
+        defer { onChange?() }
         let entitlement = info.entitlements[Self.entitlement]
         guard let entitlement, entitlement.isActive, entitlement.verification != .failed else {
             status = hasUnclaimedPurchase ? .unknown : .free

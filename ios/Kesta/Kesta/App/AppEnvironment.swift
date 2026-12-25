@@ -5,6 +5,7 @@ import Observation
 import ProductKit
 import TelemetryKit
 import TrainingKit
+import UserNotifications
 
 /// The app's single dependency container, passed into SwiftUI with `.environment`.
 /// Created once, after Firebase is configured. No singletons elsewhere.
@@ -40,6 +41,12 @@ final class AppEnvironment {
     var introducesPro = false
 
     @ObservationIgnored private var started = false
+    /// The onboarding steps already counted, so going back doesn't count one twice.
+    @ObservationIgnored var countedSteps: Set<AnalyticsEvent.OnboardingStep> = []
+    /// Problems already reported since launch: a failure that repeats is still one problem.
+    @ObservationIgnored private var reported: Set<AnalyticsEvent.Problem> = []
+    /// iOS keeps only a weak reference to it.
+    @ObservationIgnored private let reminderTaps: ReminderTaps
 
     /// Throws away the interrupted session and the workout it was recording.
     func discardInterruptedSession() {
@@ -60,7 +67,8 @@ final class AppEnvironment {
         let sharesUsage = Self.sharesUsage(preferences)
         let analytics: any AnalyticsSink = keys.postHog.map { PostHogAnalytics(projectToken: $0, host: keys.postHogHost, sharing: sharesUsage) } ?? NoAnalytics()
         self.analytics = analytics
-        purchases = PurchaseService(apiKey: keys.revenueCat, analytics: analytics)
+        purchases = PurchaseService(apiKey: keys.revenueCat, analytics: analytics, sharesUsage: sharesUsage)
+        reminderTaps = ReminderTaps(analytics: analytics)
         let reminders = ReminderService(preferences: preferences)
         self.reminders = reminders
         let training = TrainingStore()
@@ -97,6 +105,12 @@ final class AppEnvironment {
         crashes.setSharing(sharesUsage)
         training.track = { [analytics] in analytics.track($0) }
         connect(conversation)
+        // Set before launch ends, or iOS drops the tap that opened Kesta.
+        UNUserNotificationCenter.current().delegate = reminderTaps
+        purchases.onChange = { [weak self] in self?.describeContext() }
+        purchases.onClaimFailed = { [weak self] in self?.report(.purchaseNotMoved, code: $0) }
+        planSync.onRefused = { [weak self] in self?.report(.sync, code: $0) }
+        describeContext()
     }
 
     // MARK: - Kesta Pro
@@ -125,6 +139,7 @@ final class AppEnvironment {
     /// The athlete's answer to whether coaching may use a cloud model.
     func answerCloudCoaching(_ allowed: Bool, from place: AnalyticsEvent.Place) {
         preferences.cloudCoaching = allowed
+        describeContext()
         analytics.track(.cloudCoachingAnswered(allowed: allowed, place: place))
     }
 
@@ -142,7 +157,44 @@ final class AppEnvironment {
         preferences.sharesUsage = on
         analytics.setSharing(on)
         crashes.setSharing(on)
+        purchases.setSharing(on)
         if on, let uid = account.uid { analytics.identify(uid) }
+        describeContext()
+    }
+
+    // MARK: - Measuring
+
+    /// Refreshes what every event and crash report carries. Call after anything in it changes.
+    func describeContext() {
+        let access: AnalyticsContext.Access = switch purchases.status {
+        case .unknown: .unknown
+        case .free: .free
+        case .pro: purchases.membership?.isTrial == true ? .trial : .pro
+        }
+        let context = AnalyticsContext(
+            access: access,
+            cloudCoaching: preferences.cloudCoaching.map { $0 ? .allowed : .declined } ?? .notAsked,
+            region: Locale.current.region?.identifier,
+            remindersOn: preferences.remindsOnTrainingDays,
+            isUpdate: EarlierVersion().isUpdate
+        )
+        analytics.describe(context)
+        crashes.describe(context)
+    }
+
+    /// Counts a failure once a launch, and sends it with the crash reports.
+    func report(_ problem: AnalyticsEvent.Problem, code: Int = 0) {
+        guard reported.insert(problem).inserted else { return }
+        analytics.track(.problemHit(problem))
+        crashes.record(problem, code: code)
+    }
+
+    /// The account and everything measured with it are gone; the next onboarding counts afresh.
+    func forgetMeasuring() {
+        countedSteps = []
+        reported = []
+        purchases.setSharing(sharesUsage)
+        describeContext()
     }
 
     // MARK: - Identity
@@ -151,6 +203,8 @@ final class AppEnvironment {
     /// waits on the network for longer than the caller can.
     func identityChanged(to uid: String) async {
         analytics.identify(uid)
+        // A new person starts without it.
+        describeContext()
         crashes.identify(uid)
         await purchases.follow(accountID: uid)
         await updateTrialReminder()
@@ -200,6 +254,8 @@ final class AppEnvironment {
                 lens.start(uid: uid)
             }
             await identified
+        } else if case .failed(let error) = account.state, error != .offline {
+            report(.signIn, code: error.code)
         }
         _ = await (appCheckVerified, configFetched)
     }

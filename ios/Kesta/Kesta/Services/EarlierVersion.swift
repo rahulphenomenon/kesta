@@ -12,6 +12,8 @@ struct EarlierVersion {
     private static let tidiedKey = "earlierVersion.tidied"
     private static let greetsKey = "earlierVersion.greets"
 
+    private static let isUpdateKey = "earlierVersion.isUpdate"
+
     /// Settings only the earlier version wrote. None of these names is used by Kesta.
     private static let finishedSetupKey = "hasCompletedOnboarding"
     private static let sharesUsageKey = "analyticsEnabled"
@@ -36,6 +38,15 @@ struct EarlierVersion {
 
     func greeted() { defaults.removeObject(forKey: Self.greetsKey) }
 
+    /// Whether this iPhone had the earlier version, for as long as Kesta's data is here.
+    var isUpdate: Bool { defaults.bool(forKey: Self.isUpdateKey) }
+
+    /// Forgets there was one, when all data is deleted.
+    func forget() {
+        greeted()
+        defaults.removeObject(forKey: Self.isUpdateKey)
+    }
+
     /// The earlier version was registered for pushes, and Kesta has none. Needs the running app, so
     /// it can't be part of `tidyUp`, which comes before there is one.
     func stopPushes() {
@@ -48,7 +59,10 @@ struct EarlierVersion {
     func tidyUp(projectID: String?, analyticsKey: String?, bundleID: String?) {
         guard !defaults.bool(forKey: Self.tidiedKey) else { return }
 
-        if defaults.bool(forKey: Self.finishedSetupKey) { defaults.set(true, forKey: Self.greetsKey) }
+        if defaults.bool(forKey: Self.finishedSetupKey) {
+            defaults.set(true, forKey: Self.greetsKey)
+            defaults.set(true, forKey: Self.isUpdateKey)
+        }
         // Someone who said no stays out. A yes doesn't carry over: what's shared has changed.
         if defaults.object(forKey: Self.sharesUsageKey) as? Bool == false {
             Preferences.keepUsagePrivate(in: defaults)

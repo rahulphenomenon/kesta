@@ -119,7 +119,7 @@ Kesta is an interval-training coach for iPhone and SPECS glasses. This policy ex
 
 **Kesta Pro.** If you subscribe, Apple takes the payment and Kesta never sees your card. Kesta keeps which plan you have and when it renews, so it opens on every iPhone you use.
 
-**How Kesta is used.** Kesta counts which parts are used, such as a session started or the paywall opened, with your account's random ID, the iPhone model, the iOS version and your approximate region. If Kesta crashes, it sends a report of what the app was doing. These never include your heart rate, fitness, health answers, location or anything you write or say. You can turn both off in Settings → Improving Kesta, and where the law asks for it, they stay off until you turn them on.
+**How Kesta is used.** Kesta counts which parts are used, such as a session started or the paywall opened, with your account's random ID, the iPhone model, the iOS version, the country in your iPhone's settings, whether you have Kesta Pro, and your choices about cloud coaching and reminders. If Kesta crashes, or something like saving a session fails, it sends a report of what the app was doing. These never include your heart rate, fitness, health answers, location or anything you write or say. You can turn both off in Settings → Improving Kesta, and where the law asks for it, they stay off until you turn them on.
 
 **Glasses.** If you link SPECS glasses, Kesta sends each machine's next workout to the glasses and brings finished glasses workouts back into your history.
 
@@ -141,7 +141,7 @@ Either way, an AI model only proposes. Kesta's training rules check every plan a
 Only the service providers that run Kesta, each for one job:
 
 - **Google** stores your training (Firebase), receives crash reports (Crashlytics) and, if you allow it, runs the cloud coaching (Gemini).
-- **RevenueCat** keeps track of your Kesta Pro subscription.
+- **RevenueCat** keeps track of your Kesta Pro subscription, and tells PostHog when one starts, renews or ends, so Kesta can count them.
 - **PostHog** counts how Kesta is used.
 - **Apple** takes payments, signs you in, and provides Apple Health and the on-device models.
 

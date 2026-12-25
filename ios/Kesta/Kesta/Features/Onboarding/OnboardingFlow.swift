@@ -52,27 +52,39 @@ struct OnboardingFlow: View {
             let chat = OnboardingChat(model: model, health: environment.health, preferences: environment.preferences, coach: coach, drafts: setup == nil ? OnboardingDraftStore() : nil)
             chat.followsEarlierVersion = EarlierVersion().greets
             chat.onMilestone = onMilestone
-            chat.onCloudAnswer = { [analytics = environment.analytics] in analytics.track(.cloudCoachingAnswered(allowed: $0, place: .onboarding)) }
+            chat.onCloudAnswer = { [weak environment] in environment?.answerCloudCoaching($0, from: .onboarding) }
             self.chat = chat
         }
     }
 }
 
 extension AppEnvironment {
-    /// Counts how far onboarding got, so a step that loses people shows up. Never what was
-    /// answered.
+    /// Counts how far onboarding got, each step once, so a step that loses people shows up. Never
+    /// what was answered.
     func reached(_ question: OnboardingQuestion) {
-        switch question {
-        case .start: analytics.track(.onboardingStarted)
-        case .tooYoung: break
-        case .goal, .eventDate, .eventGoal: analytics.track(.onboardingStepReached(.goal))
-        case .machines: analytics.track(.onboardingStepReached(.equipment))
-        case .fitness, .cooperDistance, .mileTime, .labValue: analytics.track(.onboardingStepReached(.fitness))
-        case .birthYear, .birthday, .height, .weight, .sex, .knowsHeartRates, .heartRates: analytics.track(.onboardingStepReached(.basics))
-        case .schedule, .longestSession, .longDay: analytics.track(.onboardingStepReached(.schedule))
-        case .appleHealth, .safety: analytics.track(.onboardingStepReached(.health))
-        case .cloudCoaching: analytics.track(.onboardingStepReached(.building))
-        case .finish: analytics.track(.onboardingStepReached(.plan))
+        guard question != .start else { return analytics.track(.onboardingStarted) }
+        guard let step = question.step, countedSteps.insert(step).inserted else { return }
+        analytics.track(.onboardingStepReached(step))
+    }
+}
+
+private extension OnboardingQuestion {
+    /// The step a question belongs to. `nil` for the start, and where someone too young stops:
+    /// nothing about them is counted.
+    var step: AnalyticsEvent.OnboardingStep? {
+        switch self {
+        case .start, .tooYoung: nil
+        case .birthYear, .birthday: .age
+        case .goal, .eventDate, .eventGoal: .goal
+        case .machines: .equipment
+        case .appleHealth: .healthAccess
+        case .fitness, .cooperDistance, .mileTime, .labValue: .fitness
+        case .height, .weight, .sex: .body
+        case .knowsHeartRates, .heartRates: .heartRates
+        case .schedule, .longestSession, .longDay: .schedule
+        case .safety: .safety
+        case .cloudCoaching: .cloudCoaching
+        case .finish: .plan
         }
     }
 }

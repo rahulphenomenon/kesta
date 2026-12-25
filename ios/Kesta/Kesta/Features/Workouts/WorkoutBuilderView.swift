@@ -1,3 +1,4 @@
+import ProductKit
 import SwiftUI
 import TrainingKit
 
@@ -243,6 +244,7 @@ struct WorkoutBuilderView: View {
     private func save() {
         var copy = workout.limited
         copy.updatedAt = .now
+        if store.snapshot?.library.contains(where: { $0.id == copy.id }) != true { store.track(.workoutBuilt) }
         store.saveWorkout(copy)
         workout = copy
         saved = copy

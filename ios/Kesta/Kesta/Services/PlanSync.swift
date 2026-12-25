@@ -35,6 +35,10 @@ final class PlanSync {
         case failed(UserStore.StoreError)
     }
 
+    /// Called when the server turns the athlete's training away, with Firestore's error code. Set by
+    /// the app environment.
+    @ObservationIgnored var onRefused: ((Int) -> Void)?
+
     /// Whether the athlete's training is safe in the account, in the words Settings uses.
     enum BackupStatus: Equatable {
         /// Everything is there, as of the date (`nil` when it's not known since launch).
@@ -857,6 +861,11 @@ final class PlanSync {
     private func fail(_ error: any Error, _ message: StaticString) {
         let storeError = UserStore.map(error)
         state = .failed(storeError)
+        switch storeError {
+        case .unavailable: break
+        case .permissionDenied: onRefused?(7)
+        case .unexpected(let code): onRefused?(code)
+        }
         logger.error("\(message): \(String(describing: storeError), privacy: .public)")
     }
 }

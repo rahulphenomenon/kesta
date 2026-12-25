@@ -39,6 +39,16 @@ final class AccountService {
         /// Anonymous sign-in is turned off for the Firebase project.
         case providerDisabled
         case unexpected(code: Int)
+
+        /// Firebase's own number where there is one, for reports.
+        var code: Int {
+            switch self {
+            case .offline: 17020
+            case .rateLimited: 17010
+            case .providerDisabled: 17006
+            case .unexpected(let code): code
+            }
+        }
     }
 
     /// Why the account couldn't be deleted.

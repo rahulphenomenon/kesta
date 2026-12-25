@@ -86,13 +86,14 @@ private struct SessionFlow: View {
                         model.keepRoute(for: record)
                         model.saveWorkout(for: record)
                         model.clearJournal()
-                        environment.analytics.track(.finished(record, planned: launch.session))
+                        environment.analytics.track(.finished(record, planned: launch.session, number: number))
                     },
                     onSaveLater: {
                         // The journal stays, so Today offers the session again.
                         model.keepRoute(for: record)
                         model.saveWorkout(for: record)
                         environment.interruptedSession = SessionJournal.load()
+                        environment.report(.sessionNotSaved)
                     },
                     onDiscard: {
                         model.discardWorkout()
@@ -122,6 +123,9 @@ private struct SessionFlow: View {
             if phase == .finished { record = model.makeRecord() }
             measure(phase)
         }
+        .onChange(of: model.healthWorkout) { _, workout in
+            if workout == .failed { environment.report(.healthRecording) }
+        }
         .interactiveDismissDisabled()
         .persistentSystemOverlays(.hidden)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
@@ -131,13 +135,19 @@ private struct SessionFlow: View {
         }
     }
 
+    /// Which of the athlete's sessions this is, from 1. The debrief may already have added it.
+    private var number: Int {
+        (store.snapshot?.sessions.filter { $0.id != record?.id }.count ?? 0) + 1
+    }
+
     /// Counts a session once, when it really starts, or when a stopped one is picked up.
     private func measure(_ phase: LiveSessionModel.Phase) {
         switch phase {
         case .running where !counted:
             counted = true
             environment.crashes.leaveMark("Session running")
-            environment.analytics.track(launch.journal == nil ? .started(launch.session, isFirst: store.snapshot?.sessions.isEmpty ?? true) : .sessionResumed)
+            model.track = { [analytics = environment.analytics] in analytics.track($0) }
+            environment.analytics.track(launch.journal == nil ? .started(launch.session, number: number) : .sessionResumed)
         case .finished:
             environment.crashes.leaveMark("Session finished")
         default:
@@ -147,12 +157,22 @@ private struct SessionFlow: View {
 }
 
 private extension AnalyticsEvent {
-    static func started(_ session: PlannedSession, isFirst: Bool) -> Self {
-        .sessionStarted(SessionKind(session), archetype: session.archetype.rawValue, mode: session.mode.rawValue, plannedMinutes: session.displayMinutes, isFirst: isFirst)
+    static func started(_ session: PlannedSession, number: Int) -> Self {
+        .sessionStarted(SessionKind(session), archetype: session.archetype.rawValue, mode: session.mode.rawValue, plannedMinutes: session.displayMinutes, number: number)
     }
 
-    static func finished(_ record: SessionRecord, planned session: PlannedSession) -> Self {
-        .sessionFinished(SessionKind(session), archetype: record.archetype.rawValue, mode: record.mode.rawValue, minutes: Int(record.endedAt.timeIntervalSince(record.startedAt) / 60), endedEarly: record.endedEarly)
+    static func finished(_ record: SessionRecord, planned session: PlannedSession, number: Int) -> Self {
+        .sessionFinished(FinishedSession(
+            kind: SessionKind(session),
+            archetype: record.archetype.rawValue,
+            mode: record.mode.rawValue,
+            plannedMinutes: session.displayMinutes,
+            minutes: Int(record.endedAt.timeIntervalSince(record.startedAt) / 60),
+            number: number,
+            endedEarly: record.endedEarly,
+            adapted: !record.adaptations.isEmpty,
+            hadSensor: record.heartRateProvenance.map { $0 != .demo } ?? false
+        ))
     }
 }
 

@@ -5,6 +5,11 @@
 	<!-- App Check uses App Attest in release builds; without this, Firestore and AI Logic reject them. -->
 	<key>com.apple.developer.devicecheck.appattest-environment</key>
 	<string>production</string>
+	<!-- "Keep your progress": links the account to the athlete's Apple Account. -->
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
 	<key>com.apple.developer.healthkit</key>
 	<true/>
 	<key>com.apple.developer.healthkit.access</key>

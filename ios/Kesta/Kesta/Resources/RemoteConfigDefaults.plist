@@ -17,5 +17,15 @@
 	<string>Kore</string>
 	<key>privacy_policy_url</key>
 	<string>https://github.com/rahulphenomenon/kesta/blob/main/docs/PRIVACY.md</string>
+	<key>terms_url</key>
+	<string>https://www.apple.com/legal/internet-services/itunes/dev/stdeula/</string>
+	<key>support_url</key>
+	<string>https://github.com/rahulphenomenon/kesta/issues</string>
+	<key>paywall_enabled</key>
+	<true/>
+	<key>paywall_free_sessions</key>
+	<integer>3</integer>
+	<key>paywall_after_onboarding</key>
+	<true/>
 </dict>
 </plist>

@@ -20,7 +20,7 @@ struct PlanView: View {
     private func startPending() {
         guard let session = pendingStart else { return }
         pendingStart = nil
-        launcher.running = SessionLaunch(session: session)
+        launcher.start(session)
     }
 
     var body: some View {

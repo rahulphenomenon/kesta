@@ -77,7 +77,7 @@ struct TodayView: View {
     private func startPending() {
         guard let session = pendingStart else { return }
         pendingStart = nil
-        launcher.running = SessionLaunch(session: session)
+        launcher.start(session)
     }
 
     private func content(_ snapshot: TrainingStore.Snapshot) -> some View {
@@ -772,12 +772,12 @@ private struct InterruptedSessionCard: View {
             VStack(spacing: Spacing.small) {
                 if journal.canResume {
                     Button("Pick up where you stopped") {
-                        launcher.running = SessionLaunch(session: journal.session, journal: journal, resume: true)
+                        launcher.resume(journal)
                     }
                     .buttonStyle(.primary)
                 }
                 Button("Save what you did") {
-                    launcher.running = SessionLaunch(session: journal.session, journal: journal, resume: false)
+                    launcher.save(journal)
                 }
                 .buttonStyle(.secondary)
                 Button("Discard", role: .destructive) { confirmingDiscard = true }
@@ -797,41 +797,6 @@ private struct InterruptedSessionCard: View {
             Text("What you did won't be saved here or in Apple Health.")
         }
     }
-}
-
-/// Starts a session full screen. The session is presented from `MainView`, so it stays up
-/// while the screens behind it change.
-struct StartSessionButton: View {
-    let session: PlannedSession
-    let store: TrainingStore
-    var title: LocalizedStringResource = "Start"
-    @Environment(SessionLauncher.self) private var launcher
-
-    var body: some View {
-        Button {
-            launcher.running = SessionLaunch(session: session)
-        } label: {
-            Text(title)
-        }
-        .buttonStyle(.primary)
-        .accessibilityHint(Text("\(Text(SessionCopy.name(for: session))), \(session.displayMinutes) minutes"))
-    }
-}
-
-/// The session running full screen, if any.
-@MainActor
-@Observable
-final class SessionLauncher {
-    var running: SessionLaunch?
-}
-
-/// A session to run: a fresh start, or one picked up from its journal.
-struct SessionLaunch: Identifiable {
-    let id = UUID()
-    let session: PlannedSession
-    var journal: SessionJournal?
-    /// With a journal: carry on where it stopped, or end it there for the debrief.
-    var resume = false
 }
 
 #Preview("Week shapes") {

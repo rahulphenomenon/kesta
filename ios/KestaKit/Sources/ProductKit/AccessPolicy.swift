@@ -51,3 +51,21 @@ public struct AccessPolicy: Hashable, Sendable {
     /// Whether to show Kesta Pro anywhere at all.
     public var isOffered: Bool { isMetered }
 }
+
+/// Whether usage and crash reports are shared before the athlete has chosen.
+public enum AnalyticsConsent {
+    /// Places where storing an analytics ID on the phone needs a yes first: the EU, the rest of
+    /// the EEA, the UK and Switzerland.
+    private static let asksFirst: Set<String> = [
+        "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL",
+        "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "GB", "CH",
+    ]
+
+    /// The athlete's choice, or on where a notice is enough and off where a yes is needed. An
+    /// unknown region counts as needing one.
+    public static func sharing(choice: Bool?, region: String?) -> Bool {
+        if let choice { return choice }
+        guard let region else { return false }
+        return !asksFirst.contains(region.uppercased())
+    }
+}

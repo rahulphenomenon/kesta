@@ -56,3 +56,17 @@ struct PlanPricingTests {
         #expect(PlanPricing.annualSaving(annual: 0, monthly: 10) == nil)
     }
 }
+
+struct AnalyticsConsentTests {
+    @Test func aChoiceAlwaysWins() {
+        #expect(!AnalyticsConsent.sharing(choice: false, region: "US"))
+        #expect(AnalyticsConsent.sharing(choice: true, region: "DE"))
+    }
+
+    @Test func asksFirstWhereTheLawDoes() {
+        #expect(AnalyticsConsent.sharing(choice: nil, region: "US"))
+        for region in ["DE", "GB", "ch", nil] {
+            #expect(!AnalyticsConsent.sharing(choice: nil, region: region))
+        }
+    }
+}

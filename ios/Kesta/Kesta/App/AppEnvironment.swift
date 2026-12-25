@@ -3,6 +3,9 @@ import FirebaseAILogic
 import Foundation
 import Observation
 import os
+import ProductKit
+import TelemetryKit
+import TrainingKit
 
 /// The app's single dependency container, passed into SwiftUI with `.environment`.
 /// Created once, after Firebase is configured. No singletons elsewhere.
@@ -24,10 +27,18 @@ final class AppEnvironment {
     let speech = SpeechInput()
     let preferences: Preferences
     let coach: any Coach
+    let purchases: PurchaseService
+    let reminders: ReminderService
+    let analytics: any AnalyticsSink
+    private let crashes = CrashReporter()
+    /// The conversation with Kai. It lives as long as the app, so switching tabs never loses it.
+    @ObservationIgnored private(set) lazy var conversation = CoachModel(coach: coach, store: training)
     /// A session that was running when Kesta last closed, to pick up or save.
     var interruptedSession = SessionJournal.load()
     /// Set when onboarding ends with "Edit plan": the main app opens the Coach tab to carry on.
     var continuesInCoach = false
+    /// Set when onboarding ends, to introduce Kesta Pro once over the new plan.
+    var introducesPro = false
 
     @ObservationIgnored private var started = false
 
@@ -46,13 +57,21 @@ final class AppEnvironment {
         self.preferences = preferences
         let activity = AppActivity()
         self.activity = activity
+        let keys = AppKeys.load()
+        let sharesUsage = Self.sharesUsage(preferences)
+        let analytics: any AnalyticsSink = keys.postHog.map { PostHogAnalytics(projectToken: $0, host: keys.postHogHost, sharing: sharesUsage) } ?? NoAnalytics()
+        self.analytics = analytics
+        purchases = PurchaseService(apiKey: keys.revenueCat, analytics: analytics)
+        let reminders = ReminderService(preferences: preferences)
+        self.reminders = reminders
         let training = TrainingStore()
         let planSync = PlanSync(training: training)
         let lens = LensSync(training: training, connectivity: connectivity)
-        training.onChange = { [planSync, lens] snapshot, origin in
+        training.onChange = { [planSync, lens, reminders] snapshot, origin in
             // A change that came from the account isn't sent back to it.
             if origin == .local { planSync.push(snapshot) }
             lens.planChanged(snapshot)
+            reminders.reschedule(for: snapshot.block.sessions)
         }
         self.training = training
         self.planSync = planSync
@@ -74,6 +93,66 @@ final class AppEnvironment {
                 isOnline: { await connectivity.isOnline }
             )
         )
+        crashes.setSharing(sharesUsage)
+    }
+
+    // MARK: - Kesta Pro
+
+    /// What's open to this athlete right now.
+    var access: AccessPolicy {
+        AccessPolicy(
+            status: purchases.status,
+            isPaywallEnabled: remoteConfig.values.paywallEnabled,
+            freeSessions: remoteConfig.values.freeSessions,
+            finishedSessions: training.snapshot?.sessions.count ?? 0
+        )
+    }
+
+    /// Starts Kai's conversation again from nothing, once its thread has been deleted.
+    func renewConversation() {
+        conversation = CoachModel(coach: coach, store: training)
+    }
+
+    // MARK: - Usage sharing
+
+    /// Whether usage and crash reports are shared: the athlete's choice, or what their region
+    /// allows before they've made one.
+    var sharesUsage: Bool { Self.sharesUsage(preferences) }
+
+    private static func sharesUsage(_ preferences: Preferences) -> Bool {
+        AnalyticsConsent.sharing(choice: preferences.sharesUsage, region: Locale.current.region?.identifier)
+    }
+
+    func shareUsage(_ on: Bool) {
+        preferences.sharesUsage = on
+        analytics.setSharing(on)
+        crashes.setSharing(on)
+        if on, let uid = account.uid { analytics.identify(uid) }
+    }
+
+    // MARK: - Identity
+
+    /// The account is known, or changed: purchases, analytics and crash reports follow it. Never
+    /// waits on the network for longer than the caller can.
+    func identityChanged(to uid: String) async {
+        analytics.identify(uid)
+        crashes.identify(uid)
+        await purchases.follow(accountID: uid)
+        await updateTrialReminder()
+    }
+
+    /// The account is about to go. What follows belongs to someone new.
+    func identityWillReset() {
+        analytics.reset()
+        crashes.identify(nil)
+        reminders.removeAll()
+    }
+
+    /// Keeps the reminder before a trial ends in step with the subscription: gone once it's
+    /// cancelled or paid.
+    private func updateTrialReminder() async {
+        let membership = purchases.membership
+        await reminders.remindBeforeTrialEnds(membership?.isTrial == true && membership?.willRenew == true ? membership?.until : nil)
     }
 
     /// Runs the launch sequence once per process: App Check, Remote Config and the account in
@@ -82,19 +161,24 @@ final class AppEnvironment {
         guard !started else { return }
         started = true
         connectivity.start()
+        // Taken now: picking the session up clears it, while the checks below are still waiting.
+        let hadInterruptedSession = interruptedSession != nil
+        await SessionActivityController.endLeftovers()
         await health.refreshAccess()
         // A workout left running belongs to the interrupted session, if there is one.
-        if interruptedSession == nil { await health.endAbandonedWorkout() }
-        await SessionActivityController.endLeftovers()
+        if !hadInterruptedSession { await health.endAbandonedWorkout() }
+        if let snapshot = training.snapshot { reminders.reschedule(for: snapshot.block.sessions) }
 
         async let appCheckVerified: Void = appCheck.verify()
         async let configFetched: Void = remoteConfig.fetchAndActivate()
         if let uid = await account.signInIfNeeded() {
+            async let identified: Void = identityChanged(to: uid)
             await store.ensureAccountDocument(uid: uid)
             if case .ready = store.state {
                 await planSync.start(uid: uid)
                 lens.start(uid: uid)
             }
+            await identified
         }
         _ = await (appCheckVerified, configFetched)
     }
@@ -155,6 +239,8 @@ final class AppEnvironment {
         guard started else { return }
         await recoverAfterReconnect()
         lens.refresh()
+        // Reminders look two weeks ahead, so opening Kesta moves them on.
+        if let snapshot = training.snapshot { reminders.reschedule(for: snapshot.block.sessions) }
     }
 
     private func recoverAfterReconnect() async {
@@ -172,6 +258,7 @@ final class AppEnvironment {
             case .syncing, .synced, .conflict: break
             }
             if case .ready = store.state { lens.start(uid: uid) }
+            await identityChanged(to: uid)
         }
         if appCheck.state == .failed {
             await appCheck.verify()
@@ -196,7 +283,7 @@ final class AppEnvironment {
     /// on device (or falls back to the rules' own words) and the iPhone's voice speaks.
     private static func coachConfiguration(remoteConfig: RemoteConfigService, developerSettings: DeveloperSettings, preferences: Preferences) -> CoachConfiguration {
         let values = remoteConfig.values
-        let cloudAllowed = preferences.cloudCoaching
+        let cloudAllowed = preferences.cloudCoaching == true
         return CoachConfiguration(
             cloudModel: values.cloudModel,
             fastCloudModel: values.fastCloudModel,

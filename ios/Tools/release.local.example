@@ -9,3 +9,5 @@ KESTA_TEAM_ID=XXXXXXXXXX
 KESTA_VERSION=1.0
 # The production GoogleService-Info.plist, from the Firebase iOS app registered with KESTA_BUNDLE_ID.
 KESTA_FIREBASE_PLIST=$HOME/Secrets/kesta/GoogleService-Info.plist
+# The production KestaKeys.plist (RevenueCat and PostHog), made from ios/Tools/KestaKeys.example.plist.
+KESTA_KEYS_PLIST=$HOME/Secrets/kesta/KestaKeys.plist

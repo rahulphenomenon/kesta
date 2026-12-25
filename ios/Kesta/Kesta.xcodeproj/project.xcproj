@@ -18,6 +18,12 @@
         "up-to-next-major-version": "13.2.0",
       },
     }, {
+      "kind": "remote",
+      "repository": "https://github.com/RevenueCat/purchases-ios-spm",
+      "version": {
+        "up-to-next-major-version": "5.115.1",
+      },
+    }, {
       "kind": "local",
       "path": "../KestaKit",
     },
@@ -96,7 +102,15 @@
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "KestaKit",
+          "product-name": "ProductKit",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "KestaKit",
           "product-name": "SessionKit",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "KestaKit",
+          "product-name": "TelemetryKit",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "KestaKit",
@@ -116,11 +130,19 @@
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "firebase-ios-sdk",
+          "product-name": "FirebaseCrashlytics",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "firebase-ios-sdk",
           "product-name": "FirebaseFirestore",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "firebase-ios-sdk",
           "product-name": "FirebaseRemoteConfig",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "purchases-ios-spm",
+          "product-name": "RevenueCat",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],

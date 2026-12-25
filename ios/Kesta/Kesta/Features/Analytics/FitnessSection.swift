@@ -7,6 +7,7 @@ import TrainingKit
 /// drawn; the line never runs past the last one.
 struct FitnessSection: View {
     let points: [FitnessEstimate]
+    let headline: FitnessHeadline
     let target: Double
     let block: TrainingBlock
     let nextTest: PlannedSession?
@@ -14,7 +15,14 @@ struct FitnessSection: View {
     var projection: FitnessTrend.Projection?
 
     private var current: FitnessEstimate { points.last ?? block.startingFitness }
-    private var first: FitnessEstimate? { points.count > 1 ? points.first : nil }
+    /// The earlier value the latest one can be compared with: measured the same way. An estimate
+    /// from answers and a fitness test can differ without anything having changed.
+    private var first: FitnessEstimate? {
+        switch headline {
+        case .changed(let first, let latest), .steady(let first, let latest): latest == current ? first : nil
+        case .estimated, .measured: nil
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
@@ -177,7 +185,8 @@ private struct EstimateRow: View {
 }
 
 /// The estimates as points joined by a line, over the whole block. The plot draws in once from
-/// the left; still with Reduce Motion.
+/// the left; still with Reduce Motion. Dragging across it reads the nearest value, with its date
+/// and where it came from. VoiceOver steps through the points, and the rows below list them.
 struct FitnessChart: View {
     let points: [FitnessEstimate]
     let target: Double
@@ -189,6 +198,14 @@ struct FitnessChart: View {
     /// from it to the target there: the plan's goal, not a forecast.
     var goalDate: Date?
     @State private var drawn = false
+    /// Where the finger is, while it's on the chart.
+    @State private var scrubbed: Date?
+
+    /// The value nearest the finger.
+    private var selected: FitnessEstimate? {
+        guard let scrubbed, points.count > 1 else { return nil }
+        return points.min { abs($0.measuredAt.timeIntervalSince(scrubbed)) < abs($1.measuredAt.timeIntervalSince(scrubbed)) }
+    }
 
     private var goalPath: (from: FitnessEstimate, to: Date)? {
         guard points.count == 1, projection == nil, let last = points.last, let goalDate, goalDate > last.measuredAt else { return nil }
@@ -277,7 +294,8 @@ struct FitnessChart: View {
                     .foregroundStyle(isCurrent ? KestaColor.ink : KestaColor.inkMuted)
                     // Labels lean inward at the ends, so the plot's edges never cut them.
                     .annotation(position: .top, alignment: index == 0 ? .leading : (isCurrent ? .trailing : .center), spacing: Spacing.xSmall) {
-                        if labelled {
+                        // The reading under the finger says it instead.
+                        if labelled, selected == nil {
                             Text(estimate.source.chartLabel)
                                 .font(.unit)
                                 .foregroundStyle(isCurrent ? KestaColor.ink : KestaColor.inkMuted)
@@ -287,14 +305,18 @@ struct FitnessChart: View {
                     .accessibilityLabel(Text("\(Text(estimate.measuredAt, format: ProgressCopy.shortDate)), \(Text(estimate.source.rowLabel))"))
                     .accessibilityValue(Text(ProgressCopy.vo2(estimate.vo2Max)))
             }
+
+            scrubMarks
         }
+        .chartXSelection(value: $scrubbed)
+        .sensoryFeedback(.selection, trigger: selected) { _, new in new != nil }
         .chartXScale(domain: start...end)
         .chartYScale(domain: yDomain)
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { _ in
                 AxisValueLabel(format: ProgressCopy.shortDate, centered: false)
                     .font(.unit)
-                    .foregroundStyle(KestaColor.inkFaint)
+                    .foregroundStyle(KestaColor.inkMuted)
             }
         }
         .chartYAxis {
@@ -303,7 +325,7 @@ struct FitnessChart: View {
                     .foregroundStyle(KestaColor.hairline)
                 AxisValueLabel()
                     .font(.unit)
-                    .foregroundStyle(KestaColor.inkFaint)
+                    .foregroundStyle(KestaColor.inkMuted)
             }
         }
         .chartPlotStyle { plot in
@@ -321,6 +343,44 @@ struct FitnessChart: View {
             } else {
                 withAnimation(.easeOut(duration: 0.9).delay(0.15)) { drawn = true }
             }
+        }
+    }
+
+    /// The nearest value's line, point and reading, while a finger is on the chart.
+    @ChartContentBuilder
+    private var scrubMarks: some ChartContent {
+        if let selected {
+            RuleMark(x: .value("Date", selected.measuredAt))
+                .foregroundStyle(KestaColor.ink)
+                .lineStyle(StrokeStyle(lineWidth: 1))
+                .annotation(position: .top, spacing: 0, overflowResolution: .init(x: .fit(to: .plot), y: .fit(to: .plot))) {
+                    Reading(estimate: selected)
+                }
+                .accessibilityHidden(true)
+            PointMark(x: .value("Date", selected.measuredAt), y: .value("VO2 max", selected.vo2Max))
+                .symbolSize(90)
+                .foregroundStyle(KestaColor.ink)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// The value under the finger: the number, where it came from, and when.
+    private struct Reading: View {
+        let estimate: FitnessEstimate
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: Spacing.xxSmall) {
+                Text(ProgressCopy.vo2(estimate.vo2Max))
+                    .font(.numeral(.headline))
+                    .foregroundStyle(KestaColor.ink)
+                Text("\(Text(estimate.source.chartLabel)) · \(estimate.measuredAt.formatted(ProgressCopy.shortDate).lowercased())")
+                    .font(.unit)
+                    .foregroundStyle(KestaColor.inkMuted)
+            }
+            .fixedSize()
+            .padding(.horizontal, Spacing.small)
+            .padding(.vertical, Spacing.xSmall)
+            .background(KestaColor.raised, in: .rect(cornerRadius: Radius.small))
         }
     }
 

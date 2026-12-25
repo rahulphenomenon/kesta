@@ -102,7 +102,7 @@ private struct StageRow: View {
                     .foregroundStyle(KestaColor.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(range(perWeek, unit: "sessions") + " · " + range(minutes, unit: "min") + String(localized: " a week"))
+            Text(amount(sessions: perWeek, minutes: minutes))
                 .font(.numeral(.footnote))
                 .foregroundStyle(KestaColor.inkMuted)
         }
@@ -110,10 +110,13 @@ private struct StageRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func range(_ values: [Int], unit: String) -> String {
-        guard let low = values.min(), let high = values.max() else { return "" }
-        let unitText = unit == "min" ? String(localized: "min") : String(localized: "sessions")
-        return low == high ? "\(low) \(unitText)" : "\(low)–\(high) \(unitText)"
+    /// "3–4 sessions · 90–150 min a week", as whole sentences, so each can be translated.
+    private func amount(sessions: [Int], minutes: [Int]) -> LocalizedStringResource {
+        guard let least = sessions.min(), let most = sessions.max(), let shortest = minutes.min(), let longest = minutes.max() else { return "" }
+        let time = shortest == longest ? "\(shortest)" : "\(shortest)–\(longest)"
+        return least == most
+            ? "\(most) sessions · \(time) min a week"
+            : "\(least)–\(most) sessions · \(time) min a week"
     }
 }
 
@@ -172,7 +175,7 @@ extension PlanNote {
     var message: LocalizedStringResource {
         switch self {
         case .intensityCappedForHealth:
-            "Every session stays at Steady or easier until you confirm your doctor has cleared you. You can change that in Settings."
+            "Every session stays at Steady or easier until you confirm your doctor has cleared you. You can change that in Settings, under Health and body."
         case .startedAtBeginnerForSafety:
             "Your plan starts gently and builds from there, which is safest for you."
         case .sessionTooShortForIntervals(let minutes):

@@ -3,8 +3,8 @@ import Foundation
 import Observation
 import TrainingKit
 
-/// Everything the Progress tab shows, worked out from the athlete's saved plan and sessions.
-/// It only reads: nothing here changes the plan.
+/// Everything the Progress tab shows, worked out from the athlete's saved plan and sessions
+/// (`ProgressSummary`). It only reads: nothing here changes the plan.
 @MainActor
 @Observable
 final class ProgressModel {
@@ -15,30 +15,93 @@ final class ProgressModel {
     /// What Apple Health adds: VO2 max history, heart trends and other apps' workouts.
     private(set) var health = HealthService.Progress()
 
-    /// Reads the last year from Apple Health. Nothing changes without access.
-    func loadHealth(from service: HealthService) async {
-        let start = Calendar.current.date(byAdding: .year, value: -1, to: .now) ?? .now
-        health = await service.progress(since: start)
+    /// What the tab draws. `nil` until it has been worked out the first time.
+    private(set) var summary: ProgressSummary?
+    /// Reading Apple Health's history, which can take a few seconds.
+    private(set) var isReadingHealth = false
+    private var healthReads = 0
+
+    /// What the summary depends on. A change here means working it out again.
+    nonisolated struct Inputs: Equatable {
+        var block: UUID
+        var revision: Int
+        var modes: Set<CardioMode>
+        var sessions: [UUID]
+        var fitness: [FitnessEstimate]
+        var glasses: [String]
+        var today: Date
+        /// Counts the reads of Apple Health, rather than comparing a year of samples.
+        var healthReads: Int
+        var efforts: Set<UUID>
     }
 
-    /// Reads the routes of sessions not measured yet. Routes never change once saved.
-    func measure(_ sessions: [CompletedSession]) {
-        for session in sessions where session.record.mode.usesGPS && !measured.contains(session.id) {
-            measured.insert(session.id)
-            let distances = BestEffortDistance.distances(for: session.record.mode)
-            guard !distances.isEmpty, let route = RouteStore.loadTimed(for: session.id) else { continue }
-            let samples = Self.samples(along: route)
-            var efforts: [BestEffortDistance: BestEfforts.Effort] = [:]
-            for distance in distances {
-                efforts[distance] = BestEfforts.fastest(covering: distance.meters, in: samples)
-            }
-            if !efforts.isEmpty { effortsBySession[session.id] = efforts }
+    func inputs(for snapshot: TrainingStore.Snapshot?, glasses: [GlassesSession], today: Date) -> Inputs? {
+        guard let snapshot else { return nil }
+        return Inputs(
+            block: snapshot.block.id, revision: snapshot.block.revision, modes: snapshot.profile.modes,
+            sessions: snapshot.sessions.map(\.id), fitness: [snapshot.block.startingFitness] + (snapshot.fitnessHistory ?? []),
+            glasses: glasses.map(\.id), today: today, healthReads: healthReads, efforts: Set(effortsBySession.keys)
+        )
+    }
+
+    /// Works out the summary away from the main thread. A newer request replaces an older one.
+    func summarize(_ snapshot: TrainingStore.Snapshot?, glasses: [GlassesSession]) async {
+        guard let snapshot else {
+            summary = nil
+            return
         }
+        let input = ProgressSummary.Input(
+            snapshot: snapshot, glasses: Self.activities(from: glasses), healthVO2Max: health.vo2Max, healthWorkouts: health.workouts,
+            efforts: effortsBySession, raceMeters: RaceDistance.predicted, now: .now, calendar: .current
+        )
+        let result = await ProgressSummary.make(input)
+        guard !Task.isCancelled else { return }
+        summary = result
+    }
+
+    /// Reads the last year from Apple Health. Nothing changes without access.
+    func loadHealth(from service: HealthService) async {
+        guard service.access == .asked else { return }
+        isReadingHealth = true
+        defer { isReadingHealth = false }
+        let start = Calendar.current.date(byAdding: .year, value: -1, to: .now) ?? .now
+        let progress = await service.progress(since: start)
+        guard !Task.isCancelled else { return }
+        health = progress
+        healthReads += 1
+    }
+
+    /// Times the best efforts of sessions not measured yet, one route at a time and off the main
+    /// thread. Routes never change once saved, so each is read once while the app runs.
+    func measure(_ sessions: [CompletedSession]) async {
+        var found: [UUID: [BestEffortDistance: BestEfforts.Effort]] = [:]
+        for session in sessions where session.record.mode.usesGPS && !measured.contains(session.id) {
+            let distances = BestEffortDistance.distances(for: session.record.mode)
+            if !distances.isEmpty {
+                let efforts = await Self.efforts(over: distances, in: session.id)
+                guard !Task.isCancelled else { break }
+                if !efforts.isEmpty { found[session.id] = efforts }
+            }
+            measured.insert(session.id)
+        }
+        // Together, so the figures settle once.
+        if !found.isEmpty { effortsBySession.merge(found) { _, new in new } }
+    }
+
+    /// Empty when the session has no route with times.
+    @concurrent private static func efforts(over distances: [BestEffortDistance], in session: UUID) async -> [BestEffortDistance: BestEfforts.Effort] {
+        guard let route = RouteStore.loadTimed(for: session) else { return [:] }
+        let samples = samples(along: route)
+        var efforts: [BestEffortDistance: BestEfforts.Effort] = [:]
+        for distance in distances {
+            efforts[distance] = BestEfforts.fastest(covering: distance.meters, in: samples)
+        }
+        return efforts
     }
 
     /// Metres covered at each point of a route. A gap left by a pause counts as the straight
     /// line between where the athlete stopped and started again, and its time counts too.
-    static func samples(along route: [CLLocation]) -> [BestEfforts.Sample] {
+    nonisolated static func samples(along route: [CLLocation]) -> [BestEfforts.Sample] {
         var covered = 0.0
         var previous: CLLocation?
         return route.map { location in
@@ -51,14 +114,14 @@ final class ProgressModel {
     // MARK: - Best efforts
 
     /// The best efforts for one kind of outdoor training.
-    struct EffortGroup: Identifiable {
-        enum Kind { case onFoot, onBike }
+    nonisolated struct EffortGroup: Identifiable, Sendable {
+        nonisolated enum Kind: Sendable { case onFoot, onBike }
         var kind: Kind
         var entries: [EffortEntry]
         var id: Kind { kind }
     }
 
-    struct EffortEntry: Identifiable {
+    nonisolated struct EffortEntry: Identifiable, Sendable {
         var distance: BestEffortDistance
         /// The fastest so far, and the session it was in. `nil` until a session covers it.
         var best: (effort: BestEfforts.Effort, session: CompletedSession)?
@@ -66,24 +129,24 @@ final class ProgressModel {
     }
 
     /// One group for each kind of outdoor training the athlete does or has done.
-    func effortGroups(for snapshot: TrainingStore.Snapshot) -> [EffortGroup] {
+    nonisolated static func effortGroups(for snapshot: TrainingStore.Snapshot, efforts: [UUID: [BestEffortDistance: BestEfforts.Effort]]) -> [EffortGroup] {
         let modes = snapshot.profile.modes.union(snapshot.sessions.map(\.record.mode))
         var groups: [EffortGroup] = []
         if modes.contains(.outdoorRun) || modes.contains(.walkHike) {
-            groups.append(group(.onFoot, modes: [.outdoorRun, .walkHike], in: snapshot.sessions))
+            groups.append(group(.onFoot, modes: [.outdoorRun, .walkHike], in: snapshot.sessions, efforts: efforts))
         }
         if modes.contains(.outdoorRide) {
-            groups.append(group(.onBike, modes: [.outdoorRide], in: snapshot.sessions))
+            groups.append(group(.onBike, modes: [.outdoorRide], in: snapshot.sessions, efforts: efforts))
         }
         return groups
     }
 
-    private func group(_ kind: EffortGroup.Kind, modes: Set<CardioMode>, in sessions: [CompletedSession]) -> EffortGroup {
+    nonisolated private static func group(_ kind: EffortGroup.Kind, modes: Set<CardioMode>, in sessions: [CompletedSession], efforts: [UUID: [BestEffortDistance: BestEfforts.Effort]]) -> EffortGroup {
         let mode = kind == .onFoot ? CardioMode.outdoorRun : .outdoorRide
         let candidates = sessions.filter { modes.contains($0.record.mode) }
         let entries = BestEffortDistance.distances(for: mode).map { distance in
             let best = candidates
-                .compactMap { session in effortsBySession[session.id]?[distance].map { (effort: $0, session: session) } }
+                .compactMap { session in efforts[session.id]?[distance].map { (effort: $0, session: session) } }
                 .min { $0.effort.seconds < $1.effort.seconds }
             return EffortEntry(distance: distance, best: best)
         }
@@ -96,7 +159,7 @@ final class ProgressModel {
     /// test since. A test that reset the start appears once. Apple Health's estimates from the
     /// block's start on join them, the latest of each week, so a watch's daily values don't
     /// crowd the chart.
-    static func fitnessPoints(for snapshot: TrainingStore.Snapshot, health: [FitnessEstimate] = [], calendar: Calendar = .current) -> [FitnessEstimate] {
+    nonisolated static func fitnessPoints(for snapshot: TrainingStore.Snapshot, health: [FitnessEstimate] = [], calendar: Calendar = .current) -> [FitnessEstimate] {
         var points = [snapshot.block.startingFitness]
         for estimate in snapshot.fitnessHistory ?? [] where !points.contains(estimate) {
             points.append(estimate)
@@ -115,64 +178,69 @@ final class ProgressModel {
 
     /// Where VO2 max is heading by the block's last day, from the measured values: tests and
     /// Apple Health (`FitnessTrend`). `nil` until there are enough.
-    static func projection(for snapshot: TrainingStore.Snapshot, points: [FitnessEstimate], now: Date = .now) -> FitnessTrend.Projection? {
+    nonisolated static func projection(for snapshot: TrainingStore.Snapshot, points: [FitnessEstimate], now: Date = .now) -> FitnessTrend.Projection? {
         guard let end = snapshot.block.endDate, end > now else { return nil }
         return FitnessTrend.projection(of: points, to: end, now: now)
     }
 
     // MARK: - Records
 
-    /// Every finished workout, from Kesta, the glasses and other apps through Apple Health.
-    /// Demo readings never count: a glasses workout keeps its time, never a simulated distance.
-    static func activities(for snapshot: TrainingStore.Snapshot, glasses: [GlassesSession], health: [Activity]) -> [Activity] {
-        var activities = snapshot.sessions.map { session in
+    /// Every workout finished in Kesta on this iPhone.
+    nonisolated static func activities(for snapshot: TrainingStore.Snapshot) -> [Activity] {
+        snapshot.sessions.map { session in
             Activity(id: session.id.uuidString, mode: session.record.mode, start: session.record.startedAt, seconds: Double(session.record.activeSeconds), meters: session.record.distanceMeters, origin: .kesta)
         }
-        for session in glasses {
+    }
+
+    /// Workouts finished on the glasses. Demo readings never count: such a workout keeps its
+    /// time, never a simulated distance.
+    static func activities(from glasses: [GlassesSession]) -> [Activity] {
+        glasses.map { session in
             let mode: CardioMode = switch session.machine {
             case .bike: .indoorBike
             case .crossTrainer: .elliptical
             case .treadmill: .treadmill
             }
             let meters = session.treadmill.flatMap { $0.source == .demo || $0.distanceM <= 0 ? nil : Double($0.distanceM) }
-            activities.append(Activity(id: session.id, mode: mode, start: session.finishedAt.addingTimeInterval(-Double(session.activeSeconds)), seconds: Double(session.activeSeconds), meters: meters, origin: .kesta))
+            return Activity(id: session.id, mode: mode, start: session.finishedAt.addingTimeInterval(-Double(session.activeSeconds)), seconds: Double(session.activeSeconds), meters: meters, origin: .kesta)
         }
-        return activities + health
     }
 
     /// Recent runs and best efforts on foot, to predict race times from (`RacePrediction`).
-    func raceBases(for snapshot: TrainingStore.Snapshot) -> [RacePrediction.Basis] {
+    nonisolated static func raceBases(for snapshot: TrainingStore.Snapshot, efforts: [UUID: [BestEffortDistance: BestEfforts.Effort]], health: [Activity]) -> [RacePrediction.Basis] {
         var bases: [RacePrediction.Basis] = []
         for session in snapshot.sessions where session.record.mode == .outdoorRun {
-            for (distance, effort) in effortsBySession[session.id] ?? [:] {
+            for (distance, effort) in efforts[session.id] ?? [:] {
                 bases.append(RacePrediction.Basis(meters: distance.meters, seconds: effort.seconds, date: session.record.startedAt))
             }
         }
-        for activity in health.workouts where activity.mode == .outdoorRun || activity.mode == .treadmill {
+        for activity in health where activity.mode == .outdoorRun || activity.mode == .treadmill {
             guard let meters = activity.meters, meters >= 1_500, PersonalRecords.isPlausible(activity) else { continue }
             bases.append(RacePrediction.Basis(meters: meters, seconds: activity.seconds, date: activity.start))
         }
         return bases
     }
 
-    /// Easy and hard time this calendar week, from Kesta's sessions.
-    static func weekSplit(for snapshot: TrainingStore.Snapshot, now: Date = .now, calendar: Calendar = .current) -> IntensitySplit {
-        guard let week = calendar.dateInterval(of: .weekOfYear, for: now) else { return IntensitySplit() }
+    /// Easy and hard time this plan week, from Kesta's sessions. The plan's own week, like every
+    /// other "this week" in the app, so the figures always cover the same seven days.
+    nonisolated static func weekSplit(for snapshot: TrainingStore.Snapshot, now: Date = .now, calendar: Calendar = .current) -> IntensitySplit {
+        let days = snapshot.block.days(inWeek: snapshot.block.weekIndex(containing: now, calendar: calendar), calendar: calendar)
+        guard let first = days.first, let end = days.last.flatMap({ calendar.date(byAdding: .day, value: 1, to: $0) }) else { return IntensitySplit() }
         return snapshot.sessions
-            .filter { week.contains($0.record.startedAt) }
+            .filter { $0.record.startedAt >= first && $0.record.startedAt < end }
             .map { IntensitySplit.of($0.record) }
             .reduce(IntensitySplit(), +)
     }
 
     /// The next fitness test still to do.
-    static func nextTest(in block: TrainingBlock) -> PlannedSession? {
-        let today = Calendar.current.startOfDay(for: .now)
+    nonisolated static func nextTest(in block: TrainingBlock, now: Date = .now, calendar: Calendar = .current) -> PlannedSession? {
+        let today = calendar.startOfDay(for: now)
         return block.sessions.first { $0.benchmark != nil && $0.status == .planned && $0.date >= today }
     }
 
     // MARK: - Consistency
 
-    struct WeekLoad: Identifiable {
+    nonisolated struct WeekLoad: Identifiable, Sendable {
         var index: Int
         var plannedHardMinutes: Int
         var doneHardMinutes: Int
@@ -181,7 +249,7 @@ final class ProgressModel {
         var id: Int { index }
     }
 
-    struct Consistency {
+    nonisolated struct Consistency: Sendable {
         /// Sessions done, and those that were due by today.
         var done: Int
         var due: Int
@@ -196,7 +264,7 @@ final class ProgressModel {
         var machines: [MachineTotal]
     }
 
-    struct MachineTotal: Identifiable {
+    nonisolated struct MachineTotal: Identifiable, Sendable {
         var mode: CardioMode
         var sessions: Int
         var seconds: Int
@@ -205,15 +273,15 @@ final class ProgressModel {
         var id: CardioMode { mode }
     }
 
-    static func consistency(for snapshot: TrainingStore.Snapshot, now: Date = .now, calendar: Calendar = .current) -> Consistency {
+    nonisolated static func consistency(for snapshot: TrainingStore.Snapshot, now: Date = .now, calendar: Calendar = .current) -> Consistency {
         let block = snapshot.block
         let sessions = snapshot.sessions
         let today = calendar.startOfDay(for: now)
-        let currentWeek = TodayView.week(containing: now, in: block)?.index ?? 0
+        let currentWeek = block.weekIndex(containing: now, calendar: calendar)
         let all = block.sessions
         let done = all.filter { $0.status == .completed }.count
         let due = all.filter { $0.status == .completed || $0.date < today }.count
-        let thisWeek = block.weeks[safe: currentWeek]?.sessions ?? []
+        let thisWeek = block.weeks.first { $0.index == currentWeek }?.sessions ?? []
 
         let weeks = block.weeks.map { week in
             let start = calendar.date(byAdding: .day, value: week.index * 7, to: block.startDate) ?? block.startDate
@@ -256,15 +324,20 @@ final class ProgressModel {
     }
 
     /// Seconds actually spent at Hard or Very hard.
-    static func hardSeconds(of record: SessionRecord) -> Int {
+    nonisolated static func hardSeconds(of record: SessionRecord) -> Int {
         record.steps.filter { $0.effort.isHard && !$0.skipped }.map(\.actualSeconds).reduce(0, +)
     }
 
-    /// A finished session as it sits in the plan, for its name.
-    static func planned(for session: CompletedSession, in block: TrainingBlock) -> PlannedSession {
+    /// A finished session as it sits in the plan, for its name. For a list, use `SessionLookup`.
+    nonisolated static func planned(for session: CompletedSession, in block: TrainingBlock) -> PlannedSession {
         if let id = session.record.plannedSessionID, let planned = block.sessions.first(where: { $0.id == id }) {
             return planned
         }
+        return unplanned(session)
+    }
+
+    /// A session that isn't in this block (an extra one, or from an earlier block), from its record.
+    nonisolated static func unplanned(_ session: CompletedSession) -> PlannedSession {
         let record = session.record
         return PlannedSession(id: record.id, date: record.startedAt, archetype: record.archetype, mode: record.mode, structure: record.planned, status: .completed)
     }

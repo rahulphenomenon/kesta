@@ -53,7 +53,7 @@ private struct BlockView: View {
         case .paragraph(let text):
             Text(PrivacyPolicy.inline(text))
                 .font(.body)
-                .foregroundStyle(KestaColor.ink.opacity(0.88))
+                .foregroundStyle(KestaColor.ink)
                 .fixedSize(horizontal: false, vertical: true)
         case .bullet(let text):
             HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
@@ -63,7 +63,7 @@ private struct BlockView: View {
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 4 }
                 Text(PrivacyPolicy.inline(text))
                     .font(.body)
-                    .foregroundStyle(KestaColor.ink.opacity(0.88))
+                    .foregroundStyle(KestaColor.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

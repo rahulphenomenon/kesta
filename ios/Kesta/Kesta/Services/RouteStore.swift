@@ -8,7 +8,7 @@ import os
 /// A file is a JSON array of `[latitude, longitude, unixTime]`. Routes saved before times were
 /// kept are `[latitude, longitude]`; they still draw on the map but have no times, so they give
 /// no best efforts.
-enum RouteStore {
+nonisolated enum RouteStore {
     private static let logger = Logger(subsystem: "app.kesta", category: "Route")
 
     private static var folder: URL {

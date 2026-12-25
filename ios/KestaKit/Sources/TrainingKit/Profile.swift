@@ -250,3 +250,31 @@ public struct AthleteProfile: Hashable, Codable, Sendable {
         return weightKg / (meters * meters)
     }
 }
+
+extension AthleteProfile {
+    /// This profile with what an edit changed, for a profile that has moved on since the edit
+    /// was worked out from `old`. What the edit left alone stays as it is here, and a health
+    /// answer given in the meantime keeps its limit.
+    public func applying(changesFrom old: AthleteProfile, to new: AthleteProfile) -> AthleteProfile {
+        var merged = self
+        func take<Value: Equatable>(_ field: WritableKeyPath<AthleteProfile, Value>) {
+            if new[keyPath: field] != old[keyPath: field] { merged[keyPath: field] = new[keyPath: field] }
+        }
+        take(\.goal)
+        take(\.eventDate)
+        take(\.eventGoal)
+        take(\.modes)
+        take(\.current)
+        take(\.birthYear)
+        take(\.sex)
+        take(\.weightKg)
+        take(\.heightCm)
+        take(\.hrMax)
+        take(\.hrRest)
+        take(\.availability)
+        if new.health != old.health {
+            merged.health = health == old.health ? new.health : health.tightened(toward: new.health)
+        }
+        return merged
+    }
+}

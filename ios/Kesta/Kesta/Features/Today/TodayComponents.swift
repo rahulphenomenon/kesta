@@ -202,12 +202,37 @@ private struct ZoomDestination: ViewModifier {
     }
 }
 
-/// A pressable card: sinks a little while held.
+/// A pressable card: sinks a little while held. With Reduce Motion it dims instead.
 struct ReceiptPress: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .opacity(configuration.isPressed && reduceMotion ? 0.7 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+/// One line of a receipt: a muted label and its figure.
+struct ReceiptLine: View {
+    let label: LocalizedStringResource
+    let value: String
+    /// What VoiceOver says for the figure, when it's written in shorthand.
+    var spoken: LocalizedStringResource?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label)
+                .foregroundStyle(KestaColor.inkMuted)
+            Spacer(minLength: Spacing.small)
+            Text(value)
+                .foregroundStyle(KestaColor.ink)
+                .multilineTextAlignment(.trailing)
+                .accessibilityLabel(spoken.map { Text($0) } ?? Text(value))
+        }
+        .font(.numeral(.subheadline))
+        .accessibilityElement(children: .combine)
     }
 }
 

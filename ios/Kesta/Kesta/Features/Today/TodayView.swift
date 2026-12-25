@@ -6,7 +6,10 @@ import TrainingKit
 struct TodayView: View {
     let store: TrainingStore
     let systemCheck: SystemCheckModel
+    /// The day it is. State, so the screen moves on by itself when the day does.
+    @State private var today = Calendar.current.startOfDay(for: .now)
     @State private var selectedDay = Calendar.current.startOfDay(for: .now)
+    @State private var planningNext = false
     @State private var showingSettings = false
     @State private var showingWorkouts = false
     /// A workout to start once the workouts sheet has closed.
@@ -25,7 +28,7 @@ struct TodayView: View {
                 }
             }
             .background(KestaColor.ground)
-            .navigationTitle(Text(Date.now, format: .dateTime.weekday(.wide).day().month(.wide)))
+            .navigationTitle(Text(today, format: .dateTime.weekday(.wide).day().month(.wide)))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: PlannedSession.self) { session in
                 Group {
@@ -70,6 +73,14 @@ struct TodayView: View {
                     showingWorkouts = false
                 }
             }
+            .sheet(isPresented: $planningNext) {
+                NextBlockReview(store: store, coach: environment.coach)
+            }
+            .currentDay($today) { old, new in
+                // Someone looking at today keeps looking at today, and a day the strip no longer
+                // shows is let go.
+                if selectedDay == old || !Self.calendarWeek(containing: new).contains(selectedDay) { selectedDay = new }
+            }
         }
     }
 
@@ -82,9 +93,10 @@ struct TodayView: View {
 
     private func content(_ snapshot: TrainingStore.Snapshot) -> some View {
         let block = snapshot.block
-        let today = Calendar.current.startOfDay(for: .now)
         let session = block.sessions.first { Calendar.current.isDate($0.date, inSameDayAs: selectedDay) }
-        let next = block.sessions.first { $0.date > selectedDay && $0.status == .planned }
+        let next = block.nextSession(after: selectedDay, today: today)
+        // Nothing left to do in the block: its receipt shows from the last session on.
+        let isOver = block.nextSession(after: .distantPast, today: today) == nil
         // On a rest day the next session is drawn above, so the list starts after it.
         // Workouts that day outside the plan: built, quick, or a session from another block.
         let planned = Set(block.sessions.map(\.id))
@@ -94,12 +106,12 @@ struct TodayView: View {
         // On a day with no planned session, the first workout done that day is the day's hero.
         let doneInstead = session == nil ? extras.first : nil
         let extra = extras.filter { $0.id != doneInstead?.id }
-        let upcoming = block.sessions.filter { $0.status == .planned && $0.date > max(selectedDay, today) && (session != nil || $0.id != next?.id) }.prefix(3)
+        let upcoming = block.sessions.filter { $0.status == .planned && $0.date > selectedDay && $0.date >= today && (session != nil || $0.id != next?.id) }.prefix(3)
         let doneDays = Set(snapshot.sessions.map { Calendar.current.startOfDay(for: $0.record.startedAt) })
         return VStack(alignment: .leading, spacing: Spacing.xxLarge) {
-            WeekStrip(days: Self.calendarWeek(containing: .now), sessions: block.sessions, doneDays: doneDays, selection: $selectedDay)
+            WeekStrip(days: Self.calendarWeek(containing: today), today: today, sessions: block.sessions, doneDays: doneDays, selection: $selectedDay)
 
-            if Calendar.current.isDateInToday(selectedDay), let line = KaiLines.today(snapshot: snapshot, lastEdit: store.lastEdit) {
+            if selectedDay == today, let line = KaiLines.today(snapshot: snapshot, lastEdit: store.lastEdit) {
                 KaiNote(line: line, action: talkToCoach.callAsFunction)
                     .transition(.opacity)
             }
@@ -119,18 +131,34 @@ struct TodayView: View {
                     if session.status == .completed {
                         DoneSummary(session: session, completed: store.completed(for: session.id), glasses: environment.lens.session(finishing: session.id), testResult: Self.testResult(for: session, in: store), zoom: zoom)
                     } else {
-                        SessionHero(session: session, store: store, missed: session.status == .planned && session.date < today, zoom: zoom)
+                        SessionHero(session: session, store: store, state: session.state(on: today), zoom: zoom)
                     }
                 } else if let doneInstead {
                     DoneForToday(done: doneInstead, block: block, next: next, zoom: zoom)
-                } else {
-                    RestDay(day: selectedDay, next: next, blockEnd: block.endDate, zoom: zoom) { showingWorkouts = true }
+                } else if !isOver || selectedDay < today {
+                    RestDay(day: selectedDay, today: today, next: next, zoom: zoom) { showingWorkouts = true }
                 }
             }
             // Planned days share one hero, so its shape morphs and its minutes count from one
             // session to the next; a change of kind crossfades.
             .id(session.map { $0.status == .completed ? "done" : "planned" } ?? (doneInstead == nil ? "rest" : "done-extra"))
             .transition(.opacity)
+
+            if isOver, selectedDay >= today {
+                BlockReceipt(snapshot: snapshot) { planningNext = true }
+                    .transition(.opacity)
+            }
+
+            // One small offer at a time, under the day's session, and only on today.
+            if selectedDay == today, environment.interruptedSession == nil {
+                if KeepProgressCard.isOffered(in: environment) {
+                    KeepProgressCard(environment: environment)
+                        .transition(.opacity)
+                } else if !isOver, ReminderOfferCard.isOffered(in: environment) {
+                    ReminderOfferCard(environment: environment)
+                        .transition(.opacity)
+                }
+            }
 
             // Workouts from the glasses that day, other than the one the receipt above shows.
             let glasses = environment.lens.sessions.filter {
@@ -176,7 +204,7 @@ struct TodayView: View {
                     VStack(spacing: 0) {
                         ForEach(Array(upcoming.enumerated()), id: \.element.id) { index, session in
                             if index > 0 { Hairline() }
-                            NavigationLink(value: session) { SessionRow(session: session) }
+                            NavigationLink(value: session) { SessionRow(session: session, today: today) }
                                 .buttonStyle(.plain)
                                 .zoomSource(session.id, in: zoom)
                                 .transition(.opacity)
@@ -195,23 +223,12 @@ struct TodayView: View {
     /// The session the bottom bar starts: the selected day's, when it is today and still to do.
     private var startable: PlannedSession? {
         guard environment.interruptedSession == nil,
-              Calendar.current.isDateInToday(selectedDay),
-              let session = store.snapshot?.block.sessions.first(where: { Calendar.current.isDateInToday($0.date) }),
-              session.status == .planned
+              selectedDay == today,
+              let session = store.snapshot?.block.sessions.first(where: { $0.state(on: today) == .today })
         else { return nil }
         return session
     }
 
-    /// The plan week containing `day`, or the nearest one.
-    static func week(containing day: Date, in block: TrainingBlock) -> PlanWeek? {
-        let calendar = Calendar.current
-        let offset = calendar.dateComponents([.day], from: block.startDate, to: calendar.startOfDay(for: day)).day ?? 0
-        let index = min(max(offset / 7, 0), block.weeks.count - 1)
-        return block.weeks.indices.contains(index) ? block.weeks[index] : nil
-    }
-
-    /// The seven days of the calendar week containing `date`, starting on the locale's first
-    /// weekday.
     /// The VO2 max a fitness test gave, measured the day it was done.
     static func testResult(for session: PlannedSession, in store: TrainingStore) -> FitnessEstimate? {
         guard let test = session.benchmark, let done = store.completed(for: session.id)?.record.endedAt else { return nil }
@@ -220,6 +237,8 @@ struct TodayView: View {
         }
     }
 
+    /// The seven days of the calendar week containing `date`, starting on the locale's first
+    /// weekday.
     static func calendarWeek(containing date: Date, calendar: Calendar = .current) -> [Date] {
         guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return [] }
         return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: interval.start) }
@@ -232,6 +251,7 @@ struct TodayView: View {
 /// the signal colour; the selected day sits on a raised tile.
 private struct WeekStrip: View {
     let days: [Date]
+    let today: Date
     let sessions: [PlannedSession]
     /// Days with a finished workout, planned or not.
     let doneDays: Set<Date>
@@ -243,7 +263,7 @@ private struct WeekStrip: View {
             ForEach(days, id: \.self) { day in
                 let session = sessions.first { Calendar.current.isDate($0.date, inSameDayAs: day) }
                 let isSelected = Calendar.current.isDate(day, inSameDayAs: selection)
-                let isToday = Calendar.current.isDateInToday(day)
+                let isToday = Calendar.current.isDate(day, inSameDayAs: today)
                 Button {
                     selection = Calendar.current.startOfDay(for: day)
                 } label: {
@@ -254,7 +274,7 @@ private struct WeekStrip: View {
                         Text(day, format: .dateTime.day())
                             .font(.numeral(.body, weight: isToday ? .semibold : .regular))
                             .foregroundStyle(isToday ? KestaColor.signal : KestaColor.ink)
-                        DayShape(session: session, done: doneDays.contains(Calendar.current.startOfDay(for: day)) || session?.status == .completed)
+                        DayShape(session: session, today: today, done: doneDays.contains(Calendar.current.startOfDay(for: day)) || session?.status == .completed)
                             .frame(height: 14)
                             .padding(.horizontal, Spacing.xSmall)
                     }
@@ -287,26 +307,30 @@ private struct WeekStrip: View {
         guard let session else {
             return doneDays.contains(Calendar.current.startOfDay(for: day)) ? Text("\(prefix), workout done") : Text("\(prefix), rest day")
         }
-        let status: Text = switch session.status {
-        case .completed: Text(", done")
+        let status: Text = switch session.state(on: today) {
+        case .done: Text(", done")
         case .skipped: Text(", skipped")
-        case .planned: Text(verbatim: "")
+        case .missed: Text(", missed")
+        case .today, .upcoming: Text(verbatim: "")
         }
         return Text("\(prefix), \(Text(SessionCopy.name(for: session))), \(session.displayMinutes) minutes\(status)")
     }
 }
 
-/// A day's session as a tiny shape: full grey to come, faded when done, faint when skipped.
+/// A day's session as a tiny shape: full grey to come, faded under a check when done, faint
+/// when missed or skipped.
 private struct DayShape: View {
     let session: PlannedSession?
+    var today = Calendar.current.startOfDay(for: .now)
     /// A workout was finished that day: a check sits over the faded shape.
     var done = false
 
     var body: some View {
         ZStack {
             if let session {
+                let state = session.state(on: today)
                 StructureStrip(structure: session.structure)
-                    .opacity(done ? 0.25 : (session.status == .planned ? 1 : 0.2))
+                    .opacity(done ? 0.25 : (state == .today || state == .upcoming ? 1 : 0.2))
             }
             if done {
                 Image(systemName: "checkmark")
@@ -325,21 +349,23 @@ private struct DayShape: View {
 private struct SessionHero: View {
     let session: PlannedSession
     let store: TrainingStore
-    /// A day that has passed without the session. It's never made up later (TRAINING.md §4).
-    var missed = false
+    /// A day that has passed without the session is missed, and never made up later
+    /// (TRAINING.md §4).
+    let state: PlannedSessionState
     let zoom: Namespace.ID
 
     var body: some View {
+        let isAhead = state == .today || state == .upcoming
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
             VStack(alignment: .leading, spacing: Spacing.small) {
                 SessionKicker(session: session)
                 Text(SessionCopy.name(for: session))
                     .font(.largeTitle.weight(.semibold))
-                    .foregroundStyle(missed ? KestaColor.inkMuted : KestaColor.ink)
+                    .foregroundStyle(isAhead ? KestaColor.ink : KestaColor.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                if missed {
-                    Text("Missed. The plan carries on from today without making it up.")
+                if let line {
+                    Text(line)
                         .font(.subheadline)
                         .foregroundStyle(KestaColor.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -347,7 +373,7 @@ private struct SessionHero: View {
             }
 
             VStack(alignment: .leading, spacing: Spacing.medium) {
-                MorphingShape(structure: session.structure)
+                MorphingShape(structure: session.structure, emphasis: isAhead ? 1 : 0.35)
                     // A session of a few long steps reads as slabs when drawn tall.
                     .frame(height: session.structure.steps.count <= 3 ? 64 : 120)
                 MinutesAndPeak(minutes: session.displayMinutes, peak: session.structure.peakEffort)
@@ -378,6 +404,15 @@ private struct SessionHero: View {
             }
             .buttonStyle(.plain)
             .zoomSource(session.id, in: zoom)
+        }
+    }
+
+    /// What happened to a session that won't be done.
+    private var line: LocalizedStringResource? {
+        switch state {
+        case .missed: "Missed. The plan carries on without making it up."
+        case .skipped: "Skipped. The plan carries on without making it up."
+        case .done, .today, .upcoming: nil
         }
     }
 }
@@ -443,17 +478,17 @@ private struct DoneSummary: View {
             PerforatedRule()
             VStack(spacing: Spacing.small) {
                 if let testResult {
-                    line("vo2 max", testResult.vo2Max.formatted(.number.precision(.fractionLength(1))))
+                    ReceiptLine(label: "vo2 max", value: testResult.vo2Max.formatted(.number.precision(.fractionLength(1))))
                 }
-                line("time", Duration.seconds(record.activeSeconds).formatted(.time(pattern: .minuteSecond)))
+                ReceiptLine(label: "time", value: Duration.seconds(record.activeSeconds).formatted(.time(pattern: .minuteSecond)))
                 if record.plannedWorkReps > 1 {
-                    line("reps", "\(record.completedWorkReps)/\(record.plannedWorkReps)")
+                    ReceiptLine(label: "reps", value: "\(record.completedWorkReps)/\(record.plannedWorkReps)")
                 }
                 if let average = record.averageWorkHeartRate {
-                    line(record.heartRateUnit, "\(average)")
+                    ReceiptLine(label: record.heartRateUnit, value: "\(average)")
                 }
                 if let rating = record.rating {
-                    line("felt", String(localized: rating.name).lowercased())
+                    ReceiptLine(label: "felt", value: String(localized: rating.name).lowercased())
                 }
             }
             PerforatedRule()
@@ -475,17 +510,6 @@ private struct DoneSummary: View {
         .contentShape(ReceiptPaper.receipt)
     }
 
-    private func line(_ label: LocalizedStringResource, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label)
-                .foregroundStyle(KestaColor.inkMuted)
-            Spacer(minLength: Spacing.small)
-            Text(value)
-                .foregroundStyle(KestaColor.ink)
-        }
-        .font(.numeral(.subheadline))
-        .accessibilityElement(children: .combine)
-    }
 }
 
 /// Kai's one line about today, from real state. Taps through to the Coach tab.
@@ -588,22 +612,13 @@ private struct DoneForToday: View {
 /// A day without a session: why rest matters, and what's next.
 private struct RestDay: View {
     let day: Date
+    let today: Date
     let next: PlannedSession?
-    /// The block's last session day, for the end-of-block state.
-    let blockEnd: Date?
     let zoom: Namespace.ID
     /// Opens the workouts, for a session on a rest day.
     let trainAnyway: () -> Void
 
     var body: some View {
-        if next == nil, let blockEnd, day > blockEnd {
-            BlockFinished()
-        } else {
-            rest
-        }
-    }
-
-    private var rest: some View {
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
             VStack(alignment: .leading, spacing: Spacing.small) {
                 DayLabel.text(for: day)
@@ -619,8 +634,11 @@ private struct RestDay: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let next {
-                let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: day), to: next.date).day ?? 0
-                BigFigure(value: "\(days)", unit: days == 1 ? "day to your next session" : "days to your next session")
+                // Counted from today, even when looking back at a day that has gone.
+                let days = Calendar.current.dateComponents([.day], from: max(day, today), to: next.date).day ?? 0
+                if days > 0 {
+                    BigFigure(value: "\(days)", unit: days == 1 ? "day to your next session" : "days to your next session")
+                }
                 VStack(alignment: .leading, spacing: Spacing.xSmall) {
                     GroupLabel("next")
                     NavigationLink(value: next) { SessionRow(session: next) }
@@ -631,41 +649,11 @@ private struct RestDay: View {
                 // An empty baseline where the shape would be: nothing to do.
                 Hairline()
             }
-            if Calendar.current.isDateInToday(day) {
+            if day == today {
                 Button("Train anyway", action: trainAnyway)
                     .buttonStyle(.secondary)
                     .accessibilityHint(Text("Choose an easy session or one of your workouts. The plan stays as it is."))
             }
-        }
-    }
-}
-
-/// The block is over: what it added up to, and the next one.
-private struct BlockFinished: View {
-    @State private var confirming = false
-    @Environment(AppEnvironment.self) private var environment
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xLarge) {
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                Text("This block is done")
-                    .font(.largeTitle.weight(.semibold))
-                    .foregroundStyle(KestaColor.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Progress shows what changed. The next block starts from your fitness now and keeps your sessions, tests and records.")
-                    .font(.body)
-                    .foregroundStyle(KestaColor.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Button("Plan the next block") { confirming = true }
-                .buttonStyle(.primary)
-        }
-        .confirmationDialog("Plan the next block?", isPresented: $confirming, titleVisibility: .visible) {
-            Button("Plan the next block") { environment.training.reset() }
-            Button("Not now", role: .cancel) {}
-        } message: {
-            Text("You'll answer a few questions again. Finished sessions, fitness and records stay.")
         }
     }
 }

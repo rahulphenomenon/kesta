@@ -253,9 +253,7 @@ final class TrainingStore {
               basis.block != snapshot.block || basis.profile != snapshot.profile
         else { return .success(result) }
         if let edit = basis.edit { return preview(edit, today: today, calendar: calendar) }
-        var profile = snapshot.profile
-        profile.modes = result.profile.modes
-        profile.availability = result.profile.availability
+        let profile = snapshot.profile.applying(changesFrom: basis.profile, to: result.profile)
         return preview(profile: profile, today: today, calendar: calendar)
     }
 
@@ -517,6 +515,15 @@ final class TrainingStore {
         marked.account = accountCopy(uid: uid, blockID: blockID)
         guard marked != snapshot else { return }
         save(marked, origin: .remote)
+    }
+
+    /// Forgets what the account held, because it's being emptied. Otherwise workouts that are gone
+    /// from it would read as deleted by the athlete, and go from this iPhone too.
+    func forgetAccount() {
+        carried.account = nil
+        guard var forgetting = snapshot, forgetting.account != nil else { return }
+        forgetting.account = nil
+        save(forgetting, origin: .remote)
     }
 
     private func accountCopy(uid: String, blockID: UUID) -> AccountCopy {

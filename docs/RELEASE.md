@@ -18,7 +18,7 @@ Each step names the part it proves. Do it on the Simulator first, then on your i
 
 1. **Onboarding.** Delete the app first for a clean start. Answer every step and check that the last one, "Coaching from the cloud?", says what is sent and to whom. Try both answers across two runs.
 2. **Plan.** The plan appears with its shape. On the Plan tab, try "I'm away Monday to Wednesday", then Undo.
-3. **A session.** Set Settings → Developer → Session speed to 30×. Start today's session, or Train anyway on a rest day. With the demo heart rate set to run high, the rules shorten the remaining reps and the coach says why.
+3. **A session.** Set Settings → Developer → Session speed to 30×. Start today's session, or Train anyway on a rest day. With Settings → Demo set to run high (debug builds only), the rules shorten the remaining reps and the coach says why.
 4. **Debrief.** Check the receipt, then rate the session. The next similar session changes, and Today shows it.
 5. **Progress.** Check the VO2 max chart, records and sessions.
 6. **Sync.** Delete the app and install it again: the plan and history come back.
@@ -56,7 +56,7 @@ cd firebase/tests && npm install && npm test
 3. Create Firestore, then deploy the rules and Remote Config template: `firebase deploy --only firestore:rules,remoteconfig --project <production project>`, run from `firebase/`.
 4. App Check:
    - register App Attest for the iOS app;
-   - once a TestFlight build works, enforce App Check for Firestore and AI Logic.
+   - once a TestFlight build works, enforce App Check for AI Logic. Leave Firestore unenforced: the glasses can't get an App Check token, and the security rules protect the data.
 5. AI Logic: turn on the Gemini Developer API, and set a per-user request limit.
 6. Billing: set a budget alert.
 
@@ -84,7 +84,8 @@ cd firebase/tests && npm install && npm test
 6. In the review notes, say:
    - there's no sign-in to use Kesta; linking an Apple Account is optional and in Settings;
    - the first three finished sessions are free, and Settings → Kesta Pro opens the paywall at any time;
-   - Settings → Demo → Simulated heart rate shows coaching without a sensor, and is always labelled demo;
+   - a session runs start to finish without a heart-rate sensor, coached by effort. Live heart rate needs heart-rate AirPods or a Bluetooth strap;
+   - onboarding asks before anything is sent to Google Gemini, and either answer works; Settings → Coaching changes it;
    - Settings → Delete all data deletes the account.
 
 **This Mac.** Copy `ios/Tools/release.local.example` to `ios/Tools/release.local` (git-ignored) and fill in:

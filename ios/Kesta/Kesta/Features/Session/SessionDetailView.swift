@@ -36,6 +36,12 @@ struct SessionDetailView: View {
                         .font(.body)
                         .foregroundStyle(KestaColor.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
+                    if session.state(on: Calendar.current.startOfDay(for: .now)) == .missed {
+                        Text("Missed. The plan carries on without making it up.")
+                            .font(.body)
+                            .foregroundStyle(KestaColor.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
                 // Its shape, how long, how hard.

@@ -369,7 +369,7 @@ private struct CoachComposer: View {
             }
             Text("Kai is AI and can make mistakes.")
                 .font(.caption2)
-                .foregroundStyle(KestaColor.inkFaint)
+                .foregroundStyle(KestaColor.inkMuted)
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
         }

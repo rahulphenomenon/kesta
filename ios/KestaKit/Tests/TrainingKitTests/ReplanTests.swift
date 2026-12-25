@@ -38,6 +38,41 @@ struct ReplanTests {
         #expect(revision.block.revision == block.revision + 1)
     }
 
+    @Test("A new health answer limits the athlete's own workouts too")
+    func healthLimitsCustomWorkouts() throws {
+        let profile = Fixtures.profile(modes: [.outdoorRun])
+        var (block, today) = Self.midBlock(profile)
+        let target = try #require(block.sessions.first { $0.date >= today && $0.isHard })
+        block.mutateSession(target.id) { $0.archetype = .custom }
+        var changed = profile
+        changed.health.chestPain = true
+        let revision = RuleBasedPlanner(calendar: Self.calendar).replan(block, for: changed, from: today)
+        let own = try #require(revision.block.sessions.first { $0.id == target.id })
+        #expect(own.archetype == .custom)
+        #expect(revision.block.sessions.filter { $0.date >= today }.allSatisfy { $0.structure.peakEffort <= .steady })
+        #expect(revision.changes.contains { $0.after?.id == target.id })
+    }
+
+    @Test("An edit overtaken by another change keeps both, and never lifts a health limit")
+    func mergesProfileChanges() {
+        let old = Fixtures.profile(modes: [.outdoorRun])
+        var edited = old
+        edited.weightKg += 5
+        edited.modes = [.rower]
+        var current = old
+        current.health.injury = true
+        current.availability.maxSessionMinutes += 5
+        let merged = current.applying(changesFrom: old, to: edited)
+        #expect(merged.weightKg == edited.weightKg)
+        #expect(merged.modes == [.rower])
+        #expect(merged.health.injury)
+        #expect(merged.availability == current.availability)
+
+        var cleared = old
+        cleared.health.clearedByDoctor = true
+        #expect(!current.applying(changesFrom: old, to: cleared).health.clearedByDoctor)
+    }
+
     @Test("New machines are used from today on, and only from today on")
     func newMachines() {
         let profile = Fixtures.profile(modes: [.outdoorRun, .indoorBike])

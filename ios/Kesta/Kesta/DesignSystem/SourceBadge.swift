@@ -2,7 +2,8 @@ import CoachKit
 import SwiftUI
 
 /// Says which path produced an AI output: on this iPhone, in the cloud, or Kesta's built-in rules.
-/// Every coach output carries one (ios/AGENTS.md, AI calls).
+/// Every coach output carries one (ios/AGENTS.md, AI calls). The model's version is a detail for
+/// System check, not for the athlete.
 struct SourceBadge: View {
     let source: CoachSource
 
@@ -23,7 +24,7 @@ struct SourceBadge: View {
     static func spokenDescription(of source: CoachSource) -> LocalizedStringResource {
         switch source {
         case .onDevice: "Written on this iPhone"
-        case .cloud(let model): "Written in the cloud by \(model)"
+        case .cloud: "Written in the cloud by Google Gemini"
         case .rules: "Written by Kesta's built-in rules, without AI"
         }
     }
@@ -31,7 +32,7 @@ struct SourceBadge: View {
     private var title: LocalizedStringResource {
         switch source {
         case .onDevice: "on device"
-        case .cloud(let model): "cloud · \(model)"
+        case .cloud: "cloud"
         case .rules: "built-in rules"
         }
     }

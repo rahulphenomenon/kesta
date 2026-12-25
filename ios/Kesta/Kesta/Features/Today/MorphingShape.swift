@@ -12,10 +12,10 @@ struct MorphingShape: View {
     var grown = true
 
     var body: some View {
-        let steps = structure.steps.filter { $0.seconds > 0 || $0.endsByAthlete }
+        let shape = SessionShape.bars(for: structure.steps, limit: MorphBars.slots)
         ZStack(alignment: .bottom) {
             ForEach(EffortLevel.allCases, id: \.self) { level in
-                BarLayer(bars: MorphBars(steps: steps, level: level, grown: grown))
+                BarLayer(bars: MorphBars(shape: shape, level: level, grown: grown))
                     .fill(level.color)
             }
         }
@@ -28,29 +28,27 @@ struct MorphingShape: View {
 /// Bars for one effort level, as fractions of the frame: x, width and height per slot. Every
 /// layer has the same number of slots, so any two sessions can interpolate.
 nonisolated struct MorphBars: Equatable {
-    static let slots = 64
+    static let slots = SessionShape.maximumBars
     var values: [Double]
 
     init(values: [Double]) {
         self.values = values
     }
 
-    @MainActor init(steps: [SessionStep], level: EffortLevel, grown: Bool = true) {
-        // A step the athlete ends has no set time; draw it as ten minutes, as the strip does.
-        let widths = steps.map { Double($0.endsByAthlete ? 600 : $0.seconds) }
-        let total = max(widths.reduce(0, +), 1)
-        var values = [Double](repeating: 0, count: Self.slots * 3)
-        var x = 0.0
-        for (index, step) in steps.prefix(Self.slots).enumerated() {
-            let width = widths[index] / total
-            values[index * 3] = x
-            values[index * 3 + 1] = width
-            values[index * 3 + 2] = step.effort == level && grown ? Double(step.effort.profileHeight) : 0
-            x += width
-        }
+    /// `shape` has at most `slots` bars (`SessionShape` joins neighbours past that); any beyond
+    /// are left out rather than trusted.
+    @MainActor init(shape: [SessionShape.Bar], level: EffortLevel, grown: Bool = true) {
         // Unused slots sit collapsed at the far end, so new steps grow in from the right.
-        for index in steps.count..<Self.slots {
-            values[index * 3] = 1
+        var values = [Double](repeating: 0, count: Self.slots * 3)
+        for index in 0..<Self.slots {
+            guard index < shape.count else {
+                values[index * 3] = 1
+                continue
+            }
+            let bar = shape[index]
+            values[index * 3] = bar.start
+            values[index * 3 + 1] = bar.width
+            values[index * 3 + 2] = bar.effort == level && grown ? Double(level.profileHeight) : 0
         }
         self.values = values
     }
@@ -93,7 +91,9 @@ nonisolated struct BarLayer: Shape {
         let values = bars.values
         for slot in 0..<(values.count / 3) {
             let height = CGFloat(values[slot * 3 + 2]) * rect.height
-            let width = CGFloat(values[slot * 3 + 1]) * rect.width - gap
+            let slotWidth = CGFloat(values[slot * 3 + 1]) * rect.width
+            // Thin bars give up less to the gap, so half-minute reps stay visible.
+            let width = slotWidth - min(gap, slotWidth * 0.35)
             guard height > 0.5, width > 0.5 else { continue }
             let x = CGFloat(values[slot * 3]) * rect.width
             let bar = CGRect(x: x, y: rect.maxY - height, width: width, height: height)
@@ -102,6 +102,13 @@ nonisolated struct BarLayer: Shape {
         }
         return path
     }
+}
+
+#Preview("Longest session") {
+    MorphingShape(structure: SessionBuilder.ronnestad30_15(repsPerSet: 12))
+        .frame(height: 120)
+        .padding()
+        .background(KestaColor.ground)
 }
 
 #Preview("Morph") {

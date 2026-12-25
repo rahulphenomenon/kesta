@@ -226,6 +226,7 @@ struct PlanUndoBar: View {
             .accessibilityLabel(Text("Dismiss"))
         }
         .padding(.leading, Spacing.large)
+        .padding(.vertical, Spacing.xSmall)
         .background(KestaColor.raised, in: .rect(cornerRadius: Radius.card))
     }
 }

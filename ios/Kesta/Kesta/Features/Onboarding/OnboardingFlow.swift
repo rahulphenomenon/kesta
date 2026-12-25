@@ -1,14 +1,25 @@
 import CoachKit
+import ProductKit
 import SwiftUI
 import TrainingKit
 
 /// First run: one conversation with Coach Kai. Kai introduces the approach, asks each question
 /// in turn while the composer offers the right way to answer, builds the plan and sends it.
-/// Starting training saves the plan, which hands over to the main app; there's no way back into
-/// onboarding after.
+/// Starting training saves the plan, which hands over to the main app.
+///
+/// With a `setup`, the same conversation runs over a plan that's already there, with the last
+/// answers filled in. That plan stays exactly as it is until the new one is started, so leaving
+/// halfway loses nothing.
 struct OnboardingFlow: View {
     let store: TrainingStore
     let coach: any Coach
+    var setup: OnboardingSetup?
+    /// Offered under the first button to someone who already uses Kesta. Hidden when `nil`.
+    var onRestore: (() -> Void)?
+    /// Called with each question as Kai asks it.
+    var onMilestone: ((OnboardingQuestion) -> Void)?
+    /// Closes the conversation when it was opened over a plan: whether a new one was started.
+    var onClose: ((_ saved: Bool) -> Void)?
     @Environment(AppEnvironment.self) private var environment
     @State private var chat: OnboardingChat?
 
@@ -16,15 +27,50 @@ struct OnboardingFlow: View {
         ZStack {
             KestaColor.ground.ignoresSafeArea()
             if let chat {
-                OnboardingThread(chat: chat) { editing in
-                    environment.continuesInCoach = editing
+                OnboardingThread(chat: chat, onStart: { editing in
+                    if setup == nil {
+                        environment.continuesInCoach = editing
+                        environment.introducesPro = !editing
+                        environment.analytics.track(.onboardingCompleted(
+                            seconds: Int(Date.now.timeIntervalSince(chat.startedAt)),
+                            planSource: chat.model.authorship?.source.measured ?? .rules
+                        ))
+                    } else {
+                        environment.analytics.track(.newPlanStarted)
+                    }
                     chat.startTraining(in: store)
-                }
+                    onClose?(true)
+                }, onRestore: onRestore, onKeep: setup == nil ? nil : { onClose?(false) })
             }
         }
         .onAppear {
             guard chat == nil else { return }
-            chat = OnboardingChat(health: environment.health, preferences: environment.preferences, coach: coach)
+            let model = OnboardingModel()
+            if let setup { model.prefill(from: setup) }
+            // A changed setup keeps no draft: the plan it changes is still there.
+            let chat = OnboardingChat(model: model, health: environment.health, preferences: environment.preferences, coach: coach, drafts: setup == nil ? OnboardingDraftStore() : nil)
+            chat.onMilestone = onMilestone
+            chat.onCloudAnswer = { [analytics = environment.analytics] in analytics.track(.cloudCoachingAnswered(allowed: $0, place: .onboarding)) }
+            self.chat = chat
+        }
+    }
+}
+
+extension AppEnvironment {
+    /// Counts how far onboarding got, so a step that loses people shows up. Never what was
+    /// answered.
+    func reached(_ question: OnboardingQuestion) {
+        switch question {
+        case .start: analytics.track(.onboardingStarted)
+        case .tooYoung: break
+        case .goal, .eventDate, .eventGoal: analytics.track(.onboardingStepReached(.goal))
+        case .machines: analytics.track(.onboardingStepReached(.equipment))
+        case .fitness, .cooperDistance, .mileTime, .labValue: analytics.track(.onboardingStepReached(.fitness))
+        case .birthYear, .birthday, .height, .weight, .sex, .knowsHeartRates, .heartRates: analytics.track(.onboardingStepReached(.basics))
+        case .schedule, .longestSession, .longDay: analytics.track(.onboardingStepReached(.schedule))
+        case .appleHealth, .safety: analytics.track(.onboardingStepReached(.health))
+        case .cloudCoaching: analytics.track(.onboardingStepReached(.building))
+        case .finish: analytics.track(.onboardingStepReached(.plan))
         }
     }
 }
@@ -33,6 +79,8 @@ struct OnboardingFlow: View {
 struct OnboardingThread: View {
     let chat: OnboardingChat
     let onStart: (_ editing: Bool) -> Void
+    var onRestore: (() -> Void)?
+    var onKeep: (() -> Void)?
     /// Bumped to scroll to the newest message.
     @State private var scrollRequest = 0
     @State private var height: CGFloat = 0
@@ -59,6 +107,9 @@ struct OnboardingThread: View {
                     .id(Self.end)
             }
             .padding(.horizontal, ChatMetrics.threadMargin)
+            // A tap anywhere in the thread shows the rest of what Kai is saying at once.
+            .contentShape(.rect)
+            .onTapGesture(perform: chat.hurry)
         }
         .onChange(of: scrollRequest) {
             withAnimation(reduceMotion ? .chatFade : .kesta) { proxy.scrollTo(Self.end, anchor: .bottom) }
@@ -77,11 +128,18 @@ struct OnboardingThread: View {
                     .accessibilityLabel(Text("Change the last answer"))
                     .transition(.opacity)
                 }
+            } trailing: {
+                if let onKeep {
+                    ChatHeaderButton(action: onKeep) {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel(Text("Keep my current plan"))
+                }
             }
             .animation(.kestaFade, value: chat.canGoBack)
         }
         .safeAreaBar(edge: .bottom) {
-            OnboardingAnswerPanel(chat: chat, maxHeight: max(height * 0.48, 220), onStart: onStart)
+            OnboardingAnswerPanel(chat: chat, maxHeight: max(height * 0.48, 220), onStart: onStart, onRestore: onRestore, onKeep: onKeep)
                 // When the answers change height, the newest message stays just above them.
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in scrollToEnd() }
         }
@@ -165,6 +223,8 @@ private struct OnboardingMessageView: View {
             ChatRow(.coach) { ApproachCard() }
         case .healthInfo:
             ChatRow(.coach) { HealthInfoCard() }
+        case .cloudInfo:
+            ChatRow(.coach) { CloudCoachingCard() }
         case .plan:
             if let block = chat.model.result?.block {
                 ChatRow(.coach) { PlanCard(block: block) }
@@ -182,11 +242,28 @@ private struct OnboardingMessageView: View {
 #if DEBUG
 /// The conversation with a fake coach and fast pacing, without the app's services.
 private struct OnboardingPreview: View {
-    @State private var chat = OnboardingChat(health: HealthService(), preferences: Preferences(), coach: FakeCoach(latency: .seconds(1)), pace: 0.6)
+    @State private var chat: OnboardingChat
+
+    init(setup: OnboardingSetup? = nil) {
+        let model = OnboardingModel()
+        if let setup { model.prefill(from: setup) }
+        _chat = State(initialValue: OnboardingChat(model: model, health: HealthService(), preferences: Preferences(), coach: FakeCoach(latency: .seconds(1)), pace: 0.6))
+    }
 
     var body: some View {
-        OnboardingThread(chat: chat) { _ in }
+        OnboardingThread(chat: chat, onStart: { _ in }, onRestore: {}, onKeep: chat.isChangingSetup ? {} : nil)
     }
+}
+
+#Preview("Changing the setup") {
+    OnboardingPreview(setup: OnboardingSetup(
+        profile: AthleteProfile(
+            goal: .getFitter, modes: [.outdoorRun, .rower], current: .matching(.intermediate), birthYear: 1990, sex: .female,
+            weightKg: 62, heightCm: 168, availability: Availability(weekdays: [2, 4, 6, 7], maxSessionMinutes: 60, sessionsPerWeek: 4), health: HealthScreen()
+        ),
+        fitness: FitnessEstimate(vo2Max: 42, source: .benchmark(.cooper12Minute), measuredAt: .now),
+        start: .now
+    ))
 }
 
 #Preview("Onboarding") {

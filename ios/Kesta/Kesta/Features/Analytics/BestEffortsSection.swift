@@ -7,7 +7,7 @@ struct BestEffortsSection: View {
     let groups: [ProgressModel.EffortGroup]
     /// The athlete walks outdoors but doesn't run, so the prompts say walk.
     let walksOnly: Bool
-    let block: TrainingBlock
+    let sessions: SessionLookup
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xLarge) {
@@ -31,7 +31,7 @@ struct BestEffortsSection: View {
                             if index > 0 { Hairline() }
                             if let best = entry.best {
                                 NavigationLink(value: ReceiptLink(id: best.session.id)) {
-                                    BestEffortRow(entry: entry, effort: best.effort, session: best.session, kind: group.kind, name: ProgressModel.planned(for: best.session, in: block))
+                                    BestEffortRow(entry: entry, effort: best.effort, session: best.session, kind: group.kind, name: sessions.planned(for: best.session))
                                 }
                                 .buttonStyle(.plain)
                             } else {
@@ -102,7 +102,7 @@ private struct BestEffortRow: View {
             }
             Image(systemName: "chevron.forward")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(KestaColor.inkFaint)
+                .foregroundStyle(KestaColor.inkMuted)
                 .accessibilityHidden(true)
         }
         .padding(.vertical, Spacing.medium)
@@ -150,7 +150,7 @@ private struct UnsetEffortRow: View {
             } else {
                 Text(verbatim: "—")
                     .font(.numeral(.title3))
-                    .foregroundStyle(KestaColor.inkFaint)
+                    .foregroundStyle(KestaColor.inkMuted)
                     .accessibilityLabel(Text("Not set yet"))
             }
             if !stacked { Spacer(minLength: 0) }

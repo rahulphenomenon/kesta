@@ -6,7 +6,7 @@ import TrainingKit
 /// each week against the plan, the standout sessions and each machine's share.
 struct ConsistencySection: View {
     let consistency: ProgressModel.Consistency
-    let block: TrainingBlock
+    let sessions: SessionLookup
     /// Per-machine totals, when the records section isn't showing them.
     var showsMachines = true
 
@@ -54,7 +54,7 @@ struct ConsistencySection: View {
                         if let longest = consistency.longest {
                             let minutes = Int((Double(longest.record.activeSeconds) / 60).rounded())
                             NavigationLink(value: ReceiptLink(id: longest.id)) {
-                                HighlightRow(label: same ? "longest, most hard minutes" : "longest", session: longest, planned: ProgressModel.planned(for: longest, in: block), value: "\(minutes)′", spokenValue: "\(minutes) minutes")
+                                HighlightRow(label: same ? "longest, most hard minutes" : "longest", session: longest, planned: sessions.planned(for: longest), value: "\(minutes)′", spokenValue: "\(minutes) minutes")
                             }
                             .buttonStyle(.plain)
                         }
@@ -62,7 +62,7 @@ struct ConsistencySection: View {
                             Hairline()
                             let minutes = Int((Double(ProgressModel.hardSeconds(of: hardest.record)) / 60).rounded())
                             NavigationLink(value: ReceiptLink(id: hardest.id)) {
-                                HighlightRow(label: "most hard minutes", session: hardest, planned: ProgressModel.planned(for: hardest, in: block), value: "\(minutes)′ hard", spokenValue: "\(minutes) hard minutes")
+                                HighlightRow(label: "most hard minutes", session: hardest, planned: sessions.planned(for: hardest), value: "\(minutes)′ hard", spokenValue: "\(minutes) hard minutes")
                             }
                             .buttonStyle(.plain)
                         }
@@ -109,14 +109,14 @@ private struct WeeklyHardChart: View {
                     .foregroundStyle(KestaColor.hairline)
                 AxisValueLabel()
                     .font(.unit)
-                    .foregroundStyle(KestaColor.inkFaint)
+                    .foregroundStyle(KestaColor.inkMuted)
             }
         }
         .chartXAxis {
             AxisMarks { value in
                 AxisValueLabel()
                     .font(.unit)
-                    .foregroundStyle(isCurrent(value.as(String.self)) ? KestaColor.ink : KestaColor.inkFaint)
+                    .foregroundStyle(isCurrent(value.as(String.self)) ? KestaColor.ink : KestaColor.inkMuted)
             }
         }
         // Ten week labels share the width, so they stop growing past xxxLarge.
@@ -174,7 +174,7 @@ private struct HighlightRow: View {
             }
             Image(systemName: "chevron.forward")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(KestaColor.inkFaint)
+                .foregroundStyle(KestaColor.inkMuted)
                 .accessibilityHidden(true)
         }
         .padding(.vertical, Spacing.medium)

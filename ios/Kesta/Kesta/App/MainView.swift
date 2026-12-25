@@ -38,6 +38,7 @@ struct MainView: View {
         }
         .environment(\.talkToCoach, TalkToCoachAction { selection = .coach })
         .onAppear(perform: open)
+        .onChange(of: environment.conversation.proRequests) { launcher.paywall = PaywallRequest(trigger: .coach) }
         .onChange(of: selection) { _, tab in environment.analytics.track(.tabOpened(tab.measured)) }
         .tint(KestaColor.ink)
         .environment(launcher)

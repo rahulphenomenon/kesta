@@ -2,6 +2,7 @@ import CoachKit
 import Foundation
 import Observation
 import os
+import ProductKit
 import TrainingKit
 import UIKit
 
@@ -260,13 +261,14 @@ final class TrainingStore {
 
     /// Applies a previewed edit to the plan as it is now, or does nothing if the rules no longer
     /// allow it. The plan before it can be restored with `undoLastEdit()`.
-    func apply(_ result: PlanEditResult, title: String) {
+    func apply(_ result: PlanEditResult, title: String, by changer: AnalyticsEvent.PlanChanger = .athlete) {
         guard var snapshot, case .success(let result) = refreshed(result) else { return }
         lastEdit = LastEdit(before: snapshot, title: title)
         snapshot.block = result.revision.block
         snapshot.profile = result.profile
         snapshot.notes = result.revision.notes.isEmpty ? snapshot.notes : result.revision.notes
         save(snapshot)
+        track(.planChanged(by: changer))
     }
 
     func undoLastEdit() {
@@ -288,6 +290,7 @@ final class TrainingStore {
         undoneEdits.insert(lastEdit.id)
         self.lastEdit = nil
         save(restored)
+        track(.planChangeUndone)
     }
 
     func dismissLastEdit() { lastEdit = nil }
@@ -544,6 +547,9 @@ final class TrainingStore {
     /// Called after every change, so the plan can be synced and sent to the glasses. Set by the
     /// app environment.
     @ObservationIgnored var onChange: ((Snapshot?, ChangeOrigin) -> Void)?
+
+    /// Counts changes to the plan. Set by the app environment.
+    @ObservationIgnored var track: (AnalyticsEvent) -> Void = { _ in }
 
     private static let unreadablePrefix = "training-unreadable-"
 

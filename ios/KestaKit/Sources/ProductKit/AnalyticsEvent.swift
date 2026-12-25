@@ -78,7 +78,7 @@ public enum AnalyticsEvent: Hashable, Sendable {
     }
 
     public enum Place: String, CaseIterable, Sendable {
-        case onboarding, today, settings, paywall, launch
+        case onboarding, today, coach, settings, paywall, launch
     }
 
     public enum Tab: String, CaseIterable, Sendable {

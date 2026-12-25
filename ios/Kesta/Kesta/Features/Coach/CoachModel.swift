@@ -1,6 +1,7 @@
 import CoachKit
 import Foundation
 import Observation
+import ProductKit
 import SwiftUI
 import TrainingKit
 
@@ -21,6 +22,12 @@ final class CoachModel {
     private(set) var sentCount = 0
     private(set) var replyCount = 0
     private(set) var appliedCount = 0
+    /// Goes up when the athlete writes to Kai and it needs Kesta Pro, for the paywall.
+    private(set) var proRequests = 0
+
+    /// Whether messages to Kai are open right now. Set by the app environment.
+    @ObservationIgnored var allowsMessages: () -> Bool = { true }
+    @ObservationIgnored var track: (AnalyticsEvent) -> Void = { _ in }
 
     @ObservationIgnored let coach: any Coach
     @ObservationIgnored let store: TrainingStore
@@ -97,7 +104,15 @@ final class CoachModel {
     func send(_ text: String? = nil) {
         let words = String((text ?? draft).trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maximumDraftLength))
         guard !isWorking, !isAnalyzing, !isShutDown, !words.isEmpty else { return }
+        // Someone hurt, unwell or struggling always gets an answer.
+        guard allowsMessages() || SafetyTriage.concern(in: words) != nil else {
+            // Kept, to send once it's open.
+            draft = words
+            proRequests += 1
+            return
+        }
         if text == nil { draft = "" }
+        track(.coachMessageSent)
         let history = messages.map(\.chatTurn)
         messages.append(CoachMessage(speaker: .athlete, text: words, date: .now))
         sentCount += 1
@@ -154,6 +169,7 @@ final class CoachModel {
         activity = nil
         turn += 1
         let current = turn
+        let asked = ContinuousClock.now
         let (stream, continuation) = AsyncStream.makeStream(of: CoachActivity.self)
         let request = CoachConversationRequest(text: text, history: history, today: .now, calendar: calendar, data: TrainingStoreCoachData(store: store))
         work = Task {
@@ -166,7 +182,10 @@ final class CoachModel {
             continuation.finish()
             await watcher.value
             guard turn == current else { return }
+            let changes = store.lastEdit?.id
             receive(result)
+            let milliseconds = Int((ContinuousClock.now - asked) / .milliseconds(1))
+            track(.coachReplied(source: result.source.measured, milliseconds: milliseconds, changedPlan: store.lastEdit?.id != changes))
         }
     }
 
@@ -180,7 +199,7 @@ final class CoachModel {
                 // The rules accepted it, so it applies at once; the card offers Undo.
                 let changes = preview.revision.changes.map(ChangeLine.init)
                 let title = KaiLines.changeTitle(changes, fallback: edit.title)
-                store.apply(preview, title: title)
+                store.apply(preview, title: title, by: .coach)
                 reply.proposal = CoachProposal(edit: edit, title: title, changes: changes, state: .applied, editID: store.lastEdit?.id)
                 reply.text = Self.withoutApplyInvitation(reply.text)
                 appliedCount += 1
@@ -212,7 +231,7 @@ final class CoachModel {
         guard let index = messages.firstIndex(where: { $0.id == id }), var proposal = messages[index].proposal else { return }
         switch store.preview(proposal.edit, today: .now, calendar: calendar) {
         case .success(let result):
-            store.apply(result, title: proposal.title)
+            store.apply(result, title: proposal.title, by: .coach)
             proposal.changes = result.revision.changes.map(ChangeLine.init)
             proposal.state = .applied
             proposal.editID = store.lastEdit?.id
@@ -421,6 +440,17 @@ struct CoachDay: Identifiable {
     var day: Date
     var messages: [CoachMessage]
     var id: Date { day }
+}
+
+extension CoachSource {
+    /// Where an answer came from, for analytics: never which words were said.
+    var measured: AnalyticsEvent.AnswerSource {
+        switch self {
+        case .cloud: .cloud
+        case .onDevice: .onDevice
+        case .rules: .rules
+        }
+    }
 }
 
 extension CoachMessage {

@@ -1,3 +1,4 @@
+import ProductKit
 import SwiftUI
 import TrainingKit
 
@@ -62,6 +63,7 @@ struct LinkGlassesView: View {
     @FocusState private var focused: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
 
     init(lens: LensSync) {
         _model = State(initialValue: LinkGlassesModel(lens: lens))
@@ -80,6 +82,9 @@ struct LinkGlassesView: View {
             .padding(.top, Spacing.small)
             .padding(.bottom, Spacing.huge)
             .animation(reduceMotion ? nil : .kesta, value: model.state)
+        }
+        .onChange(of: model.state) { _, state in
+            if state == .linked { environment?.analytics.track(.glassesLinked) }
         }
         .scrollDismissesKeyboard(.never)
         .background(KestaColor.ground)

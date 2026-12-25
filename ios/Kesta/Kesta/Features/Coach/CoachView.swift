@@ -12,6 +12,7 @@ struct CoachView: View {
     @State private var confirmingClear = false
     @FocusState private var composing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
 
     var body: some View {
         NavigationStack {
@@ -26,6 +27,14 @@ struct CoachView: View {
                                 .padding(.top, index == 0 ? 0 : positions[index].topGap)
                                 .transition(.chatMessage(message.side, reduceMotion: reduceMotion))
                         }
+                    }
+                    // Asked in onboarding; a plan from before then, or from another iPhone, never was.
+                    if let environment, environment.preferences.cloudCoaching == nil {
+                        CloudCoachingChoice { allowed in
+                            environment.answerCloudCoaching(allowed, from: .coach)
+                        }
+                        .padding(.top, ChatMetrics.turnGap)
+                        .transition(.opacity)
                     }
                     if model.showsSuggestions {
                         CoachSuggestions(suggestions: model.suggestions) { model.send($0) }

@@ -2,7 +2,8 @@ import CoachKit
 import Foundation
 import Observation
 
-/// Settings → Developer. Persisted per device; never synced.
+/// Settings → Developer and Settings → Demo, in debug builds. Persisted per device; never synced.
+/// A release build has neither, and ignores anything a debug build saved.
 @MainActor
 @Observable
 final class DeveloperSettings {
@@ -22,7 +23,8 @@ final class DeveloperSettings {
     }
 
     /// Uses Kesta's simulated heart rate instead of Apple Health, for demos in the Simulator.
-    /// Always labelled demo, and never saved to Health. On by default in debug builds only.
+    /// Always labelled demo, and never saved to Health. On by default in debug builds. Always off
+    /// in release, whatever an earlier build saved: nobody trains by a made-up heart rate.
     var simulatedHeartRate: Bool {
         didSet { defaults.set(simulatedHeartRate, forKey: Self.simulatedHeartKey) }
     }
@@ -44,16 +46,34 @@ final class DeveloperSettings {
         #endif
     }
 
+    /// Back to how a new install starts. Used when the athlete deletes their data.
+    func reset() {
+        let keys = [Self.routingOverrideKey, Self.sessionSpeedKey, Self.heartRunsHighKey, Self.simulatedHeartKey]
+        for key in keys { defaults.removeObject(forKey: key) }
+        let fresh = DeveloperSettings(defaults: defaults)
+        routingOverride = fresh.routingOverride
+        sessionSpeed = fresh.sessionSpeed
+        demoHeartRunsHigh = fresh.demoHeartRunsHigh
+        simulatedHeartRate = fresh.simulatedHeartRate
+        // Setting them saved them again; a new install has nothing saved.
+        for key in keys { defaults.removeObject(forKey: key) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        sessionSpeed = max(1, defaults.double(forKey: Self.sessionSpeedKey))
         #if DEBUG
+        sessionSpeed = max(1, defaults.double(forKey: Self.sessionSpeedKey))
         demoHeartRunsHigh = defaults.object(forKey: Self.heartRunsHighKey) as? Bool ?? true
         simulatedHeartRate = defaults.object(forKey: Self.simulatedHeartKey) as? Bool ?? true
         #else
-        demoHeartRunsHigh = defaults.object(forKey: Self.heartRunsHighKey) as? Bool ?? false
-        simulatedHeartRate = defaults.object(forKey: Self.simulatedHeartKey) as? Bool ?? false
+        sessionSpeed = 1
+        demoHeartRunsHigh = false
+        simulatedHeartRate = false
         #endif
+        #if DEBUG
         routingOverride = defaults.string(forKey: Self.routingOverrideKey).flatMap(RoutingOverride.init(rawValue:)) ?? Self.defaultRoutingOverride
+        #else
+        routingOverride = Self.defaultRoutingOverride
+        #endif
     }
 }

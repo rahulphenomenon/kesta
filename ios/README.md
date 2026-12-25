@@ -33,7 +33,7 @@ ios/
    cd firebase && firebase deploy --only firestore:rules,remoteconfig,auth --project <projectId>
    ```
    Firestore must already exist in the project (`firebase firestore:databases:create`).
-5. **App Check.** Turn on App Check enforcement for Cloud Firestore and Firebase AI Logic. Register App Attest for the app, with your Apple Team ID set in the app's Firebase settings, for release builds. For debug builds, create a debug token:
+5. **App Check.** Turn on App Check enforcement for Firebase AI Logic. Leave Cloud Firestore unenforced: the glasses can't get a token, and the security rules protect the data. Register App Attest for the app, with your Apple Team ID set in the app's Firebase settings, for release builds. For debug builds, create a debug token:
    ```bash
    firebase appcheck:debugtokens:create --app <appId> --project <projectId>
    ```

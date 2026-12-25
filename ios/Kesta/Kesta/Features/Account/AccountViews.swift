@@ -1,5 +1,6 @@
 import ProductKit
 import SwiftUI
+import TrainingKit
 
 typealias AnalyticsPlace = AnalyticsEvent.Place
 

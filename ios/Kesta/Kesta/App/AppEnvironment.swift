@@ -2,7 +2,6 @@ import CoachKit
 import FirebaseAILogic
 import Foundation
 import Observation
-import os
 import ProductKit
 import TelemetryKit
 import TrainingKit
@@ -71,7 +70,7 @@ final class AppEnvironment {
             // A change that came from the account isn't sent back to it.
             if origin == .local { planSync.push(snapshot) }
             lens.planChanged(snapshot)
-            reminders.reschedule(for: snapshot.block.sessions)
+            if let snapshot { reminders.reschedule(for: snapshot.block.sessions) } else { reminders.removeAll() }
         }
         self.training = training
         self.planSync = planSync
@@ -96,6 +95,8 @@ final class AppEnvironment {
         self.coach = coach
         conversation = CoachModel(coach: coach, store: training)
         crashes.setSharing(sharesUsage)
+        training.track = { [analytics] in analytics.track($0) }
+        connect(conversation)
     }
 
     // MARK: - Kesta Pro
@@ -113,6 +114,18 @@ final class AppEnvironment {
     /// Starts Kai's conversation again from nothing, once its thread has been deleted.
     func renewConversation() {
         conversation = CoachModel(coach: coach, store: training)
+        connect(conversation)
+    }
+
+    private func connect(_ conversation: CoachModel) {
+        conversation.allowsMessages = { [weak self] in self?.access.allows(.coach) ?? true }
+        conversation.track = { [analytics] in analytics.track($0) }
+    }
+
+    /// The athlete's answer to whether coaching may use a cloud model.
+    func answerCloudCoaching(_ allowed: Bool, from place: AnalyticsEvent.Place) {
+        preferences.cloudCoaching = allowed
+        analytics.track(.cloudCoachingAnswered(allowed: allowed, place: place))
     }
 
     // MARK: - Usage sharing
@@ -145,6 +158,7 @@ final class AppEnvironment {
 
     /// The account is about to go. What follows belongs to someone new.
     func identityWillReset() {
+        analytics.track(.dataDeleted)
         analytics.reset()
         crashes.identify(nil)
         reminders.removeAll()
@@ -163,6 +177,9 @@ final class AppEnvironment {
         guard !started else { return }
         started = true
         connectivity.start()
+        account.onLost = { [weak self] in
+            Task { await self?.replaceLostAccount() }
+        }
         // Taken now: picking the session up clears it, while the checks below are still waiting.
         let hadInterruptedSession = interruptedSession != nil
         await SessionActivityController.endLeftovers()
@@ -185,47 +202,6 @@ final class AppEnvironment {
         _ = await (appCheckVerified, configFetched)
     }
 
-    enum DeletionError: Error, Equatable {
-        /// Deleting needs the server, to be sure nothing is left there.
-        case offline
-        /// Part of the account may be left; trying again finishes the job.
-        case incomplete
-    }
-
-    /// Deletes everything Kesta holds about the athlete: the account's documents, the linked
-    /// glasses, the account itself, and this iPhone's copy. Workouts saved to Apple Health stay
-    /// there, where the athlete manages them. Then a fresh, empty account starts, so the app
-    /// opens on onboarding.
-    func deleteEverything() async throws(DeletionError) {
-        guard connectivity.isOnline else { throw .offline }
-        if let uid = account.uid {
-            // Nothing more is sent while the account is emptied.
-            planSync.signOut()
-            lens.signOut()
-            do {
-                try await AccountDeletion.deleteData(uid: uid)
-            } catch {
-                Logger(subsystem: "app.kesta", category: "Account").error("Deleting the account's data failed: \(String(describing: UserStore.map(error)), privacy: .public)")
-                // What's left syncs again, so a second try starts from a whole account.
-                await recoverAfterReconnect()
-                throw UserStore.map(error) == .unavailable ? .offline : .incomplete
-            }
-            store.signOut()
-            await account.deleteAccount()
-        }
-        training.eraseAll()
-        SessionJournal.clear()
-        interruptedSession = nil
-        try? FileManager.default.removeItem(at: CueVoice.defaultDirectory)
-        if let uid = await account.signInIfNeeded() {
-            await store.ensureAccountDocument(uid: uid)
-            if case .ready = store.state {
-                await planSync.start(uid: uid)
-                lens.start(uid: uid)
-            }
-        }
-    }
-
     /// Retries whatever failed for lack of network each time the device comes back online.
     /// Runs for as long as the calling task (the root view's `.task`) lives.
     func monitorConnectivity() async {
@@ -238,6 +214,7 @@ final class AppEnvironment {
     /// for a reason other than the network (a refused listener, say).
     func resume() async {
         if training.isUnreadable { training.reload() }
+        training.followTimeZone()
         guard started else { return }
         await recoverAfterReconnect()
         lens.refresh()
@@ -246,6 +223,8 @@ final class AppEnvironment {
     }
 
     private func recoverAfterReconnect() async {
+        // An account being deleted or joined with another starts syncing by itself.
+        guard !account.isChanging else { return }
         if case .failed = account.state {
             await account.signInIfNeeded()
         }

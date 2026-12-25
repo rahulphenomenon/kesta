@@ -93,6 +93,12 @@ final class AppleLinkModel {
         }
     }
 
+    /// The question has closed. What it found is kept, because closing can come before the
+    /// answer that closed it.
+    func questionClosed() {
+        if state == .askingToJoin { state = .idle }
+    }
+
     func declineToJoin() {
         environment.cancelJoin()
         state = .idle
@@ -118,7 +124,7 @@ extension View {
     func joinQuestion(_ model: AppleLinkModel) -> some View {
         confirmationDialog(
             "This Apple Account already trains with Kesta",
-            isPresented: Binding { model.state == .askingToJoin } set: { if !$0, model.state == .askingToJoin { model.declineToJoin() } },
+            isPresented: Binding { model.state == .askingToJoin } set: { if !$0 { model.questionClosed() } },
             titleVisibility: .visible
         ) {
             Button("Bring this iPhone into it") { model.join() }

@@ -72,6 +72,11 @@ final class LensSync {
     @ObservationIgnored private var importing: Set<String> = []
     /// A listener stopped (offline too long, or refused), so the next `start` begins again.
     @ObservationIgnored private var listenerFailed = false
+    /// When each Lens was linked, exactly as the server has it: the results query must name the
+    /// same moment the rules check, and a `Date` would round it.
+    @ObservationIgnored private var linkTimes: [String: Timestamp] = [:]
+    /// Counts sign-outs, so work that waited on the network never lands in the next account.
+    @ObservationIgnored private var epoch = 0
 
     init(training: TrainingStore, connectivity: ConnectivityMonitor, database: Firestore = Firestore.firestore()) {
         self.training = training
@@ -90,13 +95,16 @@ final class LensSync {
         listenerFailed = false
         stop()
         self.uid = uid
+        sendSavedSessions(to: uid)
         let lensQuery = database.collection("lenses").whereField("ownerUid", isEqualTo: uid)
         listeners.append(Task { [weak self] in
             do {
                 for try await snapshot in lensQuery.snapshots(includeMetadataChanges: true) {
+                    guard !Task.isCancelled else { return }
                     self?.lensesChanged(snapshot)
                 }
             } catch {
+                guard !Task.isCancelled else { return }
                 self?.listenerFailed = true
                 self?.log(error, "Lens listener stopped")
             }
@@ -107,18 +115,36 @@ final class LensSync {
         listeners.append(Task { [weak self] in
             do {
                 for try await snapshot in sessionsQuery.snapshots {
-                    self?.sessions = snapshot.documents.compactMap { GlassesSession(id: $0.documentID, data: $0.data()) }
+                    guard !Task.isCancelled else { return }
+                    self?.sessionsChanged(snapshot)
                 }
             } catch {
+                guard !Task.isCancelled else { return }
                 self?.listenerFailed = true
                 self?.log(error, "Glasses sessions listener stopped")
             }
         })
     }
 
+    private func sessionsChanged(_ snapshot: QuerySnapshot) {
+        sessions = snapshot.documents.compactMap { GlassesSession(id: $0.documentID, data: $0.data()) }
+        markPlannedDone(in: training.snapshot)
+    }
+
+    /// Marks the planned sessions the glasses finished as done, also when another iPhone imported
+    /// them, or when a plan from the account arrived after them.
+    private func markPlannedDone(in snapshot: TrainingStore.Snapshot?) {
+        guard let block = snapshot?.block else { return }
+        let done = Set(sessions.compactMap(\.plannedSessionID))
+        guard block.sessions.contains(where: { $0.status == .planned && done.contains($0.id) }) else { return }
+        // In a moment: this can run while the plan is being saved.
+        Task { training.markDone(done) }
+    }
+
     /// Forgets the account: listeners stop and the glasses list empties. Used when the athlete
-    /// deletes their data; `start(uid:)` begins again with the next account.
+    /// deletes their data or joins another account; `start(uid:)` begins again with the next one.
     func signOut() {
+        epoch += 1
         stop()
         uid = nil
         lenses = []
@@ -134,6 +160,7 @@ final class LensSync {
         listeners = []
         resultListeners.values.forEach { $0.cancel() }
         resultListeners = [:]
+        linkTimes = [:]
         sent = [:]
     }
 
@@ -143,6 +170,9 @@ final class LensSync {
         }
         .sorted { ($0.linkedAt ?? .distantFuture) < ($1.linkedAt ?? .distantFuture) }
         let ids = Set(linked.map(\.id))
+        linkTimes = Dictionary(snapshot.documents.compactMap { document in
+            (document.data()["linkedAt"] as? Timestamp).map { (document.documentID, $0) }
+        }, uniquingKeysWith: { first, _ in first })
         for (lensUid, task) in resultListeners where !ids.contains(lensUid) {
             task.cancel()
             resultListeners[lensUid] = nil
@@ -153,7 +183,8 @@ final class LensSync {
         // confirmed copy.
         let confirmed = Set(snapshot.documents.filter { !$0.metadata.hasPendingWrites }.map(\.documentID))
         for lens in linked where resultListeners[lens.id] == nil && confirmed.contains(lens.id) {
-            listenForResults(lensUid: lens.id)
+            guard let since = linkTimes[lens.id] else { continue }
+            listenForResults(lensUid: lens.id, since: since)
         }
         lenses = linked
         hasLoaded = true
@@ -196,26 +227,26 @@ final class LensSync {
         ], forDocument: database.collection("lenses").document(lensUid))
         // The server confirms in a second or two. If the network drops mid-link, Firestore
         // keeps the write and sends it when it can, and the link shows from the local copy, so
-        // the screen stops waiting after 15 s instead of spinning until the network is back.
-        let commit = Task { try await batch.commit() }
-        let outcome = await withTaskGroup(of: Result<Bool, any Error>.self) { group in
-            group.addTask {
-                do {
-                    try await commit.value
-                    return .success(true)
-                } catch {
-                    return .failure(error)
-                }
+        // the screen stops waiting after 15 s instead of spinning until the network is back. The
+        // two race through a stream: a task group would wait for the write whatever happened.
+        let (outcomes, continuation) = AsyncStream.makeStream(of: Result<Bool, any Error>.self)
+        Task {
+            do {
+                try await batch.commit()
+                continuation.yield(.success(true))
+            } catch {
+                log(error, "Link failed")
+                continuation.yield(.failure(error))
             }
-            group.addTask {
-                try? await Task.sleep(for: .seconds(15))
-                return .success(false)
-            }
-            let first = await group.next() ?? .success(false)
-            // Stops the wait only; the write itself carries on.
-            group.cancelAll()
-            return first
         }
+        let timeout = Task {
+            try? await Task.sleep(for: .seconds(15))
+            continuation.yield(.success(false))
+        }
+        var iterator = outcomes.makeAsyncIterator()
+        let outcome = await iterator.next() ?? .success(false)
+        timeout.cancel()
+        continuation.finish()
         switch outcome {
         case .success(true):
             logger.info("Linked glasses")
@@ -226,7 +257,8 @@ final class LensSync {
         }
     }
 
-    /// Unlinks a Lens: its workouts and the link go. The Lens notices and asks to link again.
+    /// Unlinks a Lens: its workouts, any finished ones not imported yet, and the link go, so
+    /// whoever links it next finds nothing. The Lens notices and asks to link again.
     func unlink(_ lensUid: String) {
         let lens = database.collection("lenses").document(lensUid)
         let batch = database.batch()
@@ -235,14 +267,36 @@ final class LensSync {
         for machine in LensMachine.allCases {
             batch.deleteDocument(lens.collection("workouts").document(machine.rawValue))
         }
-        batch.deleteDocument(lens)
+        let since = linkTimes[lensUid]
         Task {
+            if let since {
+                do {
+                    let results = try await Self.results(of: lens, since: since).getDocuments(source: .cache)
+                    for result in results.documents { batch.deleteDocument(result.reference) }
+                } catch {
+                    // The rules keep them from the next owner either way.
+                    log(error, "Couldn't list the results to clear")
+                }
+            }
+            batch.deleteDocument(lens)
             do {
                 try await batch.commit()
                 logger.info("Unlinked glasses")
             } catch {
                 log(error, "Unlink failed")
             }
+        }
+    }
+
+    /// Unlinks every Lens and waits for the server, before this iPhone leaves the account.
+    func unlinkAll() async throws {
+        for linked in lenses {
+            let lens = try await database.collection("lenses").document(linked.id).getDocument(source: .server)
+            guard lens.exists else { continue }
+            let batch = database.batch()
+            for document in try await AccountDeletion.contents(of: lens, source: .server) { batch.deleteDocument(document) }
+            batch.deleteDocument(lens.reference)
+            try await batch.commit()
         }
     }
 
@@ -261,6 +315,7 @@ final class LensSync {
 
     /// Called after every plan change. Sends what changed to every linked Lens.
     func planChanged(_ snapshot: TrainingStore.Snapshot?) {
+        markPlannedDone(in: snapshot)
         stations = Self.stations(for: snapshot)
         sendWorkouts(snapshot)
     }
@@ -355,14 +410,21 @@ final class LensSync {
 
     // MARK: Results, glasses → iPhone
 
-    private func listenForResults(lensUid: String) {
-        let results = database.collection("lenses").document(lensUid).collection("results")
+    /// What a Lens finished since this account linked it. The rules show nothing from before, so
+    /// a query without the date is refused.
+    private static func results(of lens: DocumentReference, since linkedAt: Timestamp) -> Query {
+        lens.collection("results").whereField("createdAt", isGreaterThanOrEqualTo: linkedAt)
+    }
+
+    private func listenForResults(lensUid: String, since linkedAt: Timestamp) {
+        let results = Self.results(of: database.collection("lenses").document(lensUid), since: linkedAt)
         resultListeners[lensUid] = Task { [weak self] in
             // A refusal right after linking clears once the link reaches the server, so the
             // listener tries again a few times before giving up until the next start.
             for attempt in 1...5 {
                 do {
                     for try await snapshot in results.snapshots {
+                        guard !Task.isCancelled else { return }
                         for document in snapshot.documents {
                             self?.importResult(document, lensUid: lensUid)
                         }
@@ -388,13 +450,6 @@ final class LensSync {
     private func importResult(_ document: QueryDocumentSnapshot, lensUid: String) {
         guard let uid, !importing.contains(document.documentID) else { return }
         var data = document.data()
-        // Left from before this account linked the Lens (another owner's, unimported): never
-        // copied into this account, only cleared from the glasses.
-        if let linkedAt = lenses.first(where: { $0.id == lensUid })?.linkedAt,
-           let created = (data["createdAt"] as? Timestamp)?.dateValue(), created < linkedAt {
-            document.reference.delete { _ in }
-            return
-        }
         importing.insert(document.documentID)
         let planned = plannedSession(for: data)
         data["origin"] = "lens"
@@ -406,6 +461,7 @@ final class LensSync {
         let batch = database.batch()
         batch.setData(data, forDocument: imported)
         batch.deleteDocument(document.reference)
+        let epoch = epoch
         Task {
             defer { importing.remove(document.documentID) }
             do {
@@ -422,11 +478,10 @@ final class LensSync {
                 }
                 try? await document.reference.delete()
             }
-            // The plan changes only once the workout is safely in the account, and only if the
-            // session is still waiting to be done.
-            if let planned, training.snapshot?.block.sessions.contains(where: { $0.id == planned && $0.status == .planned }) == true {
-                training.updateSession(planned) { $0.status = .completed }
-            }
+            // The plan changes only once the workout is safely in the account. Every device works
+            // it out from the same imported workout, so it isn't a change to send.
+            guard let planned, epoch == self.epoch else { return }
+            training.markDone([planned])
         }
     }
 
@@ -460,6 +515,62 @@ final class LensSync {
     /// The imported session that finished a planned session, if any.
     func session(finishing plannedID: UUID) -> GlassesSession? {
         sessions.first { $0.plannedSessionID == plannedID }
+    }
+
+    // MARK: Moving to another account
+
+    /// Copies every glasses workout of the signed-in account to this iPhone, read from the
+    /// server, before this iPhone joins another account. `start(uid:)` puts them in whichever
+    /// account it starts with next, so they survive Kesta closing in between.
+    func saveSessionsForNextAccount() async throws {
+        guard let uid else { return }
+        let documents = try await database.collection("users").document(uid).collection("sessions").getDocuments(source: .server).documents
+        let decoder = Firestore.Decoder()
+        let sessions = documents.compactMap { document -> SavedSession? in
+            do {
+                return try decoder.decode(SavedSession.self, from: document.data().merging(["id": document.documentID]) { $1 })
+            } catch {
+                log(error, "Couldn't read a glasses workout to move")
+                return nil
+            }
+        }
+        guard !sessions.isEmpty else { return }
+        try FileManager.default.createDirectory(at: Self.savedSessionsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(sessions).write(to: Self.savedSessionsURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    /// Puts saved glasses workouts in this account, each as it was finished, under the same ID.
+    private func sendSavedSessions(to uid: String) {
+        guard let data = try? Data(contentsOf: Self.savedSessionsURL) else { return }
+        guard let saved = try? JSONDecoder().decode([SavedSession].self, from: data) else {
+            return Self.eraseSavedSessions()
+        }
+        let collection = database.collection("users").document(uid).collection("sessions")
+        let epoch = epoch
+        Task {
+            for session in saved {
+                // One at a time: the account refuses one it already has, and that must not hold
+                // back the others.
+                let batch = database.batch()
+                batch.setData(session.data, forDocument: collection.document(session.id))
+                do {
+                    try await batch.commit()
+                } catch {
+                    log(error, "A glasses workout wasn't moved")
+                }
+                guard epoch == self.epoch else { return }
+            }
+            Self.eraseSavedSessions()
+        }
+    }
+
+    static func eraseSavedSessions() {
+        guard FileManager.default.fileExists(atPath: savedSessionsURL.path(percentEncoded: false)) else { return }
+        try? FileManager.default.removeItem(at: savedSessionsURL)
+    }
+
+    private static var savedSessionsURL: URL {
+        URL.applicationSupportDirectory.appending(path: "Kesta/glasses-sessions.json")
     }
 
     private func log(_ error: any Error, _ message: StaticString) {
@@ -550,5 +661,67 @@ struct GlassesSession: Identifiable, Equatable, Sendable {
             plannedSessionID: (data["plannedSessionId"] as? String).flatMap(UUID.init(uuidString:)),
             treadmill: treadmill
         )
+    }
+}
+
+/// An imported glasses workout, whole, on its way from one account to another. The same fields as
+/// `users/{uid}/sessions/{id}` (docs/ARCHITECTURE.md §6).
+private struct SavedSession: Codable {
+    struct Session: Codable {
+        var machine: String
+        var workout: String
+        var workoutSource: String
+        var activeSeconds: Int
+        var intervalsCompleted: Int
+        var intervalsPlanned: Int
+        var completed: Bool
+        var heartRateSource: String
+    }
+
+    struct Treadmill: Codable {
+        var source: String
+        var speedKmh: Double
+        var paceSecPerKm: Int
+        var distanceM: Int
+        var timeSec: Int
+    }
+
+    var id: String
+    var schemaVersion: Int
+    var createdAt: Date
+    var session: Session
+    var treadmill: Treadmill?
+    var lensUid: String
+    var plannedSessionId: String?
+
+    var data: [String: Any] {
+        var data: [String: Any] = [
+            "schemaVersion": schemaVersion,
+            "createdAt": Timestamp(date: createdAt),
+            "session": [
+                "machine": session.machine,
+                "workout": session.workout,
+                "workoutSource": session.workoutSource,
+                "activeSeconds": session.activeSeconds,
+                "intervalsCompleted": session.intervalsCompleted,
+                "intervalsPlanned": session.intervalsPlanned,
+                "completed": session.completed,
+                "heartRateSource": session.heartRateSource,
+            ] as [String: Any],
+            "origin": "lens",
+            "lensUid": lensUid,
+            "importedAt": FieldValue.serverTimestamp(),
+        ]
+        if let treadmill {
+            data["treadmill"] = [
+                "source": treadmill.source,
+                "speedKmh": treadmill.speedKmh,
+                "paceSecPerKm": treadmill.paceSecPerKm,
+                "distanceM": treadmill.distanceM,
+                "timeSec": treadmill.timeSec,
+            ] as [String: Any]
+        }
+        if let plannedSessionId { data["plannedSessionId"] = plannedSessionId }
+        return data
     }
 }

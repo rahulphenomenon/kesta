@@ -41,6 +41,13 @@ The primary Simulator is **iPhone 18 Pro, iOS 27.2**. This Mac has Apple Intelli
 - **Concurrency:** UI models are `@MainActor`. Domain types are `Sendable` value types. Use `async/await` and `AsyncStream`, never completion handlers or Combine. No `Task.detached` without a comment explaining why.
 - **Errors:** typed errors per module. Never `try!` or force-unwrap outside tests. Every failure the user can feel gets a designed state (copy and recovery action), not an alert dump.
 - **AI calls:** go only through the `Coach` protocol. Every call site handles `CoachResult.source` (show the badge) and the fallback path. Nothing from a model reaches the UI without passing `TrainingRules`.
+- **Saved data stays readable:** the plan file, the journal and the account's documents outlive any version of the app.
+  - A new field in a saved type is optional. `StoredShapeTests` holds a frozen first version; never edit it to make a test pass.
+  - A new field in a type kept in the account also goes in `firebase/firestore.rules`, deployed before the app that writes it.
+  - Lists are read element by element (`LossyList`), and a file that can't be read is set aside before anything replaces it.
+  - Anything new kept on the iPhone or in the account is added to `AppEnvironment.deleteEverything` (`App/AppEnvironment+Account.swift`) or `AccountDeletion`.
+- **Plan days:** a day is the instant it starts in the plan's time zone. Compare days with a `Calendar`, never by seconds, and move them with `reanchored(from:to:)`.
+- **Waiting on the account:** after every `await` in a sync service, check that it's still the same account (`epoch`) before touching state.
 - **Honest data:** values with provenance use `Measured<T>`. A view that shows a heart rate, zone or VO2 max must render its provenance (measured, estimated or demo).
 - **Logging:** use `Logger(subsystem: "app.kesta", category: …)`. Never log health values or prompts at `.public` privacy.
 - **Strings:** all user-facing copy goes in the String Catalog (`Localizable.xcstrings`), in the voice from `docs/PRODUCT.md` §8. No exclamation marks.
@@ -63,7 +70,7 @@ The primary Simulator is **iPhone 18 Pro, iOS 27.2**. This Mac has Apple Intelli
 ## Firebase setup
 
 - `GoogleService-Info.plist` is **git-ignored**. Place it at `ios/Kesta/Kesta/Resources/GoogleService-Info.plist` locally (`firebase apps:sdkconfig IOS <appId> -o <that path>`). If it's missing, unreadable or for another bundle ID, the app shows a designed "Firebase isn't set up" screen instead of crashing.
-- **App Check:** in DEBUG, the debug provider; in release, App Attest. The factory is set before `FirebaseApp.configure()` (`App/FirebaseBootstrap.swift`). App Check is **enforced** for Firestore and AI Logic, so without a valid token neither works.
+- **App Check:** in DEBUG, the debug provider; in release, App Attest. The factory is set before `FirebaseApp.configure()` (`App/FirebaseBootstrap.swift`). App Check is **enforced** for AI Logic only, so without a valid token cloud coaching doesn't work. Firestore is unenforced, because the glasses can't get a token; its security rules protect the data (`docs/ARCHITECTURE.md` §6).
   - Create and register a debug token with `firebase appcheck:debugtokens:create --app <appId>`. The CLI keeps it in `~/.config/configstore/firebase-appcheck.json`.
   - Pass it to the app as the `FIRAAppCheckDebugToken` environment variable: in Xcode, in your *user* scheme's Run environment (user schemes live in git-ignored `xcuserdata`); from the command line, `SIMCTL_CHILD_FIRAAppCheckDebugToken=<token> xcrun simctl launch …`.
   - Never put the token in a shared scheme, a source file or a plist.

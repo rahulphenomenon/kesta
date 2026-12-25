@@ -1,5 +1,6 @@
 import ProductKit
 import SwiftUI
+import TrainingKit
 import UIKit
 
 /// Settings → Reminders: a notification on training days, at a time the athlete picks.

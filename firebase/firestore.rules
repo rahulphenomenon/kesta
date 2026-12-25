@@ -24,9 +24,27 @@ service cloud.firestore {
       allow update: if isOwner(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profile', 'currentBlockId', 'updatedAt'])
         && request.resource.data.updatedAt == request.time
-        && (!('profile' in request.resource.data) || request.resource.data.profile is map)
-        && (!('currentBlockId' in request.resource.data) || request.resource.data.currentBlockId is string);
+        && (!('profile' in request.resource.data) || isProfile(request.resource.data.profile))
+        && (!('currentBlockId' in request.resource.data)
+          || (request.resource.data.currentBlockId is string && request.resource.data.currentBlockId.size() <= 40));
       allow delete: if isOwner(uid);
+
+      // What the app writes, and nothing else, so an account can't be used to store other data.
+      // A field added to one of these types in TrainingKit must be added here, and the rules
+      // deployed before the app ships (StoredShapeTests lists the same fields).
+      function isProfile(p) {
+        return p is map
+          && p.keys().hasOnly(['goal', 'eventDate', 'eventGoal', 'modes', 'current', 'birthYear', 'sex', 'weightKg', 'heightCm', 'hrMax', 'hrRest', 'availability', 'health'])
+          && p.get('eventGoal', '').size() <= 1000
+          && p.get('modes', []).size() <= 20;
+      }
+      function isBlock(b, blockId, revision) {
+        return b is map
+          && b.keys().hasOnly(['id', 'goal', 'startDate', 'level', 'startingFitness', 'targetVO2Max', 'weeks', 'revision', 'easyOnlyUntil'])
+          && b.id == blockId
+          && b.revision == revision
+          && b.get('weeks', []).size() <= 20;
+      }
 
       // users/{uid}/blocks/{blockId}: a training block with its profile, notes, authorship and
       // the last change the rules made. The app validates every session with TrainingRules
@@ -36,24 +54,35 @@ service cloud.firestore {
       function isValidBlock(blockId) {
         let data = request.resource.data;
         return data.keys().hasAll(['schemaVersion', 'updatedAt', 'revision', 'block', 'profile', 'notes'])
-          && data.keys().hasOnly(['schemaVersion', 'updatedAt', 'revision', 'block', 'profile', 'notes', 'authorship', 'lastAdjustment'])
+          && data.keys().hasOnly(['schemaVersion', 'updatedAt', 'revision', 'block', 'profile', 'notes', 'authorship', 'lastAdjustment', 'timeZone'])
           && data.schemaVersion == 2
           && data.updatedAt == request.time
           && data.revision is int
-          && data.block is map
-          && data.block.id == blockId
-          && data.block.revision == data.revision
-          && data.profile is map
-          && data.notes is list
-          && (!('authorship' in data) || data.authorship is map)
-          && (!('lastAdjustment' in data) || data.lastAdjustment is map);
+          && isBlock(data.block, blockId, data.revision)
+          && isProfile(data.profile)
+          && data.notes is list && data.notes.size() <= 20
+          && (!('timeZone' in data) || (data.timeZone is string && data.timeZone.size() <= 64))
+          && (!('authorship' in data) || (data.authorship is map
+            && data.authorship.keys().hasOnly(['source', 'reason', 'guidance', 'promptVersion'])
+            && data.authorship.get('reason', '').size() <= 4000))
+          && (!('lastAdjustment' in data) || (data.lastAdjustment is map
+            && data.lastAdjustment.keys().hasOnly(['kind', 'sessionID', 'sessionDate', 'rating'])));
+      }
+      // A block only moves forward. Sent again at the revision the account has, it must be the
+      // same block: two devices that both edited revision 5 offline can't swap their sixth
+      // revisions back and forth. An older app can't put a newer app's block back to its shape.
+      function isNewer() {
+        let next = request.resource.data;
+        return (!('revision' in resource.data)
+            || next.revision > resource.data.revision
+            || (next.revision == resource.data.revision && next.block == resource.data.block))
+          && next.schemaVersion >= resource.data.get('schemaVersion', 0);
       }
       match /blocks/{blockId} {
         allow read: if isOwner(uid);
         allow create: if isOwner(uid) && isValidBlock(blockId);
         // A block from before revisions were kept (schemaVersion 1) can be replaced.
-        allow update: if isOwner(uid) && isValidBlock(blockId)
-          && (!('revision' in resource.data) || request.resource.data.revision >= resource.data.revision);
+        allow update: if isOwner(uid) && isValidBlock(blockId) && isNewer();
         allow delete: if isOwner(uid);
       }
 
@@ -66,17 +95,32 @@ service cloud.firestore {
           && data.keys().hasAll(['schemaVersion', 'updatedAt', key])
           && data.schemaVersion == 1
           && data.updatedAt == request.time
-          && data[key] is map;
+          && data[key] is map
+          // Never back to an older app's shape.
+          && (resource == null || resource.data.get('schemaVersion', 0) <= 1);
+      }
+      function isFinishedSession(s, sessionId) {
+        return s.keys().hasOnly(['record', 'adjustment', 'note', 'noteSource'])
+          && s.get('note', '').size() <= 4000
+          && s.record is map
+          && s.record.keys().hasOnly(['id', 'plannedSessionID', 'archetype', 'mode', 'startedAt', 'endedAt', 'planned', 'steps', 'heartRate', 'heartRateProvenance', 'adaptations', 'endedEarly', 'rating', 'distanceMeters'])
+          && s.record.id == sessionId
+          && s.record.get('steps', []).size() <= 500
+          && s.record.get('adaptations', []).size() <= 500
+          // One reading every five seconds: about 14 hours.
+          && s.record.get('heartRate', []).size() <= 10000;
       }
       match /history/{sessionId} {
         allow read: if isOwner(uid);
         allow create, update: if isOwner(uid) && isItem('session')
-          && request.resource.data.session.record.id == sessionId;
+          && isFinishedSession(request.resource.data.session, sessionId);
         allow delete: if isOwner(uid);
       }
       match /fitness/{estimateId} {
         allow read: if isOwner(uid);
         allow create, update: if isOwner(uid) && isItem('estimate')
+          && estimateId.size() <= 80
+          && request.resource.data.estimate.keys().hasOnly(['vo2Max', 'source', 'measuredAt'])
           && request.resource.data.estimate.vo2Max is number
           && request.resource.data.estimate.vo2Max >= 10 && request.resource.data.estimate.vo2Max <= 100;
         allow delete: if isOwner(uid);
@@ -84,7 +128,9 @@ service cloud.firestore {
       match /workouts/{workoutId} {
         allow read, delete: if isOwner(uid);
         allow create, update: if isOwner(uid) && isItem('workout')
-          && request.resource.data.workout.id == workoutId;
+          && request.resource.data.workout.keys().hasOnly(['id', 'name', 'mode', 'warmUpMinutes', 'main', 'coolDownMinutes', 'updatedAt'])
+          && request.resource.data.workout.id == workoutId
+          && request.resource.data.workout.get('name', '').size() <= 200;
       }
 
       // users/{uid}/sessions/{id}: a workout finished on a linked SPECS Lens, imported by the
@@ -98,7 +144,7 @@ service cloud.firestore {
           && request.resource.data.schemaVersion == 1
           && request.resource.data.createdAt is timestamp
           && request.resource.data.origin == 'lens'
-          && request.resource.data.lensUid is string
+          && request.resource.data.lensUid is string && request.resource.data.lensUid.size() <= 128
           && request.resource.data.importedAt == request.time
           && isValidSession(request.resource.data.session)
           && (!('treadmill' in request.resource.data) || isValidReading(request.resource.data.treadmill))
@@ -197,7 +243,10 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time
           && isValidSession(request.resource.data.session)
           && (!('treadmill' in request.resource.data) || isValidReading(request.resource.data.treadmill));
-        allow read, delete: if isLensOwner(lensUid);
+        // Only what was finished since this account linked the glasses: a result an earlier owner
+        // never imported stays theirs. The new owner may still clear it away.
+        allow read: if isLensOwner(lensUid) && resource.data.createdAt >= get(lensDoc(lensUid)).data.linkedAt;
+        allow delete: if isLensOwner(lensUid);
         allow update: if false;
       }
     }

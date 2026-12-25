@@ -78,11 +78,22 @@ What the Simulator can't show. Run these with a release or TestFlight build.
 16. Leave Today open past midnight. Finish a block and start the next one.
 17. The largest text size on the smallest iPhone, and VoiceOver, through onboarding, a session, the paywall and Settings.
 
+**Updating in place**
+
+18. Install the App Store's current version, set it up, turn its reminders on and save a workout to Apple Health. Then install Kesta's TestFlight build over it, without deleting anything:
+    - Kai says it's a new version, then sets up a new plan;
+    - none of the earlier reminders is left (nothing shows on the next training day but Kesta's own);
+    - the earlier workout counts in Progress → Records;
+    - a choice not to share usage is still off in Settings.
+19. **A subscriber.** TestFlight purchases are in Apple's sandbox, so a real subscription doesn't show there. Subscribe in a TestFlight build of the earlier version, then update to Kesta's: Settings shows Kesta Pro without buying or restoring, and the fourth session starts.
+
 ## 2. Release to the App Store
+
+Kesta ships as an update to the App Store record that already exists, so its ratings and subscribers stay. The bundle ID, the subscription products and RevenueCat's app are that record's; Firebase and PostHog are new. The record's identity stays in `release.local`, never in git. Development builds keep `app.kesta.ios`, so they install next to the App Store app.
 
 ### One-time setup
 
-**Firebase, production.** Use a separate Firebase project for the App Store build, so testing never touches real athletes' data. Put it on the Blaze plan: the paid Gemini API terms are what the privacy policy promises (Google doesn't use the data to improve its products), and Blaze lets you set budget alerts. Then:
+**Firebase, production.** Create a new Firebase project for the App Store build, apart from the development one and from the one the App Store's current version uses. That version keeps running on iPhones that don't update, so leave its project and rules as they are. Put it on the Blaze plan: the paid Gemini API terms are what the privacy policy promises (Google doesn't use the data to improve its products), and Blaze lets you set budget alerts. Then:
 
 1. Register an iOS app with the App Store app's bundle ID, and download its `GoogleService-Info.plist`. Keep it outside the repo.
 2. Turn on Anonymous and Apple sign-in in Authentication. For Apple, add the Services ID, team ID and a Sign in with Apple key, so deleting an account also removes Kesta from the athlete's Apple Account. Turn on Crashlytics.
@@ -95,27 +106,30 @@ What the Simulator can't show. Run these with a release or TestFlight build.
 
 **RevenueCat.**
 
-1. Create a project with an App Store app for the bundle ID. Add an In-App Purchase key and an App Store Connect API key from App Store Connect.
-2. Add an entitlement with the identifier `premium`, exactly, and attach both products to it.
-3. Make an offering, set it as current, and give it an annual and a monthly package. The paywall reads prices and the trial from it.
-4. Turn on the PostHog integration, so revenue sits next to usage.
-5. Copy the public App Store key (`appl_…`).
+1. Use the project and App Store app that already sell this bundle ID's subscriptions. A new one wouldn't know the subscribers.
+2. Project settings → General → restore behavior: **Transfer to new App User ID**. Kesta's accounts are new, and this is what moves a subscription to them at the first launch. With "Keep with original App User ID", subscribers stay on their old account and Kesta can't confirm they've paid.
+3. Check that the entitlement `premium`, exactly, has both existing products attached.
+4. Check that the current offering has an annual and a monthly package with those products. The paywall reads prices and the trial from it. The App Store's current version may show the same offering, so changes reach it too.
+5. Point the PostHog integration at the new PostHog project, so revenue sits next to usage.
+6. Copy the public App Store key (`appl_…`).
 
-**PostHog.** Create a project and copy its key (`phc_…`). The host in `KestaKeys.plist` must match its region.
+**PostHog.** Create a new project, not the one the App Store's current version reports to, so no earlier identity on the iPhone carries over. Copy its key (`phc_…`). The host in `KestaKeys.plist` must match its region.
 
 **App Store Connect.**
 
-1. Business → accept the Paid Apps agreement, and add tax and bank details. Subscriptions don't load without them.
-2. Apps → + → New App: platform iOS, name Kesta, bundle ID `app.kesta.ios` (it's in the list once a release build has been archived), and any SKU, such as `kesta-ios`. Under User Access, choose Full Access.
-3. Make one subscription group, "Kesta Pro", with two products, `kesta_pro_annual` and `kesta_pro_monthly`, their prices, any free trial, and a review screenshot of the paywall. Submit them with the first build that has them.
-4. Certificates, Identifiers & Profiles → the app ID → turn on Sign in with Apple and HealthKit.
-5. Add the subtitle, description, keywords, screenshots and preview. `ios/Marketing` makes the art; capture the final screens first (its README says how). The icon comes from the build.
-6. Fill in the age rating questionnaire, and choose Health & Fitness as the category.
-7. Set the privacy policy URL to [`docs/PRIVACY.md`](PRIVACY.md) on GitHub. It resolves once the repo is public. Settings links to the same page through the `privacy_policy_url` Remote Config value, so it can move to a website later.
-8. Answer App Privacy to match [`PrivacyInfo.xcprivacy`](../ios/Kesta/Kesta/Resources/PrivacyInfo.xcprivacy):
+1. Business → check that the Paid Apps agreement, tax and bank details are still active.
+2. Apps → the existing app → + next to iOS App → a new version, higher than the one on sale. On App Information, change the name to Kesta. If the name is taken, this is where it shows, so try it early.
+3. Subscriptions → keep the group and both products, so nobody pays twice or gets a second trial. Change their display names, and the group's, to Kesta Pro. Product IDs can't change, and nobody sees them. (`kesta_pro_annual` and `kesta_pro_monthly` exist only in `Kesta.storekit`, for testing.)
+4. Certificates, Identifiers & Profiles → the existing app ID → check Sign in with Apple, HealthKit and App Attest. Xcode adds the widgets' ID the first time it archives.
+5. Pricing and Availability → last compatible version: decide whether iPhones that can't run iOS 27 may still download the version before.
+6. Add the subtitle, description, keywords, screenshots and preview. `ios/Marketing` makes the art; capture the final screens first (its README says how). The icon comes from the build.
+7. Fill in the age rating questionnaire, and choose Health & Fitness as the category.
+8. Set the privacy policy URL to [`docs/PRIVACY.md`](PRIVACY.md) on GitHub. It resolves once the repo is public. Settings links to the same page through the `privacy_policy_url` Remote Config value, so it can move to a website later.
+9. Answer App Privacy again to match [`PrivacyInfo.xcprivacy`](../ios/Kesta/Kesta/Resources/PrivacyInfo.xcprivacy):
    - collected: Health, Fitness, Other User Content, Purchase History, User ID, Product Interaction and Crash Data;
    - all linked to the user, none used for tracking. Product Interaction is for analytics; Purchase History and User ID are for app functionality and analytics; the rest are for app functionality.
-9. In the review notes, say:
+10. In "What's New", say what changes for people who already have the app: a new name and design, a new plan to set up, subscriptions that carry over, and workouts that stay in Apple Health. Leave "Reset rating" off.
+11. In the review notes, say:
    - there's no sign-in to use Kesta; linking an Apple Account is optional and in Settings;
    - the first three finished sessions are free, and Settings → Kesta Pro opens the paywall at any time;
    - a session runs start to finish without a heart-rate sensor, coached by effort. Live heart rate needs heart-rate AirPods or a Bluetooth strap;
@@ -124,9 +138,9 @@ What the Simulator can't show. Run these with a release or TestFlight build.
 
 **This Mac.** Copy `ios/Tools/release.local.example` to `ios/Tools/release.local` (git-ignored) and fill in:
 
-- the bundle ID, `app.kesta.ios`, the same as in the project;
+- the bundle ID of the App Store record;
 - your team ID;
-- the version;
+- the version, higher than the one on sale;
 - the path to the production `GoogleService-Info.plist`;
 - the path to the production `KestaKeys.plist`, made from `ios/Tools/KestaKeys.example.plist`.
 
@@ -144,7 +158,13 @@ The script:
 4. sends the crash symbols to Crashlytics;
 5. uploads the build to App Store Connect.
 
-Test the build in TestFlight, then submit it for review. To export an `.ipa` without uploading, use `--no-upload`.
+Test the build in TestFlight, then submit it for review. For the first one, choose a phased release over seven days: a problem reaches few people, and you can pause it. To export an `.ipa` without uploading, use `--no-upload`.
+
+### After the first release
+
+- Stop any push campaigns and server jobs that write to the earlier version's users. Kesta has no pushes.
+- Keep the earlier version's services running while people still use it.
+- Accounts made in the earlier version aren't in Kesta, so Kesta can't delete them. Answer deletion requests by hand, say so on the support page, and set a date to delete the old data.
 
 ### Controlling AI cost without an app update
 

@@ -1,3 +1,4 @@
+import Accessibility
 import CoachKit
 import CoreLocation
 import Foundation
@@ -29,6 +30,15 @@ final class LiveSessionModel {
         case none
     }
 
+    /// A stretch of the session Kesta didn't see.
+    struct UnseenTime: Equatable {
+        /// When Kesta last ran, on the clock and on the calendar.
+        var since: ContinuousClock.Instant
+        var stoppedAt: Date
+        /// How long it had been when Kesta came back.
+        var seconds: TimeInterval
+    }
+
     /// A change the coach just announced.
     struct Announcement: Equatable {
         var line: String
@@ -37,13 +47,28 @@ final class LiveSessionModel {
     }
 
     let session: PlannedSession
-    private(set) var engine: SessionEngine
+    /// The session itself. It moves ten times a second, so screens don't observe it: they follow
+    /// `stage`, `clock` and `stepProgress`, which change only when what they show does.
+    @ObservationIgnored private(set) var engine: SessionEngine {
+        didSet { publish() }
+    }
+    /// The steps, which one, paused or done.
+    private(set) var stage: SessionStage
+    /// The clock in whole seconds.
+    private(set) var clock: SessionClock
+    /// The share of the current step done, in steps too small to see.
+    private(set) var stepProgress: Double = 0
     private(set) var phase: Phase = .ready
     /// Set while handling a reply that skipped the current step by voice.
     @ObservationIgnored private var skippedByVoice = false
     private(set) var heartRate: Int?
     /// Seconds of the session with no heart-rate reading, to stop waiting for one that won't come.
-    private(set) var secondsWithoutReading: TimeInterval = 0
+    @ObservationIgnored private var secondsWithoutReading: TimeInterval = 0
+    /// Whether it's still worth showing that a reading is on its way.
+    private(set) var awaitsReading = true
+    /// Time that passed while iOS had Kesta stopped, waiting for the athlete to say what they
+    /// did in it. The session holds still until then.
+    private(set) var unseen: UnseenTime?
     private(set) var announcement: Announcement?
     private(set) var adaptations: [AdaptationRecord] = []
     /// Bumped on each haptic moment, for `.sensoryFeedback` triggers.
@@ -128,15 +153,24 @@ final class LiveSessionModel {
     let hrMax: Int
     /// Whether HRmax was measured. Otherwise it's the Tanaka estimate, and zones say so.
     let hrMaxIsMeasured: Bool
-    private var heart: DemoHeartRate
-    private var monitor: AdaptationMonitor
-    private var samples: [[Int]]
-    private var series: [Int] = []
-    private var sinceLastSample: TimeInterval = 0
+    @ObservationIgnored private var heart: DemoHeartRate
+    @ObservationIgnored private var monitor: AdaptationMonitor
+    /// Each step's heart rate, as totals.
+    @ObservationIgnored private var heartByStep: [HeartRateTally]
+    @ObservationIgnored private var series: [Int] = []
+    @ObservationIgnored private var sinceLastSample: TimeInterval = 0
     /// While true, events update state but nothing is spoken.
-    private var quiet = false
-    private var startedAt: Date?
-    private var endedAt: Date?
+    @ObservationIgnored private var quiet = false
+    @ObservationIgnored private var startedAt: Date?
+    @ObservationIgnored private var endedAt: Date?
+    /// The ID the finished session is saved under.
+    @ObservationIgnored private var recordID = UUID()
+    /// How long ago the last step ended, when time ran on past it.
+    @ObservationIgnored private var overshoot: TimeInterval = 0
+    @ObservationIgnored private let journal = SessionJournalWriter()
+    @ObservationIgnored private var journalRequests = 0
+    /// The step under way when a call or Siri took the audio.
+    @ObservationIgnored private var interruptedAtStep: Int?
     private let speed: Double
     private let coach: any Coach
     private let speaker = CueSpeaker()
@@ -167,8 +201,8 @@ final class LiveSessionModel {
     /// GPS for an outdoor session: distance, pace and the route.
     let route: RouteTracker?
     /// Metres covered in each step, by GPS.
-    private var stepDistances: [Double]
-    private var stepStartDistance: Double = 0
+    @ObservationIgnored private var stepDistances: [Double]
+    @ObservationIgnored private var stepStartDistance: Double = 0
     /// Seconds since the session was last written to the journal.
     @ObservationIgnored private var sinceJournal: TimeInterval = 0
     /// The step's time left at the last tick, to catch "ten seconds to the rep" and "one minute left".
@@ -180,7 +214,7 @@ final class LiveSessionModel {
     /// The step last announced, so catching up after a gap doesn't repeat it.
     @ObservationIgnored private var lastAnnounced: Int?
     /// The last measured reading and when it arrived. Older than `measuredFreshness`, it's stale.
-    private var measured: (bpm: Int, at: ContinuousClock.Instant)?
+    @ObservationIgnored private var measured: (bpm: Int, at: ContinuousClock.Instant)?
     private static let measuredFreshness: Duration = .seconds(15)
 
     init(session: PlannedSession, profile: AthleteProfile, coach: any Coach, health: HealthService? = nil, voice: CueVoice? = nil, audio: AudioGuidance = .guided, heartAlerts: Bool = true, context: SessionScript.Context = .none, simulatedHeartRate: Bool = false, speed: Double = 1, heartRunsHigh: Bool = false) {
@@ -192,19 +226,34 @@ final class LiveSessionModel {
         self.voice = voice
         self.speed = speed
         self.health = health
-        heartSource = simulatedHeartRate ? .demo : (health?.access == .asked ? .health : .none)
+        heartSource = simulatedHeartRate ? .demo : (health?.canSaveWorkouts == true ? .health : .none)
         let engine = SessionEngine(structure: session.structure)
         self.engine = engine
+        stage = SessionStage(engine)
+        clock = SessionClock(engine)
         let hrMax = profile.hrMax?.value ?? Formulas.tanakaHRMax(age: profile.age(on: .now))
         self.hrMax = hrMax
         hrMaxIsMeasured = profile.hrMax.map { if case .measured = $0.provenance { true } else { false } } ?? false
         heart = DemoHeartRate(hrMax: hrMax, runsHigh: heartRunsHigh)
         monitor = AdaptationMonitor(hrMax: hrMax)
-        samples = Array(repeating: [], count: engine.steps.count)
+        heartByStep = Array(repeating: HeartRateTally(), count: engine.steps.count)
         stepDistances = Array(repeating: 0, count: engine.steps.count)
         plannedIndex = Array(engine.steps.indices)
         route = session.mode.usesGPS ? RouteTracker() : nil
         liveActivity = SessionActivityController(speed: speed)
+        speaker.audio.onInterruption = { [weak self] in self?.audioInterrupted() }
+        speaker.audio.onRecovery = { [weak self] in self?.audioRecovered() }
+    }
+
+    /// Passes on what the screen shows, only when it changed.
+    private func publish() {
+        let stage = SessionStage(engine)
+        if stage != self.stage { self.stage = stage }
+        let clock = SessionClock(engine)
+        if clock != self.clock { self.clock = clock }
+        // A five-hundredth of the step is under a point on any iPhone.
+        let progress = (engine.stepProgress * 500).rounded() / 500
+        if progress != stepProgress { stepProgress = progress }
     }
 
     // MARK: - Controls
@@ -274,6 +323,8 @@ final class LiveSessionModel {
         speaker.use(coachVoice: voice)
         usesCoachVoice = speaker.usesCoachVoice
         speaker.activate()
+        // Held from the first count, in case the phone is locked before the first step.
+        speaker.audio.staysAwake = true
         // Load the on-device model now, so a mid-session line comes back quickly.
         Task { [coach] in await coach.prewarm() }
         startRecording()
@@ -295,7 +346,47 @@ final class LiveSessionModel {
         guard case .countdown = phase else { return }
         loop?.cancel()
         discardWorkout()
+        speaker.deactivate()
         phase = .ready
+    }
+
+    /// The session's screen is gone: nothing keeps running or holds the audio.
+    func close() {
+        loop?.cancel()
+        route?.stop()
+        speaker.deactivate()
+    }
+
+    // MARK: - Audio
+
+    /// Plays silence between cues while nothing else is sure to keep Kesta running with the phone
+    /// locked. GPS outdoors is: its background mode is made for it. An Apple Health workout isn't
+    /// documented to be on iPhone, so it doesn't count.
+    private func updateStaysAwake() {
+        let runs = switch phase {
+        case .countdown: true
+        case .running: !engine.isPaused
+        case .ready, .finished: false
+        }
+        speaker.audio.staysAwake = runs && route?.holdsAppAwake != true
+    }
+
+    /// A call, an alarm or Siri took the audio. The clock keeps going, as the athlete does.
+    private func audioInterrupted() {
+        interruptedAtStep = engine.index
+        speaker.interrupt()
+        // The microphone went with it.
+        if coachTalk == .listening {
+            endListening()
+            compose(note: .unavailable(.audioUnavailable))
+        }
+    }
+
+    /// The audio is back: say where the session is now, if it moved on meanwhile.
+    private func audioRecovered() {
+        defer { interruptedAtStep = nil }
+        guard phase == .running, !engine.isPaused, let step = interruptedAtStep, step != engine.index else { return }
+        announce(step: engine.index)
     }
 
     // MARK: - Apple Health
@@ -304,7 +395,20 @@ final class LiveSessionModel {
     func connectHealth() async {
         guard let health, heartSource == .none else { return }
         await health.requestAccess()
-        if health.access == .asked { heartSource = .health }
+        updateHeartSource()
+    }
+
+    /// Checks again what Apple Health allows: on the start screen, and on coming back to it from
+    /// Settings.
+    func refreshHealth() async {
+        guard phase == .ready, let health else { return }
+        await health.refreshAccess()
+        updateHeartSource()
+    }
+
+    private func updateHeartSource() {
+        guard phase == .ready, heartSource != .demo else { return }
+        heartSource = health?.canSaveWorkouts == true ? .health : .none
     }
 
     /// Starts an Apple Health workout: it supplies measured heart rate when heart-rate AirPods or a Bluetooth strap
@@ -312,28 +416,59 @@ final class LiveSessionModel {
     /// Demo heart rate is never written to Health.
     private func startRecording(recovered: HKWorkoutSession? = nil) {
         // Only real sessions at real speed are recorded: a demo never reaches Apple Health.
-        guard heartSource == .health, speed == 1, let health, health.canSaveWorkouts || health.access == .asked, recorder == nil,
-              let recorder = recovered.map({ WorkoutRecorder(recovering: $0, store: health.store, mode: session.mode) })
-                ?? (try? WorkoutRecorder(store: health.store, mode: session.mode))
-        else { return }
+        guard heartSource == .health, speed == 1, let health, recorder == nil else { return }
+        guard let recorder = recovered.map({ WorkoutRecorder(recovering: $0, store: health.store, mode: session.mode) })
+            ?? (try? WorkoutRecorder(store: health.store, mode: session.mode))
+        else {
+            workoutStopped()
+            return
+        }
         self.recorder = recorder
         healthWorkout = .recording
         Task { [weak self] in
             do {
                 // A recovered workout is already collecting.
                 if recovered == nil { try await recorder.start() }
+                // Picked up paused: the workout waits too.
+                guard let self, self.recorder === recorder, self.phase == .running, self.engine.isPaused else { return }
+                recorder.pauseIfRunning()
             } catch {
                 recorder.discard()
                 // Only touch state if this is still the session's recorder.
                 guard let self, self.recorder === recorder else { return }
                 self.recorder = nil
-                self.healthWorkout = .none
+                self.workoutStopped()
             }
         }
         listening = Task { [weak self] in
-            for await bpm in recorder.heartRates {
-                self?.measured = (bpm, ContinuousClock.now)
+            for await event in recorder.events {
+                guard let self, self.recorder === recorder else { return }
+                switch event {
+                case .heartRate(let bpm): self.measured = (bpm, ContinuousClock.now)
+                case .stopped: self.workoutStopped()
+                }
             }
+        }
+    }
+
+    /// Apple Health couldn't record, or stopped recording. The session carries on by feel, says
+    /// so once, and keeps itself running with the phone locked.
+    private func workoutStopped() {
+        guard healthWorkout != .failed else { return }
+        healthWorkout = .failed
+        heartSource = .none
+        measured = nil
+        guard phase != .finished else { return }
+        updateStaysAwake()
+        show(Announcement(line: String(localized: "Apple Health isn't recording this session. It's still saved in Kesta, so go by feel."), source: nil))
+    }
+
+    /// Shows a line long enough to read at a glance, then gives the screen back.
+    private func show(_ shown: Announcement) {
+        announcement = shown
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            if self?.announcement == shown { self?.announcement = nil }
         }
     }
 
@@ -370,7 +505,12 @@ final class LiveSessionModel {
     func togglePause() {
         guard phase == .running else { return }
         if engine.isPaused {
+            // Resuming after unseen time picks up where Kesta stopped.
+            unseen = nil
+            // If a call ended without word from the system, asking to resume brings cues back.
+            speaker.audio.recover()
             engine.resume()
+            updateStaysAwake()
             recorder?.resume()
             route?.isPaused = false
             liveActivity.update(engine)
@@ -378,6 +518,7 @@ final class LiveSessionModel {
             speaker.say(String(localized: "Resumed"), urgent: true)
         } else {
             engine.pause()
+            updateStaysAwake()
             recorder?.pause()
             route?.isPaused = true
             liveActivity.update(engine)
@@ -387,7 +528,7 @@ final class LiveSessionModel {
     }
 
     func skip() {
-        guard phase == .running else { return }
+        guard phase == .running, unseen == nil else { return }
         let finishing = engine.current
         handle(engine.skip(), finishing: finishing)
     }
@@ -396,7 +537,37 @@ final class LiveSessionModel {
         guard phase != .finished else { return }
         loop?.cancel()
         _ = engine.finish()
-        finish()
+        // Ending from unseen time ends where Kesta last ran.
+        finish(at: unseen?.stoppedAt ?? .now)
+    }
+
+    // MARK: - Unseen time
+
+    /// Holds the session where Kesta last ran until the athlete says what they did since.
+    private func holdForUnseen(since: ContinuousClock.Instant, seconds: TimeInterval) {
+        closeCoach()
+        engine.pause()
+        recorder?.pause()
+        route?.isPaused = true
+        unseen = UnseenTime(since: since, stoppedAt: .now.addingTimeInterval(-seconds), seconds: seconds)
+        updateStaysAwake()
+        liveActivity.update(engine)
+        saveJournal()
+        haptics.play(.alert)
+    }
+
+    /// The athlete kept going, so the session catches up to now on their word.
+    func keptGoing() {
+        guard phase == .running, let unseen else { return }
+        self.unseen = nil
+        engine.resume()
+        recorder?.resume()
+        route?.isPaused = false
+        updateStaysAwake()
+        catchUp(by: (ContinuousClock.now - unseen.since) / .seconds(1))
+        guard phase == .running else { return }
+        liveActivity.update(engine)
+        saveJournal()
     }
 
     // MARK: - The record
@@ -407,19 +578,20 @@ final class LiveSessionModel {
             let spent = Int(engine.spent[index].rounded())
             // Steps never reached aren't part of what was done.
             guard index <= engine.index || spent > 0 else { return nil }
-            let readings = samples[index]
+            let heart = heartByStep[safe: index]
             return StepResult(
                 role: engine.steps[index].role,
                 effort: engine.steps[index].effort,
                 plannedSeconds: planned[safe: plannedIndex[safe: index] ?? index]?.seconds ?? engine.steps[index].seconds,
                 actualSeconds: spent,
                 skipped: engine.skipped[index],
-                averageHeartRate: readings.isEmpty ? nil : readings.reduce(0, +) / readings.count,
-                peakHeartRate: readings.max(),
+                averageHeartRate: heart?.average,
+                peakHeartRate: heart?.peak,
                 distanceMeters: measuredDistance ? stepDistances[index] : nil
             )
         }
         return SessionRecord(
+            id: recordID,
             plannedSessionID: session.id,
             archetype: session.archetype,
             mode: session.mode,
@@ -469,18 +641,30 @@ final class LiveSessionModel {
             let now = clock.now
             let elapsed = (now - last) / .seconds(1)
             last = now
-            // After a gap (the app was in the background), catch up quietly and announce only
-            // where the athlete is now, instead of replaying every cue at once.
-            let catchingUp = elapsed > 2
-            if catchingUp { quiet = true }
-            tick(by: elapsed * speed)
-            if catchingUp {
-                quiet = false
-                if phase == .running, lastAnnounced != engine.index { announce(step: engine.index) }
+            // iOS stopped Kesta for a while. A step may have come and gone unseen, so the athlete
+            // says whether they did it; a short gap inside a step just catches up.
+            if elapsed > 2, engine.asksAboutUnseen(elapsed * speed) {
+                holdForUnseen(since: now - .seconds(elapsed), seconds: elapsed)
+            } else if elapsed > 2 {
+                catchUp(by: elapsed)
+            } else {
+                tick(by: elapsed * speed)
             }
+            updateStaysAwake()
+            // Paused, nothing changes, so there's nothing new to save.
+            guard !engine.isPaused else { continue }
             sinceJournal += elapsed
             if sinceJournal >= 10, phase == .running { saveJournal() }
         }
+    }
+
+    /// Moves on after a gap, quietly, and announces only where the athlete is now, instead of
+    /// replaying every cue at once.
+    private func catchUp(by elapsed: TimeInterval) {
+        quiet = true
+        tick(by: elapsed * speed)
+        quiet = false
+        if phase == .running, !engine.isPaused, lastAnnounced != engine.index { announce(step: engine.index) }
     }
 
     private func tick(by seconds: TimeInterval) {
@@ -491,8 +675,9 @@ final class LiveSessionModel {
             left -= chunk
             let index = engine.index
             if let reading = currentReading(step: step, chunk: chunk, index: index) {
-                heartRate = reading
-                samples[index].append(reading)
+                if heartRate != reading { heartRate = reading }
+                if !awaitsReading { awaitsReading = true }
+                if heartByStep.indices.contains(index) { heartByStep[index].add(reading, for: chunk) }
                 sinceLastSample += chunk
                 if sinceLastSample >= 5 {
                     series.append(reading)
@@ -504,10 +689,18 @@ final class LiveSessionModel {
                     checkHeartRate(reading, step: step, chunk: chunk)
                 }
             } else {
-                heartRate = nil
+                if heartRate != nil { heartRate = nil }
+                monitor.readingLost()
                 secondsWithoutReading += chunk
+                if awaitsReading, secondsWithoutReading >= 60 { awaitsReading = false }
             }
-            handle(engine.advance(by: chunk), finishing: step)
+            let before = engine.elapsed
+            let events = engine.advance(by: chunk)
+            if engine.isFinished {
+                // Time left over after the last step, so the end is when it really ended.
+                overshoot = max(0, chunk - (engine.elapsed - before) + left) / speed
+            }
+            handle(events, finishing: step)
             completeDistanceStep()
             if !quiet { guidedMoments() }
         }
@@ -610,7 +803,8 @@ final class LiveSessionModel {
                 liveActivity.update(engine)
                 saveJournal()
                 stepTick += 1
-                if let step, let trigger = monitor.recoveryEnded(step) {
+                // A recovery that was skipped never had the chance to bring heart rate down.
+                if let step, engine.skipped[safe: index - 1] != true, let trigger = monitor.recoveryEnded(step) {
                     adapt(trigger, change: AdaptationMonitor.change(for: trigger))
                 }
                 if !quiet {
@@ -630,7 +824,7 @@ final class LiveSessionModel {
                     cue(audio == .guided ? SessionScript.halfway : String(localized: "Halfway."))
                 }
             case .finished:
-                finish()
+                finish(at: .now.addingTimeInterval(-overshoot))
             }
         }
     }
@@ -647,6 +841,7 @@ final class LiveSessionModel {
         answering = false
         giveBackAudio()
         phase = .finished
+        unseen = nil
         stepTick += 1
         endedAt = end
         closeStepDistance(min(engine.index, stepDistances.count - 1))
@@ -661,10 +856,8 @@ final class LiveSessionModel {
             let done = reps.filter { $0 <= engine.index && !engine.skipped[$0] && engine.spent[$0] > 0 }.count
             cue(audio == .guided ? SessionScript.finished(completed: done, planned: reps.count) : String(localized: "That's the session done."), urgent: true)
         }
-        Task { [speaker] in
-            try? await Task.sleep(for: .seconds(3))
-            speaker.deactivate()
-        }
+        // The closing line is said in full before music comes back up.
+        Task { [speaker] in await speaker.deactivateWhenQuiet() }
     }
 
     private func adapt(_ trigger: AdaptationTrigger, change: AdaptationChange) {
@@ -701,7 +894,7 @@ final class LiveSessionModel {
         if adapted.count != engine.steps.count {
             // Steps were dropped: the per-step records follow the steps that are left.
             let kept = engine.originalIndices(of: adapted)
-            samples = kept.map { samples[safe: $0] ?? [] }
+            heartByStep = kept.map { heartByStep[safe: $0] ?? HeartRateTally() }
             stepDistances = kept.map { stepDistances[safe: $0] ?? 0 }
             plannedIndex = kept.map { plannedIndex[safe: $0] ?? $0 }
         }
@@ -727,7 +920,7 @@ final class LiveSessionModel {
     /// answered. Without a microphone, the panel opens for a quick reply or typing instead.
     /// The session clock keeps running throughout.
     func openCoach() {
-        guard phase == .running else { return }
+        guard phase == .running, unseen == nil else { return }
         // Make sure the on-device model is loaded while the athlete speaks.
         Task { [coach] in await coach.prewarm() }
         switch coachTalk {
@@ -742,7 +935,7 @@ final class LiveSessionModel {
         replyCollapse?.cancel()
         takeAudio()
         guard let speech else {
-            coachTalk = .composing(note: .unavailable(.unsupported))
+            compose(note: .unavailable(.unsupported))
             return
         }
         coachTalk = .listening
@@ -753,11 +946,11 @@ final class LiveSessionModel {
                 if self.coachTalk == .listening, speech.state == .listening {
                     self.watchTurn()
                 } else if self.coachTalk == .listening {
-                    self.coachTalk = .composing(note: nil)
+                    self.compose(note: nil)
                 }
             } catch {
                 guard let self, self.coachTalk == .listening else { return }
-                self.coachTalk = .composing(note: .unavailable(error as? SpeechInput.Problem ?? .audioUnavailable))
+                self.compose(note: .unavailable(error as? SpeechInput.Problem ?? .audioUnavailable))
             }
         }
     }
@@ -767,13 +960,23 @@ final class LiveSessionModel {
         guard coachTalk == .listening, let speech else { return }
         turnWatch?.cancel()
         let heard = speech.transcript
-        coachTalk = heard.isEmpty ? .composing(note: .heardNothing) : .thinking(said: heard)
+        guard !heard.isEmpty else {
+            endListening()
+            compose(note: .heardNothing)
+            return
+        }
+        coachTalk = .thinking(said: heard)
         Task { [weak self] in
             // Music stays paused: the coach answers first.
             let text = await speech.stop(releasingAudio: false)
-            guard let self, case .thinking = self.coachTalk else { return }
+            guard let self else { return }
+            guard case .thinking = self.coachTalk else {
+                // Closed before it was sent, so no reply is coming to give the audio back.
+                if self.coachTalk == .idle, !self.answering { self.giveBackAudio() }
+                return
+            }
             if text.isEmpty {
-                self.coachTalk = .composing(note: .heardNothing)
+                self.compose(note: .heardNothing)
             } else {
                 self.tellCoach(text)
             }
@@ -784,7 +987,14 @@ final class LiveSessionModel {
     func stopListening() {
         guard coachTalk == .listening else { return }
         endListening()
-        coachTalk = .composing(note: nil)
+        compose(note: nil)
+    }
+
+    /// Opens the panel for a quick reply or typing. Nobody is speaking, so cues and music carry
+    /// on underneath: a panel left open, or opened by a pocket, never silences the session.
+    private func compose(note: ComposeNote?) {
+        coachTalk = .composing(note: note)
+        giveBackAudio()
     }
 
     /// Closes the panel. A reply already on its way still arrives, is said, and then the audio
@@ -816,7 +1026,8 @@ final class LiveSessionModel {
         )
         talking?.cancel()
         answering = true
-        // "Skip this" or "I'm done" needs no model: act now, while the athlete is still moving.
+        // Danger, pain, "skip this" and "I'm done" need no model: act now, while the athlete is
+        // still moving.
         if let immediate = MidSessionResponse.immediate(for: request) {
             coachReplied(said: said, result: CoachResult(value: immediate, source: .rules, task: .midSession, promptVersion: 0, attempts: []), askedAt: request.currentIndex)
             return
@@ -843,39 +1054,29 @@ final class LiveSessionModel {
         case .skipStep?:
             if phase == .running, engine.index == askedAt, let current = engine.current {
                 skippedByVoice = true
-                // Quietly: the coach's reply says it, then the next step's cues carry on.
-                quiet = true
-                handle(engine.skip(), finishing: current)
-                quiet = false
-                lastAnnounced = engine.index
-                playStepHaptic()
-                transcript = audio == .guided ? SessionScript.stepStarts(at: engine.index, in: engine.steps).map { Transcript(line: $0) } : nil
+                moveOnQuietly(from: current)
             }
-        case nil:
+        case .pause?, nil:
             break
         }
         var applied: AdaptationChange?
         defer { skippedByVoice = false }
         // The rules allowed the change for the session as it was asked about; the session kept
-        // running meanwhile, so it must still apply now. Pain and feeling unwell apply past the
-        // adaptation limit.
+        // running meanwhile, so it must still apply now. Pain and feeling unwell always apply and
+        // are always recorded, past the adaptation limit and on the last step too.
         if let change = response.change, let trigger = response.trigger,
-           trigger == .pain || trigger == .unwell || monitor.canAdapt,
-           TrainingRules.changes(change, steps: engine.steps, after: engine.index),
+           trigger == .pain || trigger == .unwell
+           || (monitor.canAdapt && TrainingRules.changes(change, steps: engine.steps, after: engine.index)),
            commit(trigger, change: change, line: response.line) != nil {
             applied = change
-            if change == .coolDownNow, let current = engine.current, current.role == .work || current.role == .recovery,
+            if change == .coolDownNow, let current = engine.current, current.role != .coolDown,
                engine.next?.role == .coolDown {
-                // Straight into the cool-down. Quietly: the coach's reply says it.
-                quiet = true
-                handle(engine.skip(), finishing: current)
-                quiet = false
-                lastAnnounced = engine.index
-                playStepHaptic()
-                // The card shows the cool-down's words; the old step's no longer apply.
-                transcript = audio == .guided ? SessionScript.stepStarts(at: engine.index, in: engine.steps).map { Transcript(line: $0) } : nil
+                // Straight into the cool-down, whatever step this was.
+                moveOnQuietly(from: current)
             }
         }
+        let pauses = response.action == .pause
+        if pauses { pauseForSafety() }
         let exchange = CoachExchange(said: said, reply: response.line, source: result.source, change: applied, skipped: skippedByVoice)
         exchanges.append(exchange)
         if exchanges.count > 8 { exchanges.removeFirst() }
@@ -883,7 +1084,13 @@ final class LiveSessionModel {
         phrasing?.cancel()
         let shown = Announcement(line: response.line, source: result.source)
         announcement = shown
-        if case .thinking = coachTalk { coachTalk = .replied(exchange) }
+        if pauses {
+            // The panel closes, so the athlete sees what to do next to Resume and End.
+            coachTalk = .idle
+            AccessibilityNotification.Announcement(String(localized: "Coach: \(response.line)")).post()
+        } else if case .thinking = coachTalk {
+            coachTalk = .replied(exchange)
+        }
         speakReply(response.line)
 
         replyCollapse = Task { [weak self] in
@@ -893,8 +1100,35 @@ final class LiveSessionModel {
         }
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(20))
+            // Advice to stop stays up for as long as the session is paused on it.
+            while pauses, let self, self.announcement == shown, self.engine.isPaused {
+                try? await Task.sleep(for: .seconds(1))
+            }
             if self?.announcement == shown { self?.announcement = nil }
         }
+    }
+
+    /// Starts the next step without its cues: the coach's reply says it. The card shows the new
+    /// step's words, since the old step's no longer apply.
+    private func moveOnQuietly(from current: SessionStep) {
+        quiet = true
+        handle(engine.skip(), finishing: current)
+        quiet = false
+        lastAnnounced = engine.index
+        playStepHaptic()
+        transcript = audio == .guided ? SessionScript.stepStarts(at: engine.index, in: engine.steps).map { Transcript(line: $0) } : nil
+    }
+
+    /// Pauses because the athlete feels unwell or hurt. Says nothing itself: the coach's reply
+    /// tells them to stop.
+    private func pauseForSafety() {
+        guard phase == .running, !engine.isPaused else { return }
+        engine.pause()
+        updateStaysAwake()
+        recorder?.pause()
+        route?.isPaused = true
+        liveActivity.update(engine)
+        saveJournal()
     }
 
     /// Says the coach's reply with music still paused: in the coach's own voice when the session
@@ -942,10 +1176,15 @@ final class LiveSessionModel {
                     self.sendSpeech()
                     return
                 }
-                if ContinuousClock.now - started >= Self.longestTurn {
+                if speech.lostMicrophone, speech.transcript.isEmpty {
+                    self.endListening()
+                    self.compose(note: .unavailable(.audioUnavailable))
+                    return
+                }
+                if speech.lostMicrophone || ContinuousClock.now - started >= Self.longestTurn {
                     if speech.transcript.isEmpty {
                         self.endListening()
-                        self.coachTalk = .composing(note: .heardNothing)
+                        self.compose(note: .heardNothing)
                     } else {
                         self.sendSpeech()
                     }
@@ -955,7 +1194,7 @@ final class LiveSessionModel {
         }
     }
 
-    /// Stops the microphone, keeping music paused while the panel is open.
+    /// Stops the microphone. Music stays paused until `giveBackAudio()`.
     private func endListening() {
         turnWatch?.cancel()
         guard let speech, coachTalk == .listening || speech.state != .idle else { return }
@@ -964,7 +1203,8 @@ final class LiveSessionModel {
 
     /// Stops cues and pauses other apps' audio while the athlete talks to the coach.
     private func takeAudio() {
-        guard !holdsAudio else { return }
+        // Also when it's already held: a reply still being said lets cues through again, and
+        // they mustn't be spoken into the microphone.
         holdsAudio = true
         speaker.takeOver()
     }
@@ -988,26 +1228,32 @@ final class LiveSessionModel {
         guard let startedAt else { return }
         sinceJournal = 0
         let source: SessionJournal.HeartSource = switch heartSource { case .demo: .demo; case .health: .health; case .none: .none }
-        SessionJournal(
+        let journal = SessionJournal(
             session: session,
             engine: engine,
             monitor: monitor,
-            samples: samples,
+            heart: heartByStep,
             series: series,
             adaptations: adaptations,
             stepDistances: stepDistances,
+            stepStartDistance: stepStartDistance,
+            plannedIndex: plannedIndex,
+            recordID: recordID,
             route: route?.route.map(SessionJournal.RoutePoint.init) ?? [],
             distance: route?.distance ?? 0,
             heartSource: source,
             startedAt: startedAt,
             savedAt: .now,
             isFinished: finished
-        ).save()
+        )
+        journalRequests += 1
+        Task { [writer = self.journal, request = journalRequests] in await writer.save(journal, request: request) }
     }
 
     /// The session is kept or thrown away: nothing is left to pick up.
     func clearJournal() {
-        SessionJournal.clear()
+        journalRequests += 1
+        Task { [journal, request = journalRequests] in await journal.clear(request: request) }
     }
 
     /// Restores a session from its journal. `resume` picks it up paused where it stopped;
@@ -1015,19 +1261,24 @@ final class LiveSessionModel {
     func restore(_ journal: SessionJournal, resume: Bool) async {
         engine = journal.engine
         monitor = journal.monitor
-        samples = journal.samples
+        heartByStep = journal.heart
         series = journal.series
         adaptations = journal.adaptations
         stepDistances = journal.stepDistances
-        plannedIndex = Array(engine.steps.indices)
+        plannedIndex = journal.plannedIndex
+        recordID = journal.recordID
         startedAt = journal.startedAt
         heartSource = switch journal.heartSource { case .demo: .demo; case .health: .health; case .none: .none }
         route?.restore(journal.route.map(\.location), distance: journal.distance)
-        stepStartDistance = journal.distance - (stepDistances[safe: engine.index] ?? 0)
+        stepStartDistance = journal.stepStartDistance
+        // At launch Kesta may not know yet what Apple Health allows.
+        await health?.refreshAccess()
         let recovered = await health?.recoverWorkout()
+        if heartSource == .health, health?.canSaveWorkouts != true { heartSource = .none }
+        if let recovered, heartSource != .health { health?.abandon(recovered) }
         guard resume, !journal.isFinished else {
             // The workout Kesta was recording ends where the session did.
-            if let recovered { startRecording(recovered: recovered) }
+            if let recovered, heartSource == .health { startRecording(recovered: recovered) }
             quiet = true
             if !engine.isFinished { _ = engine.finish() }
             phase = .running
@@ -1040,11 +1291,11 @@ final class LiveSessionModel {
         speaker.use(coachVoice: voice)
         usesCoachVoice = speaker.usesCoachVoice
         speaker.activate()
-        startRecording(recovered: recovered)
-        recorder?.pause()
+        phase = .running
+        // Joins the workout as paused as the session is.
+        startRecording(recovered: heartSource == .health ? recovered : nil)
         route?.startRecording()
         route?.isPaused = true
-        phase = .running
         liveActivity.start(session: session, engine: engine)
         stepTick += 1
         saveJournal()

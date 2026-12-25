@@ -13,11 +13,13 @@ struct KestaWidgets: WidgetBundle {
 struct SessionLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SessionActivityAttributes.self) { context in
-            LockScreenView(attributes: context.attributes, state: context.state)
+            LockScreenView(attributes: context.attributes, state: context.state, isStale: context.isStale)
                 .activityBackgroundTint(Color.ground)
                 .activitySystemActionForegroundColor(Color.ink)
         } dynamicIsland: { context in
             let state = context.state
+            // Kesta stopped updating: what's shown was true, but the step may be over.
+            let isStale = context.isStale && !state.isPaused && !state.isFinished
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -35,7 +37,7 @@ struct SessionLiveActivity: Widget {
                     .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    StepClock(state: state)
+                    StepClock(state: state, isStale: isStale)
                         .font(.system(size: 36, weight: .light, design: .monospaced))
                         .foregroundStyle(state.isPaused ? Color.inkMuted : Color.ink)
                         .multilineTextAlignment(.trailing)
@@ -48,7 +50,7 @@ struct SessionLiveActivity: Widget {
                     VStack(alignment: .leading, spacing: 8) {
                         StepStrip(bars: state.bars, current: state.current, isFinished: state.isFinished, isPaused: state.isPaused)
                             .frame(height: 16)
-                        NextLine(state: state)
+                        NextLine(state: state, isStale: isStale)
                     }
                     .padding(.horizontal, 4)
                 }
@@ -60,13 +62,13 @@ struct SessionLiveActivity: Widget {
                     .minimumScaleFactor(0.7)
                     .padding(.leading, 2)
             } compactTrailing: {
-                StepClock(state: state)
+                StepClock(state: state, isStale: isStale)
                     .font(.system(.body, design: .monospaced))
                     .foregroundStyle(state.isPaused ? Color.inkMuted : Color.ink)
                     .multilineTextAlignment(.trailing)
                     .frame(maxWidth: 52, alignment: .trailing)
             } minimal: {
-                if let end = state.stepEnd, !state.isPaused, !state.isFinished {
+                if let end = state.stepEnd, !state.isPaused, !state.isFinished, !isStale {
                     ProgressView(timerInterval: state.stepStart...end, countsDown: true) {
                         EmptyView()
                     } currentValueLabel: {
@@ -75,7 +77,7 @@ struct SessionLiveActivity: Widget {
                     .progressViewStyle(.circular)
                     .tint(state.isWork ? Color.signal : Color.ink)
                 } else {
-                    Image(systemName: state.isPaused ? "pause.fill" : "checkmark")
+                    Image(systemName: isStale ? "arrow.up.forward.app" : state.isPaused ? "pause.fill" : "checkmark")
                         .foregroundStyle(Color.ink)
                 }
             }
@@ -87,8 +89,10 @@ struct SessionLiveActivity: Widget {
 private struct LockScreenView: View {
     let attributes: SessionActivityAttributes
     let state: SessionActivityAttributes.ContentState
+    let isStale: Bool
 
     var body: some View {
+        let isStale = self.isStale && !state.isPaused && !state.isFinished
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -105,7 +109,7 @@ private struct LockScreenView: View {
                 }
                 Spacer(minLength: 8)
                 if !state.isFinished {
-                    StepClock(state: state)
+                    StepClock(state: state, isStale: isStale)
                         .font(.system(size: 48, weight: .light, design: .monospaced))
                         .foregroundStyle(state.isPaused ? Color.inkMuted : Color.ink)
                         .multilineTextAlignment(.trailing)
@@ -117,7 +121,7 @@ private struct LockScreenView: View {
             StepStrip(bars: state.bars, current: state.current, isFinished: state.isFinished, isPaused: state.isPaused)
                 .frame(height: 22)
             HStack(alignment: .firstTextBaseline) {
-                NextLine(state: state)
+                NextLine(state: state, isStale: isStale)
                 Spacer(minLength: 8)
                 Text(attributes.title)
                     .font(.system(.caption, design: .monospaced))
@@ -131,12 +135,16 @@ private struct LockScreenView: View {
 }
 
 /// The time left in a timed step, or the time so far in a step the athlete ends. The system
-/// keeps it running between updates.
+/// keeps it running between updates. Once Kesta stops updating it, no time is shown.
 private struct StepClock: View {
     let state: SessionActivityAttributes.ContentState
+    let isStale: Bool
 
     var body: some View {
-        if let paused = state.pausedSeconds {
+        if isStale {
+            Text(verbatim: "--:--")
+                .accessibilityLabel(Text("Time unknown"))
+        } else if let paused = state.pausedSeconds {
             Text(Duration.seconds(paused), format: .time(pattern: .minuteSecond))
         } else if state.isFinished {
             Text("Done")
@@ -150,10 +158,14 @@ private struct StepClock: View {
 
 private struct NextLine: View {
     let state: SessionActivityAttributes.ContentState
+    let isStale: Bool
 
     var body: some View {
         Group {
-            if state.isPaused {
+            if isStale {
+                Text("Open Kesta to continue")
+                    .foregroundStyle(Color.ink)
+            } else if state.isPaused {
                 Text("Paused")
                     .foregroundStyle(Color.ink)
             } else if let next = state.next {

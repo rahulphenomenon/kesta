@@ -12,6 +12,13 @@ import TrainingKit
 final class SessionActivityController {
     /// The running activity's ID. `Activity` isn't `Sendable`, so each change looks it up.
     private var activityID: String?
+    /// The last change sent, so changes land in the order they were made.
+    private var lastChange: Task<Void, Never>?
+    /// Every activity this launch of Kesta started, so clearing leftovers never ends one of them.
+    private static var startedHere: Set<String> = []
+    /// How long past a step's end the activity still counts as up to date. Later than that, Kesta
+    /// isn't running and the card says so.
+    private static let staleAfter: TimeInterval = 15
     /// The demo speed, so the clock on the Lock Screen matches the session's.
     private let speed: Double
     private let logger = Logger(subsystem: "app.kesta", category: "LiveActivity")
@@ -20,10 +27,12 @@ final class SessionActivityController {
         self.speed = speed
     }
 
-    /// Ends activities left by a session the app didn't get to finish.
-    nonisolated static func endLeftovers() async {
-        for activity in ActivityKit.Activity<SessionActivityAttributes>.activities {
-            await activity.end(nil, dismissalPolicy: .immediate)
+    /// Ends activities left by an earlier launch that didn't get to finish its session. One this
+    /// launch started, such as a session just picked up, is never touched.
+    static func endLeftovers() async {
+        let leftovers = ActivityKit.Activity<SessionActivityAttributes>.activities.map(\.id).filter { !startedHere.contains($0) }
+        for id in leftovers {
+            await end(id, with: nil, dismissalPolicy: .immediate)
         }
     }
 
@@ -38,7 +47,9 @@ final class SessionActivityController {
             mode: String(localized: session.mode.name)
         )
         do {
-            activityID = try ActivityKit.Activity.request(attributes: attributes, content: content(engine)).id
+            let id = try ActivityKit.Activity.request(attributes: attributes, content: content(engine)).id
+            activityID = id
+            Self.startedHere.insert(id)
             logger.notice("Live Activity started")
         } catch {
             logger.error("Couldn't start the Live Activity: \(String(describing: type(of: error)), privacy: .public)")
@@ -48,7 +59,7 @@ final class SessionActivityController {
     func update(_ engine: SessionEngine) {
         guard let activityID else { return }
         let content = content(engine)
-        Task { await Self.update(activityID, to: content) }
+        send { await Self.update(activityID, to: content) }
     }
 
     /// Shows the session as done for a moment, then clears it.
@@ -56,14 +67,24 @@ final class SessionActivityController {
         guard let activityID else { return }
         self.activityID = nil
         let content = content(engine)
-        Task { await Self.end(activityID, with: content, dismissalPolicy: .after(.now + 60)) }
+        send { await Self.end(activityID, with: content, dismissalPolicy: .after(.now + 60)) }
     }
 
     /// Clears it at once, for a session that's thrown away.
     func cancel() {
         guard let activityID else { return }
         self.activityID = nil
-        Task { await Self.end(activityID, with: nil, dismissalPolicy: .immediate) }
+        send { await Self.end(activityID, with: nil, dismissalPolicy: .immediate) }
+    }
+
+    /// Sends a change after the one before it. Two can come together, a new step and then the
+    /// rules' change to the rest, and the older one must never land last.
+    private func send(_ change: @escaping @MainActor () async -> Void) {
+        let previous = lastChange
+        lastChange = Task {
+            await previous?.value
+            await change()
+        }
     }
 
     private nonisolated static func update(_ id: String, to content: ActivityContent<SessionActivityAttributes.ContentState>) async {
@@ -79,7 +100,9 @@ final class SessionActivityController {
     }
 
     private func content(_ engine: SessionEngine) -> ActivityContent<SessionActivityAttributes.ContentState> {
-        ActivityContent(state: state(engine), staleDate: nil)
+        let state = state(engine)
+        let runs = !state.isPaused && !state.isFinished
+        return ActivityContent(state: state, staleDate: runs ? state.stepEnd?.addingTimeInterval(Self.staleAfter) : nil)
     }
 
     private func state(_ engine: SessionEngine) -> SessionActivityAttributes.ContentState {

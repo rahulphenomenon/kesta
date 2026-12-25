@@ -14,6 +14,8 @@ struct DebriefView: View {
     var healthWorkout: LiveSessionModel.HealthWorkout = .none
     /// The session is kept: save the workout to Apple Health.
     var onKeep: () -> Void = {}
+    /// Leaving a session that wouldn't save, to try again from Today.
+    var onSaveLater: () -> Void = {}
     /// The session is thrown away: discard the workout too.
     var onDiscard: () -> Void = {}
     let onDone: () -> Void
@@ -26,6 +28,8 @@ struct DebriefView: View {
     @State private var testSaved = false
     /// Leaving a fitness test without its result: asked once, so it is never lost silently.
     @State private var confirmingLeave = false
+    /// The session couldn't be written to this iPhone. Nothing about it is cleared until it is.
+    @State private var saveFailed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Sessions shorter than this can be discarded instead of saved.
@@ -108,7 +112,13 @@ struct DebriefView: View {
                         RatingPicker(selection: rating, enabled: rating == nil) { choice in
                             rate(choice)
                         }
-                        if needsTestResult {
+                        if saveFailed {
+                            Label("This session isn't saved yet. Your iPhone may be low on storage. Free up some space, then try again.", systemImage: "exclamationmark.circle")
+                                .font(.footnote)
+                                .foregroundStyle(KestaColor.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .transition(.opacity)
+                        } else if needsTestResult {
                             Text("Save your test result above to update your VO2 max.")
                                 .font(.footnote)
                                 .foregroundStyle(KestaColor.inkMuted)
@@ -124,9 +134,18 @@ struct DebriefView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(KestaColor.inkMuted)
                                 .frame(minWidth: HitTarget.standard, minHeight: HitTarget.standard)
+                            } else if saveFailed {
+                                Button("Save later") {
+                                    onSaveLater()
+                                    onDone()
+                                }
+                                .font(.subheadline)
+                                .foregroundStyle(KestaColor.inkMuted)
+                                .frame(minWidth: HitTarget.standard, minHeight: HitTarget.standard)
+                                .accessibilityHint(Text("Leaves the session on Today to save from there"))
                             }
                             // The note keeps writing and saves even if the athlete leaves first.
-                            Button("Save", action: leave)
+                            Button(saveFailed ? "Try again" : "Save", action: leave)
                                 .buttonStyle(.primary)
                                 .accessibilityHint(rating == nil ? Text("Saves the session without a rating") : Text("Saves the session"))
                         }
@@ -138,6 +157,7 @@ struct DebriefView: View {
             .padding(.top, Spacing.small)
             .padding(.bottom, Spacing.small)
             .animation(reduceMotion ? nil : .kesta, value: rating)
+            .animation(reduceMotion ? nil : .kestaFade, value: saveFailed)
         }
         .sensoryFeedback(.success, trigger: rating)
         .confirmationDialog("Leave without a result?", isPresented: $confirmingLeave, titleVisibility: .visible) {
@@ -168,11 +188,21 @@ struct DebriefView: View {
     /// A rated session is already saved; an unrated one is saved now. Kai reports what it
     /// changed in the Coach thread either way.
     private func finish() {
-        if rating == nil {
-            store.complete(record)
-            onKeep()
-        }
+        if rating == nil, !keep(record) { return }
         onDone()
+    }
+
+    /// Writes the session to the athlete's history. Only once it's there are the journal cleared
+    /// and the workout saved; until then the screen stays, with a way to try again.
+    private func keep(_ record: SessionRecord) -> Bool {
+        guard store.complete(record) else {
+            saveFailed = true
+            AccessibilityNotification.Announcement(String(localized: "This session isn't saved yet.")).post()
+            return false
+        }
+        saveFailed = false
+        onKeep()
+        return true
     }
 
     /// What the session changed, in Kai's words, once rated: the plan change, or for a fitness
@@ -201,9 +231,9 @@ struct DebriefView: View {
         guard rating == nil else { return }
         var rated = record
         rated.rating = choice
+        guard keep(rated) else { return }
         withAnimation(reduceMotion ? nil : .kesta) { rating = choice }
-        adjustment = store.complete(rated)
-        onKeep()
+        adjustment = store.snapshot?.sessions.first { $0.id == record.id }?.adjustment
         Task {
             let context = DebriefContext(
                 archetype: record.archetype,
@@ -236,9 +266,13 @@ struct DebriefNote: Equatable {
     var text: String
     var source: CoachSource
 
-    /// An honest line, written by the rules, for a session that did little of its hard work:
-    /// no rep done, more than half skipped, or ended early. `nil` when the coach can write it.
+    /// A line written by the rules when something hurt or the athlete felt unwell, or an honest
+    /// one for a session that did little of its hard work: no rep done, more than half skipped,
+    /// or ended early. `nil` when the coach can write it.
     static func honest(for record: SessionRecord) -> DebriefNote? {
+        if let safety = SessionLines.safetyDebrief(for: record) {
+            return DebriefNote(text: safety, source: .rules)
+        }
         let planned = record.plannedWorkReps
         let done = record.completedWorkReps
         let skipped = record.workSteps.filter(\.skipped).count
@@ -844,6 +878,7 @@ extension PlanAdjustment {
         case .repeatSession: return "\(day): repeats this session"
         case .fewerReps(let from, let to): return "\(day): \(from) reps → \(to)"
         case .moreRecovery(let seconds): return "\(day): +\(seconds) s rest between reps"
+        case .easyWeek: return "Easy sessions only for the next week"
         }
     }
 }

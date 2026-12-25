@@ -12,15 +12,15 @@ struct SessionCoachPanel: View {
     @State private var levels = Array(repeating: 0.0, count: CoachWaveform.barCount)
 
     var body: some View {
-        let engine = model.engine
+        let stage = model.stage
         SessionCoachContent(
             talk: model.coachTalk,
             transcript: speech.transcript,
             isPreparing: speech.state == .preparing,
             levels: levels,
-            steps: engine.steps,
-            current: engine.isFinished ? nil : engine.index,
-            progress: engine.stepProgress,
+            steps: stage.steps,
+            current: stage.isFinished ? nil : stage.index,
+            progress: model.stepProgress,
             actions: .init(
                 send: { model.sendSpeech() },
                 listen: { model.listen() },

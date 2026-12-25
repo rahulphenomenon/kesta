@@ -43,6 +43,10 @@ final class SpeechInput {
     /// When the words last changed, to end a turn after a pause.
     private(set) var lastHeard: ContinuousClock.Instant?
 
+    /// The microphone stopped and couldn't start again, after AirPods left mid-turn, say. What was
+    /// heard before that still stands.
+    private(set) var lostMicrophone = false
+
     /// Everything heard so far, settled and still being recognised.
     var transcript: String {
         (finalized + volatile).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -58,6 +62,7 @@ final class SpeechInput {
     @ObservationIgnored private var analyzer: SpeechAnalyzer?
     @ObservationIgnored private var input: AsyncStream<AnalyzerInput>.Continuation?
     @ObservationIgnored private var results: Task<Void, Never>?
+    @ObservationIgnored private var routeChanges: Task<Void, Never>?
     @ObservationIgnored private var previousAudio: (category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions)?
     /// Bumped on every start, so a stale start can't overwrite a newer one.
     @ObservationIgnored private var generation = 0
@@ -73,6 +78,7 @@ final class SpeechInput {
         volatile = ""
         level = 0
         lastHeard = nil
+        lostMicrophone = false
         state = .preparing
         do {
             try await begin(generation: current)
@@ -128,6 +134,7 @@ final class SpeechInput {
             engine.prepare()
             try engine.start()
             self.engine = engine
+            followRoute(feeder: feeder)
         } catch {
             logger.notice("Microphone didn't start: \(String(describing: type(of: error)), privacy: .public)")
             throw .audioUnavailable
@@ -296,7 +303,32 @@ final class SpeechInput {
         }
     }
 
+    /// The audio engine stops itself when the microphone changes, such as AirPods connecting or
+    /// leaving mid-turn. Starts it again on the new one.
+    private func followRoute(feeder: AudioFeeder) {
+        routeChanges?.cancel()
+        routeChanges = Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: .AVAudioEngineConfigurationChange).map({ _ in true }) {
+                guard let self, let engine = self.engine else { return }
+                guard !engine.isRunning else { continue }
+                do {
+                    engine.inputNode.removeTap(onBus: 0)
+                    try Self.tap(engine.inputNode, feeder: feeder)
+                    engine.prepare()
+                    try engine.start()
+                } catch {
+                    self.logger.notice("Microphone lost: \(String(describing: type(of: error)), privacy: .public)")
+                    self.stopAudio()
+                    self.lostMicrophone = true
+                    return
+                }
+            }
+        }
+    }
+
     private func stopAudio() {
+        routeChanges?.cancel()
+        routeChanges = nil
         guard let engine else { return }
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()

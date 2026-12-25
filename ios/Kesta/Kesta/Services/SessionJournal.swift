@@ -6,14 +6,25 @@ import TrainingKit
 
 /// A session in progress, saved as it runs, so it can be picked up if Kesta is closed or
 /// crashes mid-session. It's cleared once the session is kept or thrown away.
-struct SessionJournal: Codable, Identifiable {
+///
+/// Not tied to the main actor, so `SessionJournalWriter` can encode it in the background.
+nonisolated struct SessionJournal: Codable, Identifiable, Sendable {
     var session: PlannedSession
     var engine: SessionEngine
     var monitor: AdaptationMonitor
-    var samples: [[Int]]
+    /// Each step's heart rate, as totals.
+    var heart: [HeartRateTally]
     var series: [Int]
     var adaptations: [AdaptationRecord]
     var stepDistances: [Double]
+    /// The distance when the step under way began, so a distance test carries on from what's
+    /// already covered.
+    var stepStartDistance: Double
+    /// Each step's index in the session as planned, which shifts when a change drops steps.
+    var plannedIndex: [Int]
+    /// The ID the finished session is saved under, the same however often it's picked up, so it
+    /// can't be saved twice.
+    var recordID: UUID
     var route: [RoutePoint]
     var distance: Double
     var heartSource: HeartSource
@@ -24,12 +35,12 @@ struct SessionJournal: Codable, Identifiable {
 
     var id: Date { startedAt }
 
-    enum HeartSource: String, Codable {
+    nonisolated enum HeartSource: String, Codable, Sendable {
         case demo, health, none
     }
 
     /// Latitude, longitude and time, so the route still saves to Apple Health.
-    struct RoutePoint: Codable {
+    nonisolated struct RoutePoint: Codable, Sendable {
         var latitude: Double
         var longitude: Double
         var time: Date
@@ -75,5 +86,25 @@ struct SessionJournal: Codable, Identifiable {
 
     static func clear() {
         try? FileManager.default.removeItem(at: file)
+    }
+}
+
+/// Writes a running session's journal off the main thread, one at a time and in order. The
+/// journal grows with the route, so encoding it must never hold up the clock.
+actor SessionJournalWriter {
+    /// The newest request handled. Requests are numbered where they're made, so one that arrives
+    /// late can't replace a newer journal or bring back one that was cleared.
+    private var latest = 0
+
+    func save(_ journal: SessionJournal, request: Int) {
+        guard request > latest else { return }
+        latest = request
+        journal.save()
+    }
+
+    func clear(request: Int) {
+        guard request > latest else { return }
+        latest = request
+        SessionJournal.clear()
     }
 }

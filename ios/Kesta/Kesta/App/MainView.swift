@@ -43,7 +43,7 @@ struct MainView: View {
         .environment(launcher)
         .fullScreenCover(item: $launcher.running) { launch in
             if let profile = store.snapshot?.profile {
-                SessionFlowView(launch: launch, profile: profile, store: store, coach: environment.coach, health: environment.health, voice: environment.cueVoice(), preferences: environment.preferences, developer: environment.developerSettings)
+                SessionFlowView(launch: launch, profile: profile, store: store, coach: environment.coach, health: environment.health, voice: environment.cueVoice, preferences: environment.preferences, developer: environment.developerSettings)
             }
         }
         .sheet(item: $launcher.paywall, onDismiss: startAfterPaywall) { request in

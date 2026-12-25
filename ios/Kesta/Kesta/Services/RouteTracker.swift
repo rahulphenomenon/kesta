@@ -16,6 +16,8 @@ final class RouteTracker {
         /// Waiting for a fix accurate enough to measure with.
         case searching
         case ready
+        /// Precise Location is off for Kesta, so no fix is good enough to measure with.
+        case imprecise
         /// Location is off for Kesta, or for the phone.
         case denied
     }
@@ -29,8 +31,17 @@ final class RouteTracker {
     private(set) var route: [CLLocation] = []
     /// Paused sessions don't count the distance covered while paused.
     var isPaused = false {
-        didSet { if isPaused { last = nil } }
+        didSet {
+            guard isPaused else { return }
+            last = nil
+            // The pace after a pause is the pace since it, not averaged over standing still.
+            recent = []
+            speed = nil
+        }
     }
+
+    /// Whether location is keeping Kesta running with the phone locked.
+    var holdsAppAwake: Bool { background != nil && updates != nil && status != .denied }
 
     private var isRecording = false
     @ObservationIgnored private var updates: Task<Void, Never>?
@@ -59,12 +70,18 @@ final class RouteTracker {
                     guard let self, !Task.isCancelled else { return }
                     if update.authorizationDenied || update.authorizationDeniedGlobally || update.authorizationRestricted {
                         self.status = .denied
+                    } else if update.accuracyLimited {
+                        self.status = .imprecise
                     } else if let location = update.location {
                         self.receive(location)
                     }
                 }
             } catch {
                 self?.logger.error("Location updates ended: \(String(describing: type(of: error)), privacy: .public)")
+                // Nothing is measured any more; the next `prepare()` can start again.
+                guard !Task.isCancelled else { return }
+                self?.status = .idle
+                self?.updates = nil
             }
         }
     }
@@ -74,6 +91,7 @@ final class RouteTracker {
         prepare()
         isRecording = true
         last = nil
+        background?.invalidate()
         background = CLBackgroundActivitySession()
     }
 

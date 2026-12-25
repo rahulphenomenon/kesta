@@ -30,7 +30,7 @@ final class AppEnvironment {
     let purchases: PurchaseService
     let reminders: ReminderService
     let analytics: any AnalyticsSink
-    private let crashes = CrashReporter()
+    let crashes = CrashReporter()
     /// The conversation with Kai. It lives as long as the app, so switching tabs never loses it.
     private(set) var conversation: CoachModel
     /// A session that was running when Kesta last closed, to pick up or save.

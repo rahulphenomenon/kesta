@@ -1,45 +1,76 @@
 import CoachKit
+import ProductKit
 import SessionKit
 import SwiftUI
 import TrainingKit
 
 /// A session from start to debrief, presented full screen.
+///
+/// The screens behind it re-evaluate this view while a session runs, so its initializer only
+/// holds on to what it's given; the model, with its speech and haptics, is made once.
 struct SessionFlowView: View {
+    private let launch: SessionLaunch
+    private let store: TrainingStore
+    private let coach: any Coach
+    private let makeModel: () -> LiveSessionModel
+    @State private var model: LiveSessionModel?
+
+    init(launch: SessionLaunch, profile: AthleteProfile, store: TrainingStore, coach: any Coach, health: HealthService, voice: @escaping () -> CueVoice?, preferences: Preferences, developer: DeveloperSettings) {
+        self.launch = launch
+        self.store = store
+        self.coach = coach
+        makeModel = {
+            #if DEBUG
+            let speed = developer.sessionSpeed
+            #else
+            let speed = 1.0
+            #endif
+            return LiveSessionModel(
+                session: launch.session,
+                profile: profile,
+                coach: coach,
+                health: health,
+                voice: voice(),
+                audio: preferences.audio,
+                heartAlerts: preferences.heartRateAlerts,
+                context: store.scriptContext(for: launch.session),
+                simulatedHeartRate: developer.simulatedHeartRate,
+                speed: speed,
+                heartRunsHigh: developer.demoHeartRunsHigh
+            )
+        }
+    }
+
+    var body: some View {
+        if let model {
+            SessionFlow(launch: launch, store: store, coach: coach, model: model)
+        } else {
+            KestaColor.ground.ignoresSafeArea()
+                .onAppear { model = makeModel() }
+        }
+    }
+}
+
+private struct SessionFlow: View {
+    let launch: SessionLaunch
     let store: TrainingStore
     let coach: any Coach
-    @State private var model: LiveSessionModel
+    let model: LiveSessionModel
     @State private var record: SessionRecord?
     /// Waiting for a session picked up from its journal to be restored.
     @State private var restoring: Bool
-    private let launch: SessionLaunch
+    /// The start of this session has been counted.
+    @State private var counted = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppEnvironment.self) private var environment
 
-    init(launch: SessionLaunch, profile: AthleteProfile, store: TrainingStore, coach: any Coach, health: HealthService, voice: CueVoice?, preferences: Preferences, developer: DeveloperSettings) {
-        let session = launch.session
+    init(launch: SessionLaunch, store: TrainingStore, coach: any Coach, model: LiveSessionModel) {
         self.launch = launch
-        _restoring = State(initialValue: launch.journal != nil)
         self.store = store
         self.coach = coach
-        #if DEBUG
-        let speed = developer.sessionSpeed
-        #else
-        let speed = 1.0
-        #endif
-        _model = State(initialValue: LiveSessionModel(
-            session: session,
-            profile: profile,
-            coach: coach,
-            health: health,
-            voice: voice,
-            audio: preferences.audio,
-            heartAlerts: preferences.heartRateAlerts,
-            context: store.scriptContext(for: session),
-            simulatedHeartRate: developer.simulatedHeartRate,
-            speed: speed,
-            heartRunsHigh: developer.demoHeartRunsHigh
-        ))
+        self.model = model
+        _restoring = State(initialValue: launch.journal != nil)
     }
 
     var body: some View {
@@ -55,10 +86,18 @@ struct SessionFlowView: View {
                         model.keepRoute(for: record)
                         model.saveWorkout()
                         model.clearJournal()
+                        environment.analytics.track(.finished(record, planned: launch.session))
+                    },
+                    onSaveLater: {
+                        // The journal stays, so Today offers the session again.
+                        model.keepRoute(for: record)
+                        model.saveWorkout()
+                        environment.interruptedSession = SessionJournal.load()
                     },
                     onDiscard: {
                         model.discardWorkout()
                         model.clearJournal()
+                        environment.analytics.track(.sessionDiscarded)
                     },
                     onDone: { dismiss() }
                 )
@@ -81,14 +120,45 @@ struct SessionFlowView: View {
         .animation(reduceMotion ? nil : .kestaFade, value: record == nil)
         .onChange(of: model.phase, initial: true) { _, phase in
             if phase == .finished { record = model.makeRecord() }
+            measure(phase)
         }
         .interactiveDismissDisabled()
         .persistentSystemOverlays(.hidden)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
-            model.route?.stop()
+            model.close()
         }
+    }
+
+    /// Counts a session once, when it really starts, or when a stopped one is picked up.
+    private func measure(_ phase: LiveSessionModel.Phase) {
+        switch phase {
+        case .running where !counted:
+            counted = true
+            environment.crashes.leaveMark("Session running")
+            environment.analytics.track(launch.journal == nil ? .started(launch.session, isFirst: store.snapshot?.sessions.isEmpty ?? true) : .sessionResumed)
+        case .finished:
+            environment.crashes.leaveMark("Session finished")
+        default:
+            break
+        }
+    }
+}
+
+private extension AnalyticsEvent {
+    static func started(_ session: PlannedSession, isFirst: Bool) -> Self {
+        .sessionStarted(SessionKind(session), archetype: session.archetype.rawValue, mode: session.mode.rawValue, plannedMinutes: session.displayMinutes, isFirst: isFirst)
+    }
+
+    static func finished(_ record: SessionRecord, planned session: PlannedSession) -> Self {
+        .sessionFinished(SessionKind(session), archetype: record.archetype.rawValue, mode: record.mode.rawValue, minutes: Int(record.endedAt.timeIntervalSince(record.startedAt) / 60), endedEarly: record.endedEarly)
+    }
+}
+
+private extension AnalyticsEvent.SessionKind {
+    init(_ session: PlannedSession) {
+        self = session.customName != nil ? .built : session.benchmark != nil ? .fitnessTest : .planned
     }
 }
 
@@ -117,9 +187,20 @@ struct LiveSessionView: View {
                     CountInView(count: count, model: model)
                         .transition(.opacity)
                 case .running, .finished:
-                    VStack(spacing: 0) {
-                        RunningView(model: model)
-                        controls
+                    Group {
+                        if let unseen = model.unseen {
+                            UnseenTimeView(
+                                seconds: unseen.seconds,
+                                keptGoing: { model.keptGoing() },
+                                carryOn: { model.togglePause() },
+                                end: { model.end() }
+                            )
+                        } else {
+                            VStack(spacing: 0) {
+                                RunningView(model: model)
+                                controls
+                            }
+                        }
                     }
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
                 }
@@ -193,10 +274,7 @@ struct LiveSessionView: View {
             .accessibilityLabel(model.hasStarted ? Text("End session") : Text("Close"))
             Spacer()
             if model.phase == .running {
-                Text(Duration.seconds(model.engine.elapsed), format: .time(pattern: .minuteSecond))
-                    .font(.numeral(.headline))
-                    .foregroundStyle(KestaColor.inkMuted)
-                    .accessibilityLabel(Text("Elapsed \(Duration.seconds(model.engine.elapsed), format: .units(allowed: [.minutes, .seconds], width: .wide))"))
+                SessionElapsed(model: model)
             }
         }
         .tint(KestaColor.ink)
@@ -216,14 +294,14 @@ struct LiveSessionView: View {
             }
             .accessibilityHint(Text("Tell your coach how it's going. The session keeps running."))
             ControlButton(
-                title: model.engine.isPaused ? "Resume" : "Pause",
-                symbol: model.engine.isPaused ? "play.fill" : "pause.fill",
+                title: model.stage.isPaused ? "Resume" : "Pause",
+                symbol: model.stage.isPaused ? "play.fill" : "pause.fill",
                 prominent: true,
                 enabled: model.phase == .running
             ) {
                 model.togglePause()
             }
-            if model.engine.current?.endsByAthlete == true {
+            if model.stage.current?.endsByAthlete == true {
                 ControlButton(title: "Done", symbol: "checkmark", prominent: false, enabled: model.phase == .running) {
                     model.skip()
                 }
@@ -239,11 +317,27 @@ struct LiveSessionView: View {
     }
 }
 
+// The parts that change every second, or oftener, are views of their own that read only what
+// they show, so the clock never redraws the whole screen.
+
+/// The time since the start, in the corner.
+private struct SessionElapsed: View {
+    let model: LiveSessionModel
+
+    var body: some View {
+        let elapsed = Duration.seconds(model.clock.elapsed)
+        Text(elapsed, format: .time(pattern: .minuteSecond))
+            .font(.numeral(.headline))
+            .foregroundStyle(KestaColor.inkMuted)
+            .accessibilityLabel(Text("Elapsed \(elapsed, format: .units(allowed: [.minutes, .seconds], width: .wide))"))
+    }
+}
+
 /// Before the start: the session's shape, how it will sound, what will measure it, and one button.
 private struct ReadyView: View {
     @Bindable var model: LiveSessionModel
     @Environment(AppEnvironment.self) private var environment
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ScrollView {
@@ -292,6 +386,10 @@ private struct ReadyView: View {
         }
         .task { await model.prepareVoice() }
         .task { await model.prepareLocation() }
+        // Also on coming back from Settings, where access may have changed.
+        .task(id: scenePhase) {
+            if scenePhase == .active { await model.refreshHealth() }
+        }
     }
 }
 
@@ -402,6 +500,7 @@ private struct ReadyStatusList: View {
             }
             if let route = model.route {
                 StatusLine(label: "gps") { GPSStatus(status: route.status) }
+                if route.status == .denied || route.status == .imprecise { OpenSettingsButton() }
                 DottedRule()
             }
             StatusLine(label: "heart rate") { heartValue }
@@ -412,6 +511,8 @@ private struct ReadyStatusList: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(KestaColor.ink)
                 .frame(minHeight: HitTarget.standard)
+            } else if model.heartSource == .none, environment.health.isRefused {
+                OpenSettingsButton()
             }
         }
     }
@@ -422,9 +523,25 @@ private struct ReadyStatusList: View {
             StatusValue(title: "simulated · demo", detail: "Never saved to Apple Health. Turn it off in Settings.")
         case .health:
             StatusValue(title: "Apple Health", detail: "From heart-rate AirPods or a Bluetooth strap. Without a reading, go by feel.")
+        case .none where environment.health.isRefused:
+            StatusValue(title: "Apple Health is off for Kesta", detail: "Go by feel, or let Kesta save workouts in Settings, under Health, to see your heart rate.")
         case .none:
             StatusValue(title: "by feel", detail: "The effort word and RPE guide each step. RPE is how hard it feels, from 1 to 10.")
         }
+    }
+}
+
+/// Opens Kesta's page in Settings, where the athlete can turn on what's off.
+private struct OpenSettingsButton: View {
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button("Open Settings") {
+            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(KestaColor.ink)
+        .frame(minHeight: HitTarget.standard)
     }
 }
 
@@ -488,6 +605,8 @@ private struct GPSStatus: View {
             StatusValue(title: "finding a signal", symbol: "location")
         case .ready:
             StatusValue(title: "ready", symbol: "location.fill")
+        case .imprecise:
+            StatusValue(title: "approximate only", detail: "Distance can't be measured. Turn on Precise Location for Kesta in Settings.", symbol: "location.slash")
         case .denied:
             StatusValue(title: "off", detail: "Distance isn't measured. Turn Location on for Kesta in Settings.", symbol: "location.slash")
         }
@@ -522,61 +641,26 @@ private struct RunningView: View {
     @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
-        let engine = model.engine
-        let step = engine.current ?? engine.steps.last
+        let stage = model.stage
         VStack(alignment: .leading, spacing: 0) {
-            if let step {
+            if let step = stage.current ?? stage.steps.last {
                 // The strip carries the signal colour for the live step; the title stays ink.
                 let isWork = step.role == .work && step.effort.isHard
                 ZStack(alignment: .topLeading) {
-                VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                    Group {
-                        if step.role == .work, engine.rep(at: engine.index) == nil {
-                            Text(SessionCopy.name(for: model.session))
-                        } else {
-                            Text(SessionCues.title(step: step, rep: engine.rep(at: engine.index)))
-                        }
-                    }
-                    .font(.numeral(.title3, weight: .medium))
-                    .foregroundStyle(isWork ? KestaColor.ink : KestaColor.inkMuted)
-                    HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
-                        Text(step.effort.name)
-                            .font(.largeTitle.weight(.semibold))
-                            .foregroundStyle(KestaColor.ink)
-                        Text(step.effort.rpeLabel)
-                            .font(.numeral(.subheadline))
-                            .foregroundStyle(KestaColor.inkMuted)
-                    }
-                    Text(step.effort.talkTest)
-                        .font(.subheadline)
-                        .foregroundStyle(KestaColor.inkMuted)
+                    StepHeading(session: model.session, step: step, rep: stage.rep(at: stage.index), isWork: isWork)
+                        .id(stage.index)
+                        .transition(reduceMotion ? .opacity : .asymmetric(
+                            insertion: .offset(y: Spacing.xLarge).combined(with: .opacity),
+                            removal: .offset(y: -Spacing.large).combined(with: .opacity)
+                        ))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
-                .id(engine.index)
-                .transition(reduceMotion ? .opacity : .asymmetric(
-                    insertion: .offset(y: Spacing.xLarge).combined(with: .opacity),
-                    removal: .offset(y: -Spacing.large).combined(with: .opacity)
-                ))
-                }
-                .animation(reduceMotion ? .kestaFade : .kesta, value: engine.index)
+                .animation(reduceMotion ? .kestaFade : .kesta, value: stage.index)
                 .padding(.top, Spacing.large)
 
                 // Steps the athlete ends count up; timed steps count down. The top block keeps
                 // its place: messages below grow into the space, never push the countdown.
-                Text(Duration.seconds((engine.remaining ?? engine.stepElapsed).rounded(engine.remaining == nil ? .down : .up)), format: .time(pattern: .minuteSecond))
-                    .displayFont(size: 120)
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(1)
+                StepCountdown(model: model)
                     .padding(.top, Spacing.large)
-                    .foregroundStyle(engine.isPaused ? KestaColor.inkMuted : KestaColor.ink)
-                    .modifier(PausedPulse(active: engine.isPaused && !reduceMotion))
-                    .contentTransition(.numericText(countsDown: true))
-                    .animation(reduceMotion ? nil : .kestaFade, value: Int(engine.remaining ?? engine.stepElapsed))
-                    .accessibilityLabel(engine.remaining == nil
-                        ? Text("\(Duration.seconds(engine.stepElapsed.rounded(.down)), format: .units(allowed: [.minutes, .seconds], width: .wide)) so far")
-                        : Text("\(Duration.seconds((engine.remaining ?? 0).rounded(.up)), format: .units(allowed: [.minutes, .seconds], width: .wide)) left"))
-                    .accessibilityAddTraits(.updatesFrequently)
 
                 if step.endsByAthlete, let test = model.session.benchmark {
                     Text(test.instructions)
@@ -585,18 +669,18 @@ private struct RunningView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, Spacing.small)
                 } else {
-                    ProgressLine(progress: engine.stepProgress, tint: KestaColor.ink)
+                    StepProgressLine(model: model)
                         .padding(.top, Spacing.small)
                 }
 
                 HStack(alignment: .firstTextBaseline) {
-                    if engine.isPaused {
+                    if stage.isPaused {
                         Text("Paused")
                             .foregroundStyle(KestaColor.ink)
-                    } else if let next = engine.next {
+                    } else if let next = stage.next {
                         Text(next.endsByAthlete
-                            ? "Next  \(Text(SessionCues.title(step: next, rep: engine.rep(at: engine.index + 1))).foregroundStyle(KestaColor.ink))"
-                            : "Next  \(Text(SessionCues.title(step: next, rep: engine.rep(at: engine.index + 1))).foregroundStyle(KestaColor.ink))  \(Text(Duration.seconds(next.seconds), format: .time(pattern: .minuteSecond)))")
+                            ? "Next  \(Text(SessionCues.title(step: next, rep: stage.rep(at: stage.index + 1))).foregroundStyle(KestaColor.ink))"
+                            : "Next  \(Text(SessionCues.title(step: next, rep: stage.rep(at: stage.index + 1))).foregroundStyle(KestaColor.ink))  \(Text(Duration.seconds(next.seconds), format: .time(pattern: .minuteSecond)))")
                             .foregroundStyle(KestaColor.inkMuted)
                     } else {
                         Text("Last step")
@@ -630,13 +714,11 @@ private struct RunningView: View {
                 Spacer(minLength: Spacing.large)
 
                 VStack(alignment: .leading, spacing: Spacing.large) {
-                    if let route = model.route, route.status != .denied {
+                    if let route = model.route {
                         RouteReadout(model: model, route: route, step: step)
                     }
-                    if model.heartSource == .demo || (model.heartSource == .health && (model.heartRate != nil || model.secondsWithoutReading < 60)) {
-                        HeartRateReadout(bpm: model.heartRate, isDemo: model.heartSource == .demo, zone: step.effort.heartRateRange(hrMax: model.hrMax), zoneIsEstimated: !model.hrMaxIsMeasured, isWork: isWork)
-                    }
-                    StructureStrip(steps: engine.steps, current: engine.isFinished ? nil : engine.index, currentProgress: engine.stepProgress)
+                    LiveHeartRate(model: model, step: step, isWork: isWork)
+                    LiveShape(model: model)
                         .frame(height: 40)
                 }
                 .padding(.bottom, Spacing.xLarge)
@@ -650,16 +732,185 @@ private struct RunningView: View {
     }
 }
 
-/// Distance and pace on an outdoor session. A distance step shows what's left to go.
+/// What the step is and how hard it should feel.
+private struct StepHeading: View {
+    let session: PlannedSession
+    let step: SessionStep
+    let rep: (number: Int, total: Int)?
+    let isWork: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xSmall) {
+            Group {
+                if step.role == .work, rep == nil {
+                    Text(SessionCopy.name(for: session))
+                } else {
+                    Text(SessionCues.title(step: step, rep: rep))
+                }
+            }
+            .font(.numeral(.title3, weight: .medium))
+            .foregroundStyle(isWork ? KestaColor.ink : KestaColor.inkMuted)
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+                Text(step.effort.name)
+                    .font(.largeTitle.weight(.semibold))
+                    .foregroundStyle(KestaColor.ink)
+                Text(step.effort.rpeLabel)
+                    .font(.numeral(.subheadline))
+                    .foregroundStyle(KestaColor.inkMuted)
+            }
+            Text(step.effort.talkTest)
+                .font(.subheadline)
+                .foregroundStyle(KestaColor.inkMuted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The big number: the time left, or the time so far in a step the athlete ends.
+private struct StepCountdown: View {
+    let model: LiveSessionModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let clock = model.clock
+        let isPaused = model.stage.isPaused
+        let shown = Duration.seconds(clock.shown)
+        Text(shown, format: .time(pattern: .minuteSecond))
+            .displayFont(size: 120)
+            .minimumScaleFactor(0.5)
+            .lineLimit(1)
+            .foregroundStyle(isPaused ? KestaColor.inkMuted : KestaColor.ink)
+            .modifier(PausedPulse(active: isPaused && !reduceMotion))
+            .contentTransition(.numericText(countsDown: true))
+            .animation(reduceMotion ? nil : .kestaFade, value: clock.shown)
+            .accessibilityLabel(clock.remaining == nil
+                ? Text("\(shown, format: .units(allowed: [.minutes, .seconds], width: .wide)) so far")
+                : Text("\(shown, format: .units(allowed: [.minutes, .seconds], width: .wide)) left"))
+            .accessibilityAddTraits(.updatesFrequently)
+    }
+}
+
+/// How far through the step.
+private struct StepProgressLine: View {
+    let model: LiveSessionModel
+
+    var body: some View {
+        ProgressLine(progress: model.stepProgress, tint: KestaColor.ink)
+    }
+}
+
+/// The session's shape, with the live step and the marker in it.
+private struct LiveShape: View {
+    let model: LiveSessionModel
+
+    var body: some View {
+        let stage = model.stage
+        StructureStrip(steps: stage.steps, current: stage.isFinished ? nil : stage.index, currentProgress: model.stepProgress)
+    }
+}
+
+/// Heart rate against the step's zone, while there's a reading or one is on its way.
+private struct LiveHeartRate: View {
+    let model: LiveSessionModel
+    let step: SessionStep
+    let isWork: Bool
+
+    var body: some View {
+        if model.heartSource == .demo || (model.heartSource == .health && (model.heartRate != nil || model.awaitsReading)) {
+            HeartRateReadout(bpm: model.heartRate, isDemo: model.heartSource == .demo, zone: step.effort.heartRateRange(hrMax: model.hrMax), zoneIsEstimated: !model.hrMaxIsMeasured, isWork: isWork)
+        }
+    }
+}
+
+/// Asks what the athlete did while iOS had Kesta stopped. Kesta didn't see that time, so it
+/// counts only on their word.
+private struct UnseenTimeView: View {
+    let seconds: TimeInterval
+    let keptGoing: () -> Void
+    let carryOn: () -> Void
+    let end: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.medium) {
+                Text("Did you keep going?")
+                    .font(.largeTitle.weight(.semibold))
+                    .foregroundStyle(KestaColor.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Kesta was stopped for \(away), so it didn't see that part of your session. Your time up to then is safe.")
+                    .font(.body)
+                    .foregroundStyle(KestaColor.inkMuted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Spacing.page)
+            .padding(.top, Spacing.xxLarge)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaBar(edge: .bottom) {
+            VStack(spacing: Spacing.medium) {
+                Button(action: keptGoing) {
+                    Text("I kept going")
+                        .frame(minHeight: HitTarget.session - Spacing.large)
+                }
+                .buttonStyle(.primary)
+                .accessibilityHint(Text("Counts the time you were away and carries on from now"))
+                Button(action: carryOn) {
+                    Text("Carry on from where it stopped")
+                        .frame(minHeight: HitTarget.session - Spacing.large)
+                }
+                .buttonStyle(.secondary)
+                Button(action: end) {
+                    Text("End it there")
+                        .font(.headline)
+                        .foregroundStyle(KestaColor.inkMuted)
+                        .frame(maxWidth: .infinity, minHeight: HitTarget.session)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text("Ends the session at the point Kesta last saw"))
+            }
+            .padding(.horizontal, Spacing.page)
+            .padding(.bottom, Spacing.small)
+        }
+        .onAppear { AccessibilityNotification.ScreenChanged().post() }
+    }
+
+    /// "12 minutes", or "1 hour, 5 minutes".
+    private var away: String {
+        Duration.seconds(seconds).formatted(.units(allowed: seconds < 60 ? [.seconds] : [.hours, .minutes], width: .wide))
+    }
+}
+
+#Preview("Unseen time") {
+    UnseenTimeView(seconds: 740, keptGoing: {}, carryOn: {}, end: {})
+        .background(KestaColor.ground)
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Unseen time, large text") {
+    UnseenTimeView(seconds: 740, keptGoing: {}, carryOn: {}, end: {})
+        .background(KestaColor.ground)
+        .preferredColorScheme(.dark)
+        .dynamicTypeSize(.accessibility2)
+}
+
+/// Distance and pace on an outdoor session. A distance step shows what's left to go. Nothing
+/// without Location.
 private struct RouteReadout: View {
     let model: LiveSessionModel
     let route: RouteTracker
     let step: SessionStep
 
     var body: some View {
+        if route.status != .denied { readout }
+    }
+
+    private var readout: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.large) {
             if route.status != .ready, route.route.isEmpty {
-                Label("Finding GPS", systemImage: "location")
+                Label(route.status == .imprecise ? "Precise Location is off" : "Finding GPS", systemImage: route.status == .imprecise ? "location.slash" : "location")
                     .font(.numeral(.subheadline))
                     .foregroundStyle(KestaColor.inkMuted)
             } else {
@@ -910,16 +1161,16 @@ private struct CountInView: View {
             .animation(reduceMotion ? .kestaFade : .spring(duration: 0.35, bounce: 0.25), value: count)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Starting in \(count)"))
-            if let first = model.engine.steps.first {
+            if let first = model.stage.steps.first {
                 Text(first.endsByAthlete
-                    ? "First  \(Text(SessionCues.title(step: first, rep: model.engine.rep(at: 0))).foregroundStyle(KestaColor.ink))  \(Text(first.effort.name))"
-                    : "First  \(Text(SessionCues.title(step: first, rep: model.engine.rep(at: 0))).foregroundStyle(KestaColor.ink))  \(Text(Duration.seconds(first.seconds), format: .time(pattern: .minuteSecond)))  \(Text(first.effort.name))")
+                    ? "First  \(Text(SessionCues.title(step: first, rep: model.stage.rep(at: 0))).foregroundStyle(KestaColor.ink))  \(Text(first.effort.name))"
+                    : "First  \(Text(SessionCues.title(step: first, rep: model.stage.rep(at: 0))).foregroundStyle(KestaColor.ink))  \(Text(Duration.seconds(first.seconds), format: .time(pattern: .minuteSecond)))  \(Text(first.effort.name))")
                     .font(.numeral(.subheadline))
                     .foregroundStyle(KestaColor.inkMuted)
                     .multilineTextAlignment(.center)
             }
             Spacer()
-            StructureStrip(steps: model.engine.steps, current: 0, currentProgress: 0)
+            StructureStrip(steps: model.stage.steps, current: 0, currentProgress: 0)
                 .frame(height: 40)
                 .padding(.horizontal, Spacing.page)
                 .padding(.bottom, Spacing.xLarge)

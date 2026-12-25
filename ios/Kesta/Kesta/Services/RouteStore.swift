@@ -30,6 +30,16 @@ enum RouteStore {
         }
     }
 
+    /// Removes every route on this phone, when the athlete deletes their data.
+    static func eraseAll() {
+        guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { return }
+        do {
+            try FileManager.default.removeItem(at: folder)
+        } catch {
+            logger.error("Couldn't remove the routes: \(String(describing: type(of: error)), privacy: .public)")
+        }
+    }
+
     /// The route's coordinates, for the map. Empty when there's no route.
     static func load(for id: UUID) -> [CLLocationCoordinate2D] {
         points(for: id).compactMap { point in

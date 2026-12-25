@@ -16,7 +16,7 @@ Debug builds keep coaching on the device even after you allow cloud coaching, so
 
 Each step names the part it proves. Do it on the Simulator first, then on your iPhone with heart-rate AirPods or a strap.
 
-1. **Onboarding.** Delete the app first for a clean start. Answer every step and check that the last one, "Coaching from the cloud?", says what is sent and to whom. Try both answers across two runs.
+1. **Onboarding.** Delete the app first for a clean start. Answer every step and check that the last one, about Google Gemini, says what is sent and to whom. Try both answers across two runs.
 2. **Plan.** The plan appears with its shape. On the Plan tab, try "I'm away Monday to Wednesday", then Undo.
 3. **A session.** Set Settings → Developer → Session speed to 30×. Start today's session, or Train anyway on a rest day. With Settings → Demo set to run high (debug builds only), the rules shorten the remaining reps and the coach says why.
 4. **Debrief.** Check the receipt, then rate the session. The next similar session changes, and Today shows it.
@@ -45,6 +45,39 @@ cd firebase/tests && npm install && npm test
 5. **Offline.** In airplane mode with a subscription, sessions still start.
 6. **Reminders.** Turn them on, set the time two minutes ahead on a training day, and lock the iPhone.
 
+### On an iPhone, before a release
+
+What the Simulator can't show. Run these with a release or TestFlight build.
+
+**Sessions**
+
+1. **Locked, indoors, no music.** Start a session with a four-minute interval and lock the iPhone. Every cue arrives on time, with Apple Health on and off.
+2. **Other sound.** Cues lower music and pause podcasts, and both come back.
+3. **Interruptions.** Take a call, use Siri and let an alarm ring mid-interval. The session keeps time and cues return.
+4. **AirPods.** Take them out while talking to Kai.
+5. **Force quit** mid-session, then reopen: Today offers to carry on or save.
+6. **Permissions off.** With Health access and Precise Location off, the start screen says so and opens Settings.
+7. **Talking to Kai mid-session.** "I feel dizzy", "my knee hurts" and "skip this", also in a session with no cool-down, with sound off, and with VoiceOver.
+
+**Kai**
+
+8. Stop an answer, try again, reach the 1,000-character limit, and undo a change from both Coach and Plan.
+9. After the free sessions, a message opens Kesta Pro, but "I have chest pain" is still answered.
+
+**Accounts**
+
+10. Link an Apple Account, delete the app, install it, and choose "I already use Kesta".
+11. Link an Apple Account that already has a plan: Today asks which plan to follow, and the glasses need linking again.
+12. Delete all data, linked and not, and once with the network dropped partway. After a relaunch nothing is left.
+13. Edit the plan offline on two iPhones, then reconnect both.
+14. Change the time zone with Kesta open and closed: sessions stay on their days.
+
+**Screens**
+
+15. Onboarding: close Kesta halfway and reopen it; a birth year under 18, and one that turns 18 this year.
+16. Leave Today open past midnight. Finish a block and start the next one.
+17. The largest text size on the smallest iPhone, and VoiceOver, through onboarding, a session, the paywall and Settings.
+
 ## 2. Release to the App Store
 
 ### One-time setup
@@ -53,7 +86,7 @@ cd firebase/tests && npm install && npm test
 
 1. Register an iOS app with the App Store app's bundle ID, and download its `GoogleService-Info.plist`. Keep it outside the repo.
 2. Turn on Anonymous and Apple sign-in in Authentication. For Apple, add the Services ID, team ID and a Sign in with Apple key, so deleting an account also removes Kesta from the athlete's Apple Account. Turn on Crashlytics.
-3. Create Firestore, then deploy the rules and Remote Config template: `firebase deploy --only firestore:rules,remoteconfig --project <production project>`, run from `firebase/`.
+3. Create Firestore, then, before any build that uses it ships, deploy the rules and Remote Config template: `firebase deploy --only firestore:rules,remoteconfig --project <production project>`, run from `firebase/`.
 4. App Check:
    - register App Attest for the iOS app;
    - once a TestFlight build works, enforce App Check for AI Logic. Leave Firestore unenforced: the glasses can't get an App Check token, and the security rules protect the data.
@@ -72,16 +105,17 @@ cd firebase/tests && npm install && npm test
 
 **App Store Connect.**
 
-0. Business → accept the Paid Apps agreement, and add tax and bank details. Subscriptions don't load without them. Then make one subscription group, "Kesta Pro", with two products, `kesta_pro_annual` and `kesta_pro_monthly`, their prices, any free trial, and a review screenshot of the paywall. Submit them with the first build that has them.
-
-1. Apps → + → New App: platform iOS, name Kesta, bundle ID `app.kesta.ios` (it's in the list once a release build has been archived), and any SKU, such as `kesta-ios`. Under User Access, choose Full Access.
-2. Add the subtitle, description, keywords and screenshots. The icon comes from the build.
-3. Fill in the age rating questionnaire, and choose Health & Fitness as the category.
-4. Set the privacy policy URL to [`docs/PRIVACY.md`](PRIVACY.md) on GitHub. It resolves once the repo is public. Settings links to the same page through the `privacy_policy_url` Remote Config value, so it can move to a website later.
-5. Answer App Privacy to match [`PrivacyInfo.xcprivacy`](../ios/Kesta/Kesta/Resources/PrivacyInfo.xcprivacy):
+1. Business → accept the Paid Apps agreement, and add tax and bank details. Subscriptions don't load without them.
+2. Apps → + → New App: platform iOS, name Kesta, bundle ID `app.kesta.ios` (it's in the list once a release build has been archived), and any SKU, such as `kesta-ios`. Under User Access, choose Full Access.
+3. Make one subscription group, "Kesta Pro", with two products, `kesta_pro_annual` and `kesta_pro_monthly`, their prices, any free trial, and a review screenshot of the paywall. Submit them with the first build that has them.
+4. Certificates, Identifiers & Profiles → the app ID → turn on Sign in with Apple and HealthKit.
+5. Add the subtitle, description, keywords, screenshots and preview. `ios/Marketing` makes the art; capture the final screens first (its README says how). The icon comes from the build.
+6. Fill in the age rating questionnaire, and choose Health & Fitness as the category.
+7. Set the privacy policy URL to [`docs/PRIVACY.md`](PRIVACY.md) on GitHub. It resolves once the repo is public. Settings links to the same page through the `privacy_policy_url` Remote Config value, so it can move to a website later.
+8. Answer App Privacy to match [`PrivacyInfo.xcprivacy`](../ios/Kesta/Kesta/Resources/PrivacyInfo.xcprivacy):
    - collected: Health, Fitness, Other User Content, Purchase History, User ID, Product Interaction and Crash Data;
    - all linked to the user, none used for tracking. Product Interaction is for analytics; Purchase History and User ID are for app functionality and analytics; the rest are for app functionality.
-6. In the review notes, say:
+9. In the review notes, say:
    - there's no sign-in to use Kesta; linking an Apple Account is optional and in Settings;
    - the first three finished sessions are free, and Settings → Kesta Pro opens the paywall at any time;
    - a session runs start to finish without a heart-rate sensor, coached by effort. Live heart rate needs heart-rate AirPods or a Bluetooth strap;

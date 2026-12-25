@@ -182,6 +182,8 @@ final class AppEnvironment {
         }
         // Taken now: picking the session up clears it, while the checks below are still waiting.
         let hadInterruptedSession = interruptedSession != nil
+        EarlierVersion().stopPushes()
+        await reminders.removeUnknown()
         await SessionActivityController.endLeftovers()
         await health.refreshAccess()
         // A workout left running belongs to the interrupted session, if there is one.

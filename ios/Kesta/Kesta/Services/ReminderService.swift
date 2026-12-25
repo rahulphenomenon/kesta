@@ -53,6 +53,16 @@ final class ReminderService {
         return permission == .allowed
     }
 
+    /// Cancels anything waiting that Kesta didn't schedule: an earlier version's reminders stay
+    /// with iOS after an update and would still show, about a plan that's gone.
+    func removeUnknown() async {
+        let center = UNUserNotificationCenter.current()
+        let unknown = await center.pendingNotificationRequests().map(\.identifier).filter { !$0.hasPrefix(Self.sessionPrefix) && $0 != Self.trialID }
+        guard !unknown.isEmpty else { return }
+        center.removePendingNotificationRequests(withIdentifiers: unknown)
+        logger.notice("Removed \(unknown.count, privacy: .public) reminders from an earlier version")
+    }
+
     // MARK: - Training days
 
     /// Makes the pending reminders match the plan and the settings.

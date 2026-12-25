@@ -96,6 +96,12 @@ final class Preferences {
         dismissedAccountOffer = defaults.bool(forKey: Self.dismissedAccountKey)
     }
 
+    /// Records a choice not to share usage before anything reads the settings.
+    static func keepUsagePrivate(in defaults: UserDefaults) {
+        guard defaults.object(forKey: sharesUsageKey) == nil else { return }
+        defaults.set(false, forKey: sharesUsageKey)
+    }
+
     /// Back to how a new install starts, when all data is deleted.
     func reset() {
         audio = .guided

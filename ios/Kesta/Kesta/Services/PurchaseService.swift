@@ -70,6 +70,8 @@ final class PurchaseService {
     @ObservationIgnored private var packages: [String: Package] = [:]
     @ObservationIgnored private var updates: Task<Void, Never>?
     @ObservationIgnored private var accountID: String?
+    /// Apple says this iPhone has paid, but it couldn't be moved to the account yet.
+    @ObservationIgnored private var hasUnclaimedPurchase = false
     private let logger = Logger(subsystem: "app.kesta", category: "Purchases")
 
     init(apiKey: String?, analytics: any AnalyticsSink) {
@@ -84,7 +86,11 @@ final class PurchaseService {
     /// Connects purchases to an account. Called once signed in, and again when the account
     /// changes. Safe to repeat.
     func follow(accountID: String) async {
-        guard let apiKey, self.accountID != accountID else { return }
+        guard let apiKey else { return }
+        guard self.accountID != accountID else {
+            if hasUnclaimedPurchase { await claimExistingPurchase() }
+            return
+        }
         if Purchases.isConfigured {
             status = .unknown
             membership = nil
@@ -132,9 +138,17 @@ final class PurchaseService {
         for await result in Transaction.currentEntitlements {
             if case .verified(let transaction) = result, transaction.revocationDate == nil { hasOne = true }
         }
-        guard hasOne else { return }
+        guard hasOne else {
+            hasUnclaimedPurchase = false
+            return
+        }
+        // Until it's moved, nothing is held back from someone who has paid.
+        hasUnclaimedPurchase = true
+        if status == .free { status = .unknown }
         do {
-            receive(try await Purchases.shared.syncPurchases())
+            let info = try await Purchases.shared.syncPurchases()
+            hasUnclaimedPurchase = false
+            receive(info)
         } catch {
             logger.notice("Couldn't sync an existing purchase: \(Self.failure(error).rawValue, privacy: .public)")
         }
@@ -143,10 +157,11 @@ final class PurchaseService {
     private func receive(_ info: CustomerInfo) {
         let entitlement = info.entitlements[Self.entitlement]
         guard let entitlement, entitlement.isActive, entitlement.verification != .failed else {
-            status = .free
+            status = hasUnclaimedPurchase ? .unknown : .free
             membership = nil
             return
         }
+        hasUnclaimedPurchase = false
         status = .pro
         membership = Membership(
             period: Self.period(ofProduct: entitlement.productIdentifier),

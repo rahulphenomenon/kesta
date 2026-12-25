@@ -84,14 +84,14 @@ private struct SessionFlow: View {
                     healthWorkout: model.healthWorkout,
                     onKeep: {
                         model.keepRoute(for: record)
-                        model.saveWorkout()
+                        model.saveWorkout(for: record)
                         model.clearJournal()
                         environment.analytics.track(.finished(record, planned: launch.session))
                     },
                     onSaveLater: {
                         // The journal stays, so Today offers the session again.
                         model.keepRoute(for: record)
-                        model.saveWorkout()
+                        model.saveWorkout(for: record)
                         environment.interruptedSession = SessionJournal.load()
                     },
                     onDiscard: {

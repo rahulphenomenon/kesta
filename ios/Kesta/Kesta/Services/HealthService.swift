@@ -195,7 +195,10 @@ final class HealthService {
         guard let workouts = try? await descriptor.result(for: store) else { return [] }
         let own = HKSource.default()
         return workouts.compactMap { workout -> Activity? in
-            guard workout.sourceRevision.source != own, let mode = CardioMode(workout) else { return nil }
+            // Kesta's own sessions are in its history already. One without a session ID was saved by
+            // an earlier version, which left nothing but this.
+            if workout.sourceRevision.source == own, workout.metadata?[HKMetadataKeyExternalUUID] != nil { return nil }
+            guard let mode = CardioMode(workout) else { return nil }
             let meters = mode.healthDistanceType
                 .flatMap { workout.statistics(for: $0)?.sumQuantity()?.doubleValue(for: .meter()) }
                 .flatMap { $0 > 0 ? $0 : nil }
@@ -325,10 +328,16 @@ nonisolated final class WorkoutRecorder: NSObject, HKWorkoutSessionDelegate, HKL
         try? await builder.endCollection(at: date)
     }
 
-    /// Saves the stopped workout to Apple Health, with its route for an outdoor session, and
-    /// ends the session.
-    func save(route: [CLLocation]) async throws {
+    /// Saves the stopped workout to Apple Health under its session's ID, with its route for an
+    /// outdoor session, and ends the session.
+    func save(route: [CLLocation], sessionID: UUID) async throws {
         defer { session.end() }
+        do {
+            try await builder.addMetadata([HKMetadataKeyExternalUUID: sessionID.uuidString])
+        } catch {
+            // Without it the workout is still worth saving; Progress may count it twice.
+            logger.error("Couldn't mark the workout: \(String(describing: type(of: error)), privacy: .public)")
+        }
         guard let workout = try await builder.finishWorkout() else { return }
         guard route.count > 1 else { return }
         let routeBuilder = HKWorkoutRouteBuilder(healthStore: store, device: nil)

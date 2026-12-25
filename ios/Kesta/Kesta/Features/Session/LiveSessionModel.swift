@@ -473,7 +473,7 @@ final class LiveSessionModel {
     }
 
     /// Saves the workout to Apple Health. Called once the athlete keeps the session.
-    func saveWorkout() {
+    func saveWorkout(for record: SessionRecord) {
         guard let recorder else { return }
         self.recorder = nil
         listening?.cancel()
@@ -482,7 +482,7 @@ final class LiveSessionModel {
         Task { [weak self, stopping] in
             await stopping?.value
             do {
-                try await recorder.save(route: points)
+                try await recorder.save(route: points, sessionID: record.id)
                 self?.healthWorkout = .saved
             } catch {
                 self?.healthWorkout = .failed

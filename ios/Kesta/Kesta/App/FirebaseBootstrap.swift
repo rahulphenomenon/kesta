@@ -39,6 +39,9 @@ enum FirebaseBootstrap {
         return .success(())
     }
 
+    /// The Firebase project in use, once configured.
+    static var projectID: String? { FirebaseApp.app()?.options.projectID }
+
     private static let clearsCacheKey = "firestore.clearsCacheAtLaunch"
 
     /// Empties Firestore's cache on this iPhone at the next launch, once the athlete has deleted

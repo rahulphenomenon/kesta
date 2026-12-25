@@ -129,6 +129,9 @@ final class OnboardingChat {
         startedAt = model.now()
     }
 
+    /// The app was here before this version, with a plan that didn't come along. Kai says so.
+    var followsEarlierVersion = false
+
     var healthAvailable: Bool { health.isAvailable }
     /// There's already a plan, and this changes the setup it's built from.
     var isChangingSetup: Bool { model.setup != nil }
@@ -149,7 +152,7 @@ final class OnboardingChat {
         } else {
             drafts?.delete()
             run {
-                await self.say([
+                var opening: [OnboardingMessage.Content] = [
                     .text(String(localized: "Welcome to Kesta. I'm Coach Kai.")),
                     .text(String(localized: "I'll help you improve your VO2 max through a combination of Zone 2 and interval training.")),
                     .text(String(localized: "Put simply, I'll help you get fitter and faster.")),
@@ -157,7 +160,11 @@ final class OnboardingChat {
                     .text(String(localized: "I'll help you improve from wherever your fitness is today. So if you're new to training, don't worry about all these terms. We'll focus on building a solid base. If you already have experience, I can help you get much fitter and faster.")),
                     .text(String(localized: "I'll tweak your program based on how you're doing, and you can talk to me anytime to ask questions or change your plan.")),
                     .text(String(localized: "Ready to get started?")),
-                ])
+                ]
+                if self.followsEarlierVersion {
+                    opening.insert(.text(String(localized: "This is a new version of the app, so we'll build your plan from the start. If you're subscribed, that carries over, and any workouts in Apple Health are still there.")), at: 1)
+                }
+                await self.say(opening)
                 guard !Task.isCancelled else { return }
                 self.prompt = .start
                 self.onMilestone?(.start)

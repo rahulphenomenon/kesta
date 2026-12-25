@@ -29,6 +29,7 @@ struct OnboardingFlow: View {
             if let chat {
                 OnboardingThread(chat: chat, onStart: { editing in
                     if setup == nil {
+                        EarlierVersion().greeted()
                         environment.continuesInCoach = editing
                         environment.introducesPro = !editing
                         environment.analytics.track(.onboardingCompleted(
@@ -49,6 +50,7 @@ struct OnboardingFlow: View {
             if let setup { model.prefill(from: setup) }
             // A changed setup keeps no draft: the plan it changes is still there.
             let chat = OnboardingChat(model: model, health: environment.health, preferences: environment.preferences, coach: coach, drafts: setup == nil ? OnboardingDraftStore() : nil)
+            chat.followsEarlierVersion = EarlierVersion().greets
             chat.onMilestone = onMilestone
             chat.onCloudAnswer = { [analytics = environment.analytics] in analytics.track(.cloudCoachingAnswered(allowed: $0, place: .onboarding)) }
             self.chat = chat

@@ -96,6 +96,66 @@ struct SessionEngineTests {
         _ = coolDown.finish()
         #expect(!coolDown.endedEarly)
     }
+
+    @Test("Unseen time is asked about when a step ended in it, or when it was long")
+    func unseenTime() {
+        // Ninety seconds before the warm-up ends.
+        var engine = SessionEngine(structure: Self.fourByFour)
+        let warmUp = TimeInterval(engine.steps[0].seconds)
+        _ = engine.advance(by: warmUp - 90)
+        #expect(!engine.asksAboutUnseen(30))
+        #expect(!engine.asksAboutUnseen(80))
+        #expect(engine.asksAboutUnseen(90))
+        #expect(engine.asksAboutUnseen(3 * 60 * 60))
+        engine.pause()
+        #expect(!engine.asksAboutUnseen(3 * 60 * 60))
+
+        // Inside one long step, only a long gap is.
+        let easy = SessionEngine(structure: SessionBuilder.easyAerobic(minutes: 40))
+        #expect(!easy.asksAboutUnseen(299))
+        #expect(easy.asksAboutUnseen(300))
+
+        // A step the athlete ends has no time left to compare with.
+        let open = SessionEngine(structure: SessionStructure([.step(SessionStep(.work, .open, .veryHard))]))
+        #expect(!open.asksAboutUnseen(120))
+        #expect(open.asksAboutUnseen(300))
+    }
+
+    @Test("What's left over after the last step tells when the session really ended")
+    func overshoot() {
+        var engine = SessionEngine(structure: Self.fourByFour)
+        let before = engine.elapsed
+        _ = engine.advance(by: TimeInterval(engine.totalSeconds) + 500)
+        #expect(engine.isFinished)
+        #expect(engine.elapsed - before == TimeInterval(engine.totalSeconds))
+    }
+
+    @Test("Ticks within a second change neither the stage nor the clock")
+    func quietTicks() {
+        var engine = SessionEngine(structure: Self.fourByFour)
+        _ = engine.advance(by: 10.1)
+        let stage = SessionStage(engine)
+        let clock = SessionClock(engine)
+        _ = engine.advance(by: 0.5)
+        #expect(SessionStage(engine) == stage)
+        #expect(SessionClock(engine) == clock)
+        #expect(clock.shown == engine.steps[0].seconds - 10)
+        _ = engine.advance(by: 0.5)
+        #expect(SessionStage(engine) == stage)
+        #expect(SessionClock(engine) != clock)
+        engine.pause()
+        #expect(SessionStage(engine) != stage)
+    }
+
+    @Test("A step's heart rate is averaged over the time it was measured")
+    func heartRateTally() {
+        var tally = HeartRateTally()
+        #expect(tally.average == nil && tally.peak == nil)
+        for _ in 0..<100 { tally.add(120, for: 0.1) }
+        tally.add(160, for: 10)
+        #expect(tally.average == 140)
+        #expect(tally.peak == 160)
+    }
 }
 
 @Suite("Mid-session adaptation rules")
@@ -146,6 +206,16 @@ struct AdaptationTests {
         _ = monitor.observe(bpm: 160, seconds: 1, step: rest, index: 6)
         #expect(monitor.recoveryEnded(rest) == .slowRecovery)
         _ = monitor.observe(bpm: 140, seconds: 1, step: rest, index: 6)
+        #expect(monitor.recoveryEnded(rest) == nil)
+    }
+
+    @Test("A heart rate lost before the end of a rest can't call it slow")
+    func lostReading() {
+        var monitor = AdaptationMonitor(hrMax: 200)
+        let work = SessionStep.minutes(.work, 4, .hard)
+        let rest = SessionStep.minutes(.recovery, 3, .easy)
+        _ = monitor.observe(bpm: 185, seconds: 1, step: work, index: 5)
+        monitor.readingLost()
         #expect(monitor.recoveryEnded(rest) == nil)
     }
 

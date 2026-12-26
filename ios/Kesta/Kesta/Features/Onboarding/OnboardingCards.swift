@@ -8,6 +8,8 @@ import TrainingKit
 /// The rounded, softly lit ground every card Kai sends sits on, like a photo in a thread.
 private struct KaiCardBackground: ViewModifier {
     var glow: Bool
+    /// In the thread, a card leaves the room bubbles' tails take.
+    var inThread: Bool
 
     func body(content: Content) -> some View {
         content
@@ -25,13 +27,13 @@ private struct KaiCardBackground: ViewModifier {
                     .strokeBorder(KestaColor.ink.opacity(0.07), lineWidth: 1)
             }
             // Lines up with the bubbles' edge, past the room their tails take.
-            .padding(.leading, ChatMetrics.tail)
+            .padding(.leading, inThread ? ChatMetrics.tail : 0)
     }
 }
 
 extension View {
-    fileprivate func kaiCard(glow: Bool = false) -> some View {
-        modifier(KaiCardBackground(glow: glow))
+    fileprivate func kaiCard(glow: Bool = false, inThread: Bool = true) -> some View {
+        modifier(KaiCardBackground(glow: glow, inThread: inThread))
     }
 }
 
@@ -182,10 +184,10 @@ struct HealthInfoCard: View {
             .accessibilityAddTraits(.isHeader)
 
             DisclosureSection(title: "Kesta reads", items: [
-                "Heart rate during sessions",
-                "VO2 max",
-                "Resting heart rate",
-                "Age, sex, height and weight",
+                "Heart rate, and how fast it recovers",
+                "VO2 max and resting heart rate",
+                "Workouts from other apps, with their distances",
+                "Date of birth, sex, height and weight",
             ])
             DisclosureSection(title: "Kesta saves", items: ["Each session as a workout, with its route outdoors"])
             DisclosureSection(title: "Live heart rate", text: "Heart-rate AirPods or a Bluetooth heart-rate strap send it to Kesta through Apple Health. Without one, sessions coach you by effort.")
@@ -236,12 +238,87 @@ private struct DisclosureSection: View {
     }
 }
 
+/// What cloud coaching sends and what it doesn't, before the athlete answers. Google Gemini is
+/// named, because that's where it goes.
+struct CloudCoachingDisclosure: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.large) {
+            Label {
+                Text("Coaching from the cloud")
+                    .font(.headline)
+            } icon: {
+                Image(systemName: "cloud")
+            }
+            .foregroundStyle(KestaColor.ink)
+            .accessibilityAddTraits(.isHeader)
+
+            DisclosureSection(title: "Sent to Google Gemini", items: [
+                "Your goal, event, schedule and plan",
+                "Summaries of your sessions, heart rate included",
+                "Fitness results, including VO2 max from Apple Health if you connect it",
+                "That a health answer limits your intensity, but not which one",
+                "What you write or say to Kai, and the lines Kai speaks",
+            ])
+            DisclosureSection(title: "Never sent", items: [
+                "Your name or exact location",
+                "Your birth date, age, sex, height or weight",
+            ])
+            Text("Kept on this iPhone, Kai uses Apple's model here or Kesta's built-in rules, with shorter answers. You can change this in Settings.")
+                .font(.footnote)
+                .foregroundStyle(KestaColor.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(Spacing.large)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The two answers, side by side in weight: neither is the one Kesta pushes.
+struct CloudCoachingButtons: View {
+    let answer: (_ allowed: Bool) -> Void
+
+    var body: some View {
+        VStack(spacing: Spacing.small) {
+            Button("Allow") { answer(true) }
+                .buttonStyle(.secondary)
+            Button("Keep it on this iPhone") { answer(false) }
+                .buttonStyle(.secondary)
+        }
+    }
+}
+
+/// The whole question on one card, for anyone who was never asked. It only reports the answer:
+/// whoever shows it saves it in `Preferences.cloudCoaching`.
+struct CloudCoachingChoice: View {
+    let answer: (_ allowed: Bool) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            CloudCoachingDisclosure()
+            CloudCoachingButtons(answer: answer)
+                .padding(.horizontal, Spacing.large)
+                .padding(.bottom, Spacing.large)
+        }
+        .kaiCard(inThread: false)
+    }
+}
+
+/// The disclosure as Kai sends it in onboarding, where the answers sit under the thread.
+struct CloudCoachingCard: View {
+    var body: some View {
+        CloudCoachingDisclosure()
+            .kaiCard()
+    }
+}
+
 // MARK: - The plan
 
 /// The finished plan, as Kai sends it: VO2 max now and the target, where the number came from,
 /// a week by name (the first, with ‹ › to look ahead), and how the block builds.
 struct PlanCard: View {
     let block: TrainingBlock
+    /// False on a screen of its own, outside the conversation.
+    var inThread = true
     @State private var shown = false
     /// The week shown, from 0.
     @State private var weekIndex = 0
@@ -261,7 +338,7 @@ struct PlanCard: View {
         }
         .padding(Spacing.large)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .kaiCard()
+        .kaiCard(inThread: inThread)
         .onAppear { shown = true }
     }
 
@@ -383,10 +460,11 @@ private struct WeekStepButton: View {
             Image(systemName: symbol)
                 .font(.footnote.weight(.bold))
                 .foregroundStyle(isEnabled ? KestaColor.ink : KestaColor.inkFaint)
-                .frame(width: Spacing.large + Spacing.xSmall, height: Spacing.large + Spacing.xSmall)
+                .frame(width: HitTarget.standard, height: HitTarget.standard)
+                .contentShape(.circle)
         }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
+        .buttonStyle(PressableStyle())
+        .glassEffect(.regular.interactive(isEnabled), in: .circle)
         .disabled(!isEnabled)
         .accessibilityLabel(Text(label))
     }
@@ -432,6 +510,17 @@ private struct PlanCardSessionRow: View {
         .padding()
         .frame(maxHeight: .infinity)
         .background(KestaColor.ground)
+}
+
+#Preview("Cloud coaching") {
+    ScrollView { CloudCoachingChoice { _ in }.padding() }
+        .background(KestaColor.ground)
+}
+
+#Preview("Cloud coaching, AX3") {
+    ScrollView { CloudCoachingChoice { _ in }.padding() }
+        .background(KestaColor.ground)
+        .dynamicTypeSize(.accessibility3)
 }
 
 #Preview("Disclosure, AX3") {

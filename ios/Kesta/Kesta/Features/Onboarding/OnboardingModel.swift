@@ -3,31 +3,8 @@ import Foundation
 import Observation
 import TrainingKit
 
-/// The onboarding questions (docs/PRODUCT.md §5.1): one decision per screen, each with why.
-enum OnboardingStep: Int, CaseIterable, Hashable {
-    case goal
-    case cardio
-    /// Connect Apple Health, before the steps it can fill in.
-    case appleHealth
-    case fitness
-    case body
-    case schedule
-    case health
-
-    /// The steps shown on this device: without Apple Health, its step is left out.
-    static func steps(healthAvailable: Bool) -> [OnboardingStep] {
-        allCases.filter { healthAvailable || $0 != .appleHealth }
-    }
-
-    func next(healthAvailable: Bool) -> OnboardingStep? {
-        let steps = Self.steps(healthAvailable: healthAvailable)
-        guard let index = steps.firstIndex(of: self), index + 1 < steps.count else { return nil }
-        return steps[index + 1]
-    }
-}
-
-/// How the athlete describes their current fitness (step 4).
-enum FitnessAnswer: Hashable {
+/// How the athlete describes their current fitness.
+enum FitnessAnswer: String, Hashable, Codable {
     case appleHealth
     case notSure
     case twelveMinuteRun
@@ -35,25 +12,23 @@ enum FitnessAnswer: Hashable {
     case lab
 }
 
-/// Collects onboarding answers, validates each step, and builds the first plan.
+/// Collects onboarding answers, checks each one, and builds the plan.
 @MainActor
 @Observable
 final class OnboardingModel {
-    // Step 1
     var goal: TrainingGoal?
     var eventDate: Date?
     /// What the athlete is training for, in their words. Empty when they skipped it.
     var eventGoal = ""
-    // Step 2
     var modes: Set<CardioMode> = []
-    // Step 4
     var fitnessAnswer: FitnessAnswer = .notSure
     var cooperDistance = ""
     var mileMinutes = ""
     var mileSeconds = ""
     var labValue = ""
-    // Step 5
     var birthYear = ""
+    /// Whether this year's birthday has been. Only asked of someone turning 18 this year.
+    var hadBirthday: Bool?
     var sex: FormulaSex?
     var heightCm = ""
     var heightFeet = ""
@@ -62,14 +37,12 @@ final class OnboardingModel {
     var knowsHeartRates = false
     var hrMax = ""
     var hrRest = ""
-    // Step 6
     /// Days the athlete can train. All of them until they rule some out.
     var weekdays: Set<Int> = Set(1...7)
     var daysPerWeek = 3
     /// The weekday for the long workout, or `nil` for no preference.
     var longDay: Int?
     var maxSessionMinutes: Int? = 45
-    // Step 7
     var health = HealthScreen()
 
     // From Apple Health, when the athlete connects it.
@@ -86,12 +59,21 @@ final class OnboardingModel {
     private(set) var profile: AthleteProfile?
     private(set) var authorship: PlanAuthorship?
 
+    /// The setup being changed, when there's already a plan. The body answers, heart rates and
+    /// fitness then come from it instead of being asked again.
+    var setup: OnboardingSetup?
+
+    /// Whether heights and weights are typed in centimetres and kilograms.
     let usesMetric: Bool
+    /// Whether running distances are typed in miles. The UK measures bodies in metric and roads
+    /// in miles.
+    let usesMiles: Bool
     let now: () -> Date
     private let calendar: Calendar
 
-    init(usesMetric: Bool = Locale.current.measurementSystem == .metric, calendar: Calendar = .current, now: @escaping () -> Date = Date.init) {
+    init(usesMetric: Bool = Locale.current.measurementSystem != .us, usesMiles: Bool = Locale.current.measurementSystem != .metric, calendar: Calendar = .current, now: @escaping () -> Date = Date.init) {
         self.usesMetric = usesMetric
+        self.usesMiles = usesMiles
         self.calendar = calendar
         self.now = now
     }
@@ -133,32 +115,6 @@ final class OnboardingModel {
 
     // MARK: - Validation
 
-    func isComplete(_ step: OnboardingStep) -> Bool {
-        switch step {
-        case .goal: goal != nil && (goal != .trainForEvent || eventDate != nil)
-        case .cardio: !modes.isEmpty
-        case .fitness: fitnessValue != nil || fitnessAnswer == .notSure
-        case .body: bodyIssue == nil && parsedBody != nil
-        case .schedule: weekdays.count >= daysPerWeek && daysPerWeek >= 2 && maxSessionMinutes != nil
-        case .appleHealth, .health: true
-        }
-    }
-
-    enum BodyIssue: Equatable {
-        case underage
-        case heartRatesOutOfRange
-    }
-
-    /// A problem with the body answers worth explaining, once they're filled in.
-    var bodyIssue: BodyIssue? {
-        if let year = Int(birthYear), birthYear.count == 4 {
-            let age = calendar.component(.year, from: now()) - year
-            if age < TrainingRules.minimumAge { return .underage }
-        }
-        if knowsHeartRates, !hrMax.isEmpty || !hrRest.isEmpty, parsedHeartRates == nil { return .heartRatesOutOfRange }
-        return nil
-    }
-
     private struct Body {
         let birthYear: Int
         let sex: FormulaSex
@@ -167,9 +123,8 @@ final class OnboardingModel {
     }
 
     private var parsedBody: Body? {
-        guard let year = Int(birthYear), birthYear.count == 4, let sex else { return nil }
-        let age = calendar.component(.year, from: now()) - year
-        guard (TrainingRules.minimumAge...100).contains(age) else { return nil }
+        guard let year = Int(birthYear), birthYear.count == 4, let sex, ageCheck == .oldEnough else { return nil }
+        guard let age = typedAge, age <= Self.maximumAge else { return nil }
         guard let height = typedHeightCm, Self.heightRange.contains(height), let weightKg = typedWeightKg, Self.weightRange.contains(weightKg) else { return nil }
         return Body(birthYear: year, sex: sex, heightCm: height, weightKg: weightKg)
     }
@@ -194,6 +149,14 @@ final class OnboardingModel {
     var typedAge: Int? {
         guard let year = Int(birthYear), birthYear.count == 4 else { return nil }
         return calendar.component(.year, from: now()) - year
+    }
+
+    static let maximumAge = 100
+
+    /// Whether the typed birth year is old enough for Kesta. `nil` until it's a year.
+    var ageCheck: AgeCheck? {
+        guard let age = typedAge, age >= 0, let year = Int(birthYear) else { return nil }
+        return AgeCheck(birthYear: year, hadBirthdayThisYear: hadBirthday, on: now(), calendar: calendar)
     }
 
     /// Whether the typed heart rates are in range. Either may be left empty.
@@ -221,7 +184,7 @@ final class OnboardingModel {
             return healthVO2Max?.value
         case .twelveMinuteRun:
             guard let distance = Self.number(cooperDistance) else { return nil }
-            let meters = usesMetric ? distance : distance * 1609.344
+            let meters = usesMiles ? distance * 1609.344 : distance
             guard (800...5000).contains(meters) else { return nil }
             return Formulas.cooperVO2Max(distanceMeters: meters)
         case .oneAndHalfMile:
@@ -239,6 +202,7 @@ final class OnboardingModel {
 
     /// The profile from the answers, or `nil` while an answer is missing or out of range.
     func makeProfile() -> AthleteProfile? {
+        if let setup { return changedProfile(from: setup.profile) }
         guard let goal, let body = parsedBody, let maxSessionMinutes else { return nil }
         let date = now()
         let heartRates = knowsHeartRates ? parsedHeartRates : nil
@@ -250,20 +214,45 @@ final class OnboardingModel {
             sex: body.sex,
             weightKg: body.weightKg,
             heightCm: body.heightCm,
-            hrMax: heartRates?.max.map { Measured($0, provenance: .measured(source: "Entered by you"), recordedAt: date) },
-            hrRest: heartRates?.rest.map { Measured($0, provenance: .measured(source: "Entered by you"), recordedAt: date) } ?? usedHealthRestingHeartRate,
-            availability: Availability(
-                weekdays: weekdays,
-                maxSessionMinutes: maxSessionMinutes,
-                sessionsPerWeek: daysPerWeek,
-                longDay: longDay.flatMap { weekdays.contains($0) ? $0 : nil }
-            ),
+            hrMax: heartRates?.max.map { Measured($0, provenance: Self.enteredByAthlete, recordedAt: date) },
+            hrRest: heartRates?.rest.map { Measured($0, provenance: Self.enteredByAthlete, recordedAt: date) } ?? usedHealthRestingHeartRate,
+            availability: availability(maxSessionMinutes: maxSessionMinutes),
             health: health,
             eventDate: goal == .trainForEvent ? eventDate : nil
         )
-        let typedGoal = eventGoal.trimmingCharacters(in: .whitespacesAndNewlines)
-        profile.eventGoal = goal == .trainForEvent && !typedGoal.isEmpty ? typedGoal : nil
+        profile.eventGoal = typedEventGoal
         return profile
+    }
+
+    /// Where a number the athlete typed came from, as it's shown beside it.
+    static var enteredByAthlete: Provenance { .measured(source: String(localized: "Entered by you")) }
+
+    /// The last setup with what was asked again changed: the goal, machines, schedule and
+    /// health answers. The rest is kept as it was.
+    private func changedProfile(from base: AthleteProfile) -> AthleteProfile? {
+        guard let goal, !modes.isEmpty, let maxSessionMinutes else { return nil }
+        var profile = base
+        profile.goal = goal
+        profile.eventDate = goal == .trainForEvent ? eventDate : nil
+        profile.eventGoal = typedEventGoal
+        profile.modes = modes
+        profile.availability = availability(maxSessionMinutes: maxSessionMinutes)
+        profile.health = health
+        return profile
+    }
+
+    private func availability(maxSessionMinutes: Int) -> Availability {
+        Availability(
+            weekdays: weekdays,
+            maxSessionMinutes: maxSessionMinutes,
+            sessionsPerWeek: daysPerWeek,
+            longDay: longDay.flatMap { weekdays.contains($0) ? $0 : nil }
+        )
+    }
+
+    private var typedEventGoal: String? {
+        let typed = eventGoal.trimmingCharacters(in: .whitespacesAndNewlines)
+        return goal == .trainForEvent && !typed.isEmpty ? typed : nil
     }
 
     /// Onboarding doesn't ask about the current routine. A measured fitness (a test, a lab or
@@ -278,18 +267,24 @@ final class OnboardingModel {
     /// every choice as they build it. Without any model, the rules plan alone.
     func buildPlan(using coach: any Coach) async {
         guard result == nil, let profile = makeProfile() else { return }
-        let date = now()
+        let date = setup?.start ?? now()
         let planner = RuleBasedPlanner(calendar: calendar)
         let outline = await coach.outlineBlock(for: planner.frame(for: profile, startingOn: date))
         guard !Task.isCancelled else { return }
         let fitness = startingFitness(for: profile, on: date)
         self.profile = profile
         authorship = PlanAuthorship(source: outline.source, reason: outline.value.reason, guidance: outline.value.guidance, promptVersion: outline.promptVersion)
-        result = planner.makeBlock(for: profile, fitness: fitness, startingOn: date, guidance: outline.value.guidance)
+        var result = planner.makeBlock(for: profile, fitness: fitness, startingOn: date, guidance: outline.value.guidance)
+        if let easyUntil = setup?.easyUntil {
+            result.block.easyOnlyUntil = easyUntil
+            result.block.keepEasy(from: date)
+        }
+        self.result = result
     }
 
     /// The best starting VO2 max available, highest authority first (docs/TRAINING.md §5).
     private func startingFitness(for profile: AthleteProfile, on date: Date) -> FitnessEstimate {
+        if let setup { return setup.fitness }
         switch fitnessAnswer {
         case .appleHealth:
             if let measured = healthVO2Max { return FitnessEstimate(vo2Max: measured.value, source: .appleHealth, measuredAt: measured.recordedAt) }

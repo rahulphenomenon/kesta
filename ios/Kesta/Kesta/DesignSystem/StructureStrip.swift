@@ -33,13 +33,17 @@ struct StructureStrip: View {
             // A hero shape with only a few steps is drawn in minute bars, so a long steady block
             // reads as time passing rather than as one flat slab.
             let ticked = hero && steps.count <= 4
-            let gap: CGFloat = ticked ? 8 : (steps.count > 40 || size.height < 24 ? 1 : 2)
+            let wanted: CGFloat = ticked ? 8 : (steps.count > 40 || size.height < 24 ? 1 : 2)
+            // In a small space with many steps, gaps would push the session off the edge: the
+            // bars then touch, and the shape still ends where the session does.
+            let crowded = wanted * CGFloat(max(steps.count - 1, 0)) > size.width / 3
+            let gap: CGFloat = crowded ? 0 : wanted
             let usable = size.width - gap * CGFloat(max(steps.count - 1, 0))
             // About one bar a minute, never thinner than 5 pt.
             let tickSeconds = max(60, (total / max(usable / 7, 1) / 60).rounded(.up) * 60)
             var x: CGFloat = 0
             for (index, step) in steps.enumerated() {
-                let width = max(usable * widths[index] / total, 1)
+                let width = max(usable * widths[index] / total, crowded ? 0 : 1)
                 let height = size.height * step.effort.profileHeight
                 var color = step.effort.color
                 if let current {

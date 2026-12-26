@@ -25,6 +25,11 @@ final class RemoteConfigService {
         case speechModel = "ai_speech_model"
         case speechVoice = "ai_speech_voice"
         case privacyPolicy = "privacy_policy_url"
+        case terms = "terms_url"
+        case support = "support_url"
+        case paywallEnabled = "paywall_enabled"
+        case freeSessions = "paywall_free_sessions"
+        case paywallAfterOnboarding = "paywall_after_onboarding"
     }
 
     private(set) var state: State = .bundledDefaults
@@ -41,6 +46,14 @@ final class RemoteConfigService {
         var speechVoice: String
         /// Where the privacy policy lives, so it can move without an app update.
         var privacyPolicy: URL?
+        var terms: URL?
+        var support: URL?
+        /// Off opens everything, if selling ever breaks.
+        var paywallEnabled: Bool
+        /// Sessions to finish before Kesta Pro is needed.
+        var freeSessions: Int
+        /// Whether Kesta Pro is introduced once, when the first plan is ready.
+        var paywallAfterOnboarding: Bool
     }
 
     init(remoteConfig: RemoteConfig = RemoteConfig.remoteConfig()) {
@@ -76,7 +89,19 @@ final class RemoteConfigService {
             adaptBudget: .milliseconds(min(max(budget, 500), 5000)),
             speechModel: config[Key.speechModel.rawValue].stringValue,
             speechVoice: config[Key.speechVoice.rawValue].stringValue,
-            privacyPolicy: URL(string: config[Key.privacyPolicy.rawValue].stringValue).flatMap { $0.scheme == "https" ? $0 : nil }
+            privacyPolicy: link(config, .privacyPolicy),
+            terms: link(config, .terms),
+            support: link(config, .support),
+            paywallEnabled: config[Key.paywallEnabled.rawValue].boolValue,
+            // Clamped so a bad remote value can't give everything away or take the trial back.
+            freeSessions: min(max(config[Key.freeSessions.rawValue].numberValue.intValue, 1), 30),
+            paywallAfterOnboarding: config[Key.paywallAfterOnboarding.rawValue].boolValue
         )
+    }
+
+    /// A page to open: https, or a mail address for support.
+    private static func link(_ config: RemoteConfig, _ key: Key) -> URL? {
+        guard let url = URL(string: config[key.rawValue].stringValue), let scheme = url.scheme else { return nil }
+        return scheme == "https" || (key == .support && scheme == "mailto") ? url : nil
     }
 }

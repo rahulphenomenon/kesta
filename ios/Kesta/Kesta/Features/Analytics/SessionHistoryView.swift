@@ -4,7 +4,7 @@ import TrainingKit
 /// Every finished session, newest first, by month. Each opens its receipt.
 struct SessionHistoryView: View {
     let sessions: [CompletedSession]
-    let block: TrainingBlock
+    let lookup: SessionLookup
 
     private var months: [(month: Date, sessions: [CompletedSession])] {
         let calendar = Calendar.current
@@ -29,7 +29,7 @@ struct SessionHistoryView: View {
                             ForEach(Array(group.sessions.enumerated()), id: \.element.id) { index, session in
                                 if index > 0 { Hairline() }
                                 NavigationLink(value: ReceiptLink(id: session.id)) {
-                                    HistoryRow(session: session, planned: ProgressModel.planned(for: session, in: block))
+                                    HistoryRow(session: session, planned: lookup.planned(for: session))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -78,7 +78,7 @@ private struct HistoryRow: View {
             }
             Image(systemName: "chevron.forward")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(KestaColor.inkFaint)
+                .foregroundStyle(KestaColor.inkMuted)
                 .accessibilityHidden(true)
         }
         .padding(.vertical, Spacing.medium)

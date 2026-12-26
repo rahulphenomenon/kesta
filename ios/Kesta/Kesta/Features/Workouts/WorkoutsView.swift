@@ -202,7 +202,7 @@ private struct WorkoutRow: View {
                 .frame(minWidth: Spacing.xxLarge, alignment: .trailing)
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(KestaColor.inkFaint)
+                .foregroundStyle(KestaColor.inkMuted)
                 .accessibilityHidden(true)
         }
         .padding(.vertical, Spacing.medium)

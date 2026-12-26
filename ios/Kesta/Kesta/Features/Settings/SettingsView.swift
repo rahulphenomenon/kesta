@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 import TrainingKit
 
@@ -7,7 +8,8 @@ struct SettingsView: View {
     let store: TrainingStore
     let systemCheck: SystemCheckModel
     @Environment(\.dismiss) private var dismiss
-    @State private var confirmingStartOver = false
+    @Environment(\.authorizationController) private var authorizationController
+    @State private var planningNext = false
     @State private var confirmingDelete = false
     @State private var deletion: Deletion = .idle
     @State private var showingPrivacy = false
@@ -19,6 +21,8 @@ struct SettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.xxLarge) {
+                    ProSettingsSection(environment: environment)
+
                     SettingsGroup("audio") {
                         ForEach(Array(AudioGuidance.allCases.enumerated()), id: \.element) { index, option in
                             if index > 0 { Hairline() }
@@ -32,16 +36,16 @@ struct SettingsView: View {
                         ToggleRow(title: "Heart-rate alerts", isOn: preferences.heartRateAlerts)
                     }
 
-                    SettingsGroup("coaching", footer: "Off keeps everything on this iPhone.") {
+                    SettingsGroup("coaching", footer: "On sends your goal, plan, training and fitness results, and what you write or say to Kai, to Google Gemini. Never your name, location or body details. Off, Kai coaches from this iPhone, with shorter answers.") {
                         ToggleRow(title: "Cloud coaching", isOn: Binding {
                             environment.preferences.cloudCoaching == true
                         } set: { allowed in
-                            environment.preferences.cloudCoaching = allowed
+                            environment.answerCloudCoaching(allowed, from: .settings)
                         })
                     }
 
                     if environment.health.isAvailable {
-                        SettingsGroup("apple health", footer: "Heart rate from AirPods or a chest strap.") {
+                        SettingsGroup("apple health", footer: healthFooter) {
                             if environment.health.access == .notAsked {
                                 HStack(alignment: .center) {
                                     VStack(alignment: .leading, spacing: Spacing.xxSmall) {
@@ -61,7 +65,8 @@ struct SettingsView: View {
                                 }
                                 .padding(.vertical, Spacing.medium)
                             } else {
-                                ValueRow(title: "Apple Health", value: "connected")
+                                // Health never tells an app what it may read, so Kesta doesn't claim to know.
+                                ValueRow(title: "Reading", value: "managed in Health")
                                 Hairline()
                                 ValueRow(title: "Workouts", value: environment.health.canSaveWorkouts ? "saving" : "not saving")
                             }
@@ -70,12 +75,24 @@ struct SettingsView: View {
 
                     GlassesSettingsSection(lens: environment.lens)
 
-                    if let profile = store.snapshot?.profile, profile.health.hasFlag {
-                        SettingsGroup("health", footer: "Off keeps every session at Steady or easier.") {
-                            ToggleRow(title: "My doctor has cleared me for hard exercise", isOn: clearanceBinding(for: profile))
+                    ReminderSettingsSection(environment: environment)
+
+                    AccountSettingsSection(environment: environment)
+
+                    UsageSharingSection(environment: environment)
+
+                    if store.hasPlan {
+                        SettingsGroup("you", footer: "Your health answers, birth year, height, weight and heart rates.") {
+                            NavigationLink {
+                                HealthAndBodyView(store: store)
+                            } label: {
+                                ChevronRow(title: "Health and body")
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
 
+                    #if DEBUG
                     SettingsGroup("demo", footer: "Marked demo, never saved to Health.") {
                         ToggleRow(title: "Simulated heart rate", isOn: developer.simulatedHeartRate)
                         if environment.developerSettings.simulatedHeartRate {
@@ -83,9 +100,10 @@ struct SettingsView: View {
                             ToggleRow(title: "Runs high from the second rep", isOn: developer.demoHeartRunsHigh)
                         }
                     }
+                    #endif
 
-                    SettingsGroup("plan", footer: "Your history and records stay.") {
-                        ActionRow(title: "Start a new plan", destructive: true) { confirmingStartOver = true }
+                    SettingsGroup("plan", footer: "You see the new plan before it replaces this one. Your history and records stay.") {
+                        ActionRow(title: "Start a new plan") { planningNext = true }
                     }
 
                     SettingsGroup("your data", footer: deletion.footer) {
@@ -116,6 +134,14 @@ struct SettingsView: View {
                             ChevronRow(title: "Privacy policy")
                         }
                         .buttonStyle(.plain)
+                        if let terms = environment.remoteConfig.values.terms {
+                            Hairline()
+                            LinkRow(title: "Terms of use", url: terms)
+                        }
+                        if let support = environment.remoteConfig.values.support {
+                            Hairline()
+                            LinkRow(title: "Get help", url: support)
+                        }
                         if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
                             Hairline()
                             ValueRow(title: "Version", value: "\(version)")
@@ -163,20 +189,14 @@ struct SettingsView: View {
                         .disabled(deletion == .deleting)
                 }
             }
-            .confirmationDialog("Start a new plan?", isPresented: $confirmingStartOver, titleVisibility: .visible) {
-                Button("Start a new plan", role: .destructive) {
-                    dismiss()
-                    store.reset()
-                }
-                Button("Keep my plan", role: .cancel) {}
-            } message: {
-                Text("You'll build a new plan from a few questions. Finished sessions, fitness tests and records stay.")
+            .sheet(isPresented: $planningNext) {
+                NextBlockReview(store: store, coach: environment.coach)
             }
             .confirmationDialog("Delete all your data?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button("Delete all data", role: .destructive, action: deleteEverything)
                 Button("Keep my data", role: .cancel) {}
             } message: {
-                Text("Your plan, sessions, fitness tests, records, built workouts and linked glasses go from this iPhone and your account. This can't be undone. Workouts saved to Apple Health stay there.")
+                Text("Your plan, sessions, fitness tests, records, built workouts and linked glasses go from this iPhone and your account. This can't be undone. Workouts saved to Apple Health stay there. A Kesta Pro subscription isn't cancelled by this: do that in your Apple Account.")
             }
             .interactiveDismissDisabled(deletion == .deleting)
             .sheet(isPresented: $showingPrivacy) {
@@ -195,6 +215,7 @@ struct SettingsView: View {
         var footer: LocalizedStringResource {
             switch self {
             case .idle, .deleting: "Here and in your account. Can't be undone."
+            case .failed(.needsAppleSignIn): "Your account is linked to Apple, so deleting it needs you to sign in with Apple once more."
             case .failed(.offline): "You're offline. Deleting needs a connection, so nothing is left behind. Try again when you're back online."
             case .failed(.incomplete): "Some of your data couldn't be deleted. Try again."
             }
@@ -205,7 +226,7 @@ struct SettingsView: View {
         deletion = .deleting
         Task {
             do throws(AppEnvironment.DeletionError) {
-                try await environment.deleteEverything()
+                try await environment.deleteEverything(appleAuthorization: await appleConfirmation())
                 deletion = .idle
                 dismiss()
             } catch {
@@ -214,14 +235,24 @@ struct SettingsView: View {
         }
     }
 
-    private func clearanceBinding(for profile: AthleteProfile) -> Binding<Bool> {
-        Binding {
-            profile.health.clearedByDoctor
-        } set: { cleared in
-            var updated = profile
-            updated.health.clearedByDoctor = cleared
-            store.replan(with: updated)
-        }
+    /// Apple asks for a fresh sign-in before an account linked to it can be deleted, so Kesta can
+    /// also be removed from the Apple Account. `nil` when it isn't linked, or was cancelled.
+    private func appleConfirmation() async -> AppleAuthorization? {
+        guard environment.account.isLinkedToApple else { return nil }
+        let nonce = AppleNonce()
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        request.requestedScopes = []
+        request.nonce = nonce.hashed
+        guard let result = try? await authorizationController.performRequest(request),
+              case .appleID(let credential) = result else { return nil }
+        return AppleAuthorization(credential, nonce: nonce)
+    }
+
+    /// What Health gives, and where what Kesta reads is changed: only the Health app can.
+    private var healthFooter: LocalizedStringResource {
+        environment.health.access == .notAsked
+            ? "Live heart rate from heart-rate AirPods or a Bluetooth strap, and your VO2 max."
+            : "Change what Kesta can read or save in the Health app: your picture, then Apps, then Kesta."
     }
 }
 
@@ -280,7 +311,7 @@ struct ValueRow: View {
     }
 }
 
-private struct ToggleRow: View {
+struct ToggleRow: View {
     let title: LocalizedStringResource
     let isOn: Binding<Bool>
 
@@ -326,6 +357,29 @@ struct ActionRow: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A row that opens a page outside Kesta.
+struct LinkRow: View {
+    let title: LocalizedStringResource
+    let url: URL
+
+    var body: some View {
+        Link(destination: url) {
+            HStack {
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(KestaColor.ink)
+                Spacer()
+                Image(systemName: "arrow.up.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: HitTarget.standard)
+            .contentShape(.rect)
+        }
     }
 }
 
@@ -392,7 +446,7 @@ private struct AudioOptionRow: View {
             AudioOptionRow(option: .guided, isSelected: true) {}
         }
         SettingsGroup("apple health", footer: "Open the Health app to change what Kesta can read.") {
-            ValueRow(title: "Apple Health", value: "connected")
+            ValueRow(title: "Reading", value: "managed in Health")
             Hairline()
             ToggleRow(title: "Heart-rate alerts", isOn: .constant(true))
         }

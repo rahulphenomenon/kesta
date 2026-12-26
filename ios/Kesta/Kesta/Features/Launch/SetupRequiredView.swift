@@ -1,16 +1,25 @@
 import SwiftUI
 
-/// Shown instead of crashing when the build has no valid Firebase config. Only developers can
-/// reach it: release builds always bundle the config.
+/// Shown instead of crashing when the build has no valid Firebase config. Debug builds say what to
+/// fix; a release build should never get here, and if one does it says what a person can do.
 struct SetupRequiredView: View {
     let issue: FirebaseBootstrap.Issue
 
     var body: some View {
         ContentUnavailableView {
+            #if DEBUG
             Label("Firebase isn't set up", systemImage: "wrench.and.screwdriver")
+            #else
+            Label("Kesta can't start", systemImage: "exclamationmark.circle")
+            #endif
         } description: {
+            #if DEBUG
             Text(detail)
+            #else
+            Text("Something is missing from this version of the app. Update Kesta from the App Store, or delete it and install it again.")
+            #endif
         }
+        .background(KestaColor.ground)
     }
 
     private var detail: LocalizedStringResource {

@@ -18,6 +18,12 @@
         "up-to-next-major-version": "13.2.0",
       },
     }, {
+      "kind": "remote",
+      "repository": "https://github.com/RevenueCat/purchases-ios-spm",
+      "version": {
+        "up-to-next-major-version": "5.115.1",
+      },
+    }, {
       "kind": "local",
       "path": "../KestaKit",
     },
@@ -96,7 +102,15 @@
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "KestaKit",
+          "product-name": "ProductKit",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "KestaKit",
           "product-name": "SessionKit",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "KestaKit",
+          "product-name": "TelemetryKit",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "KestaKit",
@@ -116,11 +130,19 @@
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "firebase-ios-sdk",
+          "product-name": "FirebaseCrashlytics",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "firebase-ios-sdk",
           "product-name": "FirebaseFirestore",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "firebase-ios-sdk",
           "product-name": "FirebaseRemoteConfig",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "purchases-ios-spm",
+          "product-name": "RevenueCat",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],
@@ -136,10 +158,10 @@
         "INFOPLIST_FILE": "Kesta-Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Kesta",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.healthcare-fitness",
-        "INFOPLIST_KEY_NSHealthShareUsageDescription": "Kesta reads your heart rate during sessions, and your cardio fitness, resting heart rate and body measurements to fit your plan.",
+        "INFOPLIST_KEY_NSHealthShareUsageDescription": "Kesta reads your heart rate during sessions, and your cardio fitness, resting heart rate, workouts, distances, age, sex, height and weight, to fit your plan and show your progress.",
         "INFOPLIST_KEY_NSHealthUpdateUsageDescription": "Kesta saves your sessions to Apple Health as workouts, with the route of outdoor sessions.",
         "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription": "Kesta uses your location during outdoor sessions to measure distance and pace and draw your route. Routes stay on your iPhone and in Apple Health.",
-        "INFOPLIST_KEY_NSMicrophoneUsageDescription": "Kesta listens when you tap Coach in a session, so you can tell your coach how it feels. Your words are turned into text on your iPhone.",
+        "INFOPLIST_KEY_NSMicrophoneUsageDescription": "Kesta listens when you tap the microphone or Coach, so you can talk to your coach. Your words are turned into text on your iPhone, and the recording isn't kept.",
         "INFOPLIST_KEY_NSSupportsLiveActivities": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",

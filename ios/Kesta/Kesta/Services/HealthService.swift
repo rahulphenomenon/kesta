@@ -81,6 +81,9 @@ final class HealthService {
     }
 
     var isAvailable: Bool { access != .unavailable }
+    /// Kesta asked, and may not save workouts. Without that there's no Apple Health workout, so
+    /// no live heart rate either.
+    var isRefused: Bool { access == .asked && !canSaveWorkouts }
 
     /// Reads what Kesta has asked for and may save. HealthKit answers these over a synchronous
     /// call that can take seconds at launch, so they're read off the main thread.
@@ -103,7 +106,7 @@ final class HealthService {
         guard isAvailable else { return }
         do {
             try await store.requestAuthorization(toShare: Self.shareTypes, read: Self.readTypes)
-            access = .asked
+            // Sets `access` with what was allowed, so the screen never shows one without the other.
             await refreshAccess()
         } catch {
             logger.error("Health authorization failed: \(String(describing: type(of: error)), privacy: .public)")
@@ -192,7 +195,10 @@ final class HealthService {
         guard let workouts = try? await descriptor.result(for: store) else { return [] }
         let own = HKSource.default()
         return workouts.compactMap { workout -> Activity? in
-            guard workout.sourceRevision.source != own, let mode = CardioMode(workout) else { return nil }
+            // Kesta's own sessions are in its history already. One without a session ID was saved by
+            // an earlier version, which left nothing but this.
+            if workout.sourceRevision.source == own, workout.metadata?[HKMetadataKeyExternalUUID] != nil { return nil }
+            guard let mode = CardioMode(workout) else { return nil }
             let meters = mode.healthDistanceType
                 .flatMap { workout.statistics(for: $0)?.sumQuantity()?.doubleValue(for: .meter()) }
                 .flatMap { $0 > 0 ? $0 : nil }
@@ -220,6 +226,11 @@ final class HealthService {
         guard isAvailable, access == .asked,
               let session = try? await store.recoverActiveWorkoutSession()
         else { return }
+        abandon(session)
+    }
+
+    /// Ends a recovered workout without saving it, when nothing will carry it on.
+    func abandon(_ session: HKWorkoutSession) {
         session.end()
         session.associatedWorkoutBuilder().discardWorkout()
         logger.notice("Ended a workout left running")
@@ -240,16 +251,24 @@ final class HealthService {
 /// collects heart rate and saves the workout when it ends.
 ///
 /// HealthKit calls the delegates on its own queues, so this type isn't tied to an actor; it
-/// hands readings to the caller as an async stream.
+/// hands what happens to the caller as an async stream.
 nonisolated final class WorkoutRecorder: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate, @unchecked Sendable {
     private let session: HKWorkoutSession
     private let builder: HKLiveWorkoutBuilder
     private let logger = Logger(subsystem: "app.kesta", category: "Workout")
-    private let continuation: AsyncStream<Int>.Continuation
+    private let continuation: AsyncStream<Event>.Continuation
     private let store: HKHealthStore
     private let mode: CardioMode
-    /// Heart rate in beats per minute, each time a new reading arrives.
-    let heartRates: AsyncStream<Int>
+    /// What the workout reports while it runs. Only the latest few are kept if the caller falls
+    /// behind; nothing follows `stopped`.
+    let events: AsyncStream<Event>
+
+    nonisolated enum Event: Sendable {
+        /// A new heart-rate reading, in beats per minute.
+        case heartRate(Int)
+        /// Apple Health ended the workout before Kesta did.
+        case stopped
+    }
 
     /// Carries on with a workout recovered after Kesta was closed mid-session.
     init(recovering session: HKWorkoutSession, store: HKHealthStore, mode: CardioMode) {
@@ -257,10 +276,12 @@ nonisolated final class WorkoutRecorder: NSObject, HKWorkoutSessionDelegate, HKL
         self.mode = mode
         self.session = session
         builder = session.associatedWorkoutBuilder()
-        (heartRates, continuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+        (events, continuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(8))
         super.init()
         session.delegate = self
         builder.delegate = self
+        // A recovered workout comes back without its data source, and records nothing without it.
+        builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: session.workoutConfiguration)
     }
 
     init(store: HKHealthStore, mode: CardioMode) throws {
@@ -276,7 +297,7 @@ nonisolated final class WorkoutRecorder: NSObject, HKWorkoutSessionDelegate, HKL
         session = try HKWorkoutSession(healthStore: store, configuration: configuration)
         builder = session.associatedWorkoutBuilder()
         builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: configuration)
-        (heartRates, continuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+        (events, continuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(8))
         super.init()
         session.delegate = self
         builder.delegate = self
@@ -289,6 +310,9 @@ nonisolated final class WorkoutRecorder: NSObject, HKWorkoutSessionDelegate, HKL
     }
 
     func pause() { session.pause() }
+    /// Holds a recovered workout until the athlete carries on. It may have been closed while
+    /// paused, and pausing twice is an error.
+    func pauseIfRunning() { if session.state == .running { session.pause() } }
     func resume() { session.resume() }
 
     /// Stops collecting at the end of the session, so time spent on the debrief isn't recorded.
@@ -304,10 +328,16 @@ nonisolated final class WorkoutRecorder: NSObject, HKWorkoutSessionDelegate, HKL
         try? await builder.endCollection(at: date)
     }
 
-    /// Saves the stopped workout to Apple Health, with its route for an outdoor session, and
-    /// ends the session.
-    func save(route: [CLLocation]) async throws {
+    /// Saves the stopped workout to Apple Health under its session's ID, with its route for an
+    /// outdoor session, and ends the session.
+    func save(route: [CLLocation], sessionID: UUID) async throws {
         defer { session.end() }
+        do {
+            try await builder.addMetadata([HKMetadataKeyExternalUUID: sessionID.uuidString])
+        } catch {
+            // Without it the workout is still worth saving; Progress may count it twice.
+            logger.error("Couldn't mark the workout: \(String(describing: type(of: error)), privacy: .public)")
+        }
         guard let workout = try await builder.finishWorkout() else { return }
         guard route.count > 1 else { return }
         let routeBuilder = HKWorkoutRouteBuilder(healthStore: store, device: nil)
@@ -334,15 +364,21 @@ nonisolated final class WorkoutRecorder: NSObject, HKWorkoutSessionDelegate, HKL
         guard collectedTypes.contains(heartRate),
               let quantity = workoutBuilder.statistics(for: heartRate)?.mostRecentQuantity()
         else { return }
-        continuation.yield(Int(quantity.doubleValue(for: .count().unitDivided(by: .minute())).rounded()))
+        continuation.yield(.heartRate(Int(quantity.doubleValue(for: .count().unitDivided(by: .minute())).rounded())))
     }
 
     func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
 
-    func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {}
+    func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {
+        // When Kesta ends the workout it closes the stream first, so this reaches the caller
+        // only when something else did.
+        if toState == .ended || toState == .stopped { continuation.yield(.stopped) }
+    }
 
     func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: any Error) {
         logger.error("Workout session failed: \(String(describing: type(of: error)), privacy: .public)")
+        // Some errors, such as a second pause, leave the workout running.
+        if workoutSession.state != .running, workoutSession.state != .paused { continuation.yield(.stopped) }
     }
 }
 

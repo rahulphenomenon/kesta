@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Copy to ios/Kesta/Kesta/Resources/KestaKeys.plist (git-ignored) for development, and keep a
+     production copy outside the repo for ios/Tools/release.sh. -->
+<plist version="1.0">
+<dict>
+	<!-- RevenueCat → Project settings → API keys. A test_ key for development, the appl_ key for release. -->
+	<key>RevenueCatAPIKey</key>
+	<string>YOUR_REVENUECAT_PUBLIC_KEY</string>
+	<!-- PostHog → Project settings → Project API key. -->
+	<key>PostHogProjectToken</key>
+	<string>YOUR_POSTHOG_PROJECT_TOKEN</string>
+	<!-- https://us.i.posthog.com, or https://eu.i.posthog.com for a project hosted in the EU. -->
+	<key>PostHogHost</key>
+	<string>https://us.i.posthog.com</string>
+</dict>
+</plist>

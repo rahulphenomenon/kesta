@@ -60,7 +60,7 @@ All colours live in `Resources/Assets.xcassets`, dark values only. Feature code 
 | `hairline` | Dividers, tracks, dotted rules |
 | `ink` | Primary text and numbers |
 | `inkMuted` | Secondary text and units |
-| `inkFaint` | Done steps, empty tracks, placeholders |
+| `inkFaint` | Done steps, empty tracks, dashes and disabled controls. Never text someone has to read: that starts at `inkMuted` |
 | `signal` | Now, and the primary button: the one action that moves you forward. Never decoration |
 | `effort*` | The five levels, dark grey to ink |
 
@@ -90,9 +90,14 @@ No weight above semibold. No letter-spaced uppercase eyebrows. Mono labels are l
 - **Session row** (`SessionRow`): day in mono, the machine glyph, the name, a row-size shape, minutes. No separate effort meter: the shape is the effort.
 - **Primary button:** a floating 56 pt capsule of Liquid Glass tinted `signal`, with `ground` text, interactive (it lights and flexes under the finger). One per screen. **Secondary:** a capsule of plain interactive Liquid Glass with `ink` text.
 - **Toggle:** the system switch, on in `signal` (`KestaToggleStyle`).
-- **Settings footers:** one short line each. Destructive rows (Delete all data, Start a new plan, Unlink) are system red.
+- **Settings footers:** one short line each. Destructive rows (Delete all data, Unlink) are system red.
 - **Chip:** `raised` capsule; selected is ink with ground text.
 - **Receipt:** `surface` paper, mono throughout, dotted rules, a torn zigzag bottom edge. It prints in from the top once (masked reveal, 0.9 s), skipped with Reduce Motion.
+- **Block receipt:** a finished block, printed the same way on Today: every session as a bar, then sessions, time and VO2 max. A change in VO2 max shows only between two values measured the same way.
+- **The plan's score:** one line per week, a shape on each training day, the days' letters above. What became of a session is a glyph under its shape (done, missed, skipped, today) with a legend, never shade alone. This week's sessions come first.
+- **Missed session:** muted, with the word "missed" under its name. Stated once, never red, never a count of failures.
+- **Lead sentence:** Progress opens with one sentence on how it's going, before any figure. It only says what was measured.
+- **Two equal answers:** a choice about someone's data is two `.secondary` buttons of the same size. Neither is the signal colour, and neither is worded as the wrong one.
 - **Source badge:** mono caption with an icon on every AI output: "on device", "cloud", "built-in rules".
 - **Live controls:** three 76 pt tiles (`HitTarget.sessionTile`); pause in ink. Every other control on the live screen is at least 64 pt (`HitTarget.session`).
 

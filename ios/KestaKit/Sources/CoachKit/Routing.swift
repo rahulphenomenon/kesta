@@ -20,9 +20,13 @@ public enum CoachTask: String, CaseIterable, Hashable, Sendable, Codable {
 
     /// The default routing policy (docs/ARCHITECTURE.md §4.1). Remote Config can override it.
     public var defaultMode: InferenceMode {
-        // Gemini 4 Hydrogen first for every task, for the best coaching; Apple's on-device model
-        // the moment there's no signal or Gemini is slow, then the rules.
-        .preferCloud
+        switch self {
+        // One spoken line mid-rep: it can't wait on a network, and heart rate stays on the phone.
+        case .adaptInSession: .onDeviceOnly
+        // Gemini 4 Hydrogen first for every other task, for the best coaching; Apple's on-device
+        // model the moment there's no signal or Gemini is slow, then the rules.
+        default: .preferCloud
+        }
     }
 
     /// Planning tasks use the main cloud model; latency-sensitive tasks use the fast one when
@@ -52,7 +56,7 @@ public struct CoachConfiguration: Hashable, Sendable {
     /// Per-task mode overrides from Remote Config. Tasks not listed use `CoachTask.defaultMode`.
     public var routing: [CoachTask: InferenceMode]
     public var routingOverride: RoutingOverride
-    /// The on-device latency budget for `adaptInSession`.
+    /// The latency budget for `adaptInSession`, whichever model a remote setting picks.
     public var adaptBudget: Duration
     /// The Gemini text-to-speech model for spoken cues. Empty turns the cloud voice off.
     public var speechModel: String

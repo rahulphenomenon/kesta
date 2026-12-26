@@ -25,7 +25,11 @@ public protocol CoachDataSource: Sendable {
 
 /// One message to the coach, with the conversation so far.
 public struct CoachConversationRequest: Sendable {
-    public var text: String
+    /// The longest message the coach reads, in characters. Anything past it is dropped, so one
+    /// message can't run up the cost of a turn.
+    public static let maximumTextLength = 1_000
+
+    public private(set) var text: String
     /// The whole thread, oldest first. The coach decides how much of it the model sees.
     public var history: [CoachChatTurn]
     public var today: Date
@@ -33,7 +37,7 @@ public struct CoachConversationRequest: Sendable {
     public var data: any CoachDataSource
 
     public init(text: String, history: [CoachChatTurn], today: Date, calendar: Calendar = .current, data: any CoachDataSource) {
-        self.text = text
+        self.text = String(text.prefix(Self.maximumTextLength))
         self.history = history
         self.today = today
         self.calendar = calendar
@@ -56,11 +60,18 @@ public enum CoachActivity: Hashable, Sendable {
 public struct CoachTurn: Hashable, Sendable {
     public var text: String
     public var edit: PlanEdit?
+    /// Whether no model could answer, so asking again may help. False for answers code gave on
+    /// purpose, such as the safety replies.
+    public var isUnanswered: Bool
 
-    public init(text: String, edit: PlanEdit? = nil) {
+    public init(text: String, edit: PlanEdit? = nil, isUnanswered: Bool = false) {
         self.text = text
         self.edit = edit
+        self.isUnanswered = isUnanswered
     }
+
+    /// The turn when no model could answer.
+    static var unanswered: CoachTurn { CoachTurn(text: CoachAnswers.fallback, isUnanswered: true) }
 }
 
 public typealias CoachActivityHandler = @Sendable (CoachActivity) -> Void

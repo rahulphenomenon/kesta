@@ -8,7 +8,7 @@ import os
 /// A file is a JSON array of `[latitude, longitude, unixTime]`. Routes saved before times were
 /// kept are `[latitude, longitude]`; they still draw on the map but have no times, so they give
 /// no best efforts.
-enum RouteStore {
+nonisolated enum RouteStore {
     private static let logger = Logger(subsystem: "app.kesta", category: "Route")
 
     private static var folder: URL {
@@ -27,6 +27,16 @@ enum RouteStore {
             try JSONEncoder().encode(points).write(to: file(for: id), options: [.atomic, .completeFileProtection])
         } catch {
             logger.error("Couldn't save a route: \(String(describing: type(of: error)), privacy: .public)")
+        }
+    }
+
+    /// Removes every route on this phone, when the athlete deletes their data.
+    static func eraseAll() {
+        guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { return }
+        do {
+            try FileManager.default.removeItem(at: folder)
+        } catch {
+            logger.error("Couldn't remove the routes: \(String(describing: type(of: error)), privacy: .public)")
         }
     }
 

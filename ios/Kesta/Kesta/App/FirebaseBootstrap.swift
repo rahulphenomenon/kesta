@@ -1,5 +1,6 @@
 import FirebaseAppCheck
 import FirebaseCore
+import FirebaseFirestore
 import Foundation
 import os
 
@@ -34,7 +35,33 @@ enum FirebaseBootstrap {
         // App Check must be set up before FirebaseApp.configure().
         AppCheck.setAppCheckProviderFactory(KestaAppCheckProviderFactory())
         FirebaseApp.configure(options: options)
+        clearCacheIfNeeded()
         return .success(())
+    }
+
+    /// The Firebase project in use, once configured.
+    static var projectID: String? { FirebaseApp.app()?.options.projectID }
+
+    private static let clearsCacheKey = "firestore.clearsCacheAtLaunch"
+
+    /// Empties Firestore's cache on this iPhone at the next launch, once the athlete has deleted
+    /// their data. Firestore can only do it before anything has used it.
+    static func clearCacheAtNextLaunch() {
+        UserDefaults.standard.set(true, forKey: clearsCacheKey)
+    }
+
+    private static func clearCacheIfNeeded() {
+        guard UserDefaults.standard.bool(forKey: clearsCacheKey) else { return }
+        // Firestore does this on its own queue before any later call, so nothing waits for it.
+        // Whatever the new account hadn't sent yet goes up again: this iPhone keeps its own copy.
+        // A completion handler, because an `await` would let the app reach Firestore first.
+        Firestore.firestore().clearPersistence { error in
+            if let error {
+                logger.error("Couldn't clear the cache: \((error as NSError).code, privacy: .public)")
+            } else {
+                UserDefaults.standard.removeObject(forKey: clearsCacheKey)
+            }
+        }
     }
 }
 

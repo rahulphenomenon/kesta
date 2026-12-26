@@ -6,16 +6,35 @@ import TrainingKit
 // The coach's tools: what Gemini may look up and propose in the Coach tab. Each is an Apple
 // `Tool`, so the same definitions run on Gemini through Firebase AI Logic and on Apple's model.
 // They are the in-app version of a connector: reads return plain facts written by code, and the
-// one write only proposes; the rules check it and the athlete confirms it.
+// one write only proposes: the rules check it, the app applies it, and the athlete can undo it.
 
 /// Collects what a turn's tools saw and proposed, for validating and returning the answer.
 final class CoachTurnLedger: Sendable {
-    private let state = Mutex<(facts: [String], edit: PlanEdit?)>(([], nil))
+    private struct State {
+        var facts: [String] = []
+        var fitness: Set<Double> = []
+        var edit: PlanEdit?
+    }
+
+    private let state = Mutex(State())
 
     func record(_ facts: String) { state.withLock { $0.facts.append(facts) } }
-    func propose(_ edit: PlanEdit) { state.withLock { $0.edit = edit } }
-    var facts: String { state.withLock { $0.facts.joined(separator: "\n") } }
+    /// VO2 max values a tool reported, the only ones a reply may state.
+    func record(fitness values: [Int]) { state.withLock { $0.fitness.formUnion(values.map(Double.init)) } }
+    /// Takes the turn's one change. False when there's already one: a turn makes one change, so
+    /// the reply never claims a second that wasn't made.
+    func propose(_ edit: PlanEdit) -> Bool {
+        state.withLock {
+            guard $0.edit == nil else { return false }
+            $0.edit = edit
+            return true
+        }
+    }
     var edit: PlanEdit? { state.withLock { $0.edit } }
+    /// Everything the tools said, for checking the reply's numbers.
+    func facts(dates: CoachDates) -> CoachFacts {
+        state.withLock { CoachFacts(text: $0.facts.joined(separator: "\n"), fitness: $0.fitness, calendar: dates.weeks) }
+    }
 }
 
 /// Dates as the tools and the model share them: "Wed 9 Dec (2026-12-09)".
@@ -116,7 +135,8 @@ struct PlanTool: Tool {
         let calendar = dates.calendar
         let today = calendar.startOfDay(for: dates.today)
         let from = dates.parse(arguments.from) ?? today
-        let to = min(dates.parse(arguments.to) ?? calendar.date(byAdding: .day, value: 13, to: from)!, calendar.date(byAdding: .day, value: 35, to: from)!)
+        let furthest = calendar.date(byAdding: .day, value: 35, to: from) ?? from
+        let to = min(dates.parse(arguments.to) ?? calendar.date(byAdding: .day, value: 13, to: from) ?? from, furthest)
         let sessions = block.sessions.filter { calendar.startOfDay(for: $0.date) >= from && calendar.startOfDay(for: $0.date) <= to }.sorted { $0.date < $1.date }
         var lines: [String] = []
         let blockStart = calendar.startOfDay(for: block.startDate)
@@ -191,15 +211,18 @@ struct FitnessTool: Tool {
         activity(.readingProgress)
         let estimates = await data.fitnessEstimates()
         guard !estimates.isEmpty else { return "No fitness estimates yet. A fitness test in the plan will measure it." }
+        var stated = estimates.suffix(8).map { Int($0.vo2Max.rounded()) }
         var lines = estimates.suffix(8).map { estimate in
             "- \(dates.label(estimate.measuredAt)): VO2 max \(Int(estimate.vo2Max.rounded())) ml/kg/min, \(estimate.source.promptName)"
         }
         if let block = await data.block() {
+            stated.append(Int(block.targetVO2Max.rounded()))
             lines.append("Target by the end of the block: \(Int(block.targetVO2Max.rounded())) ml/kg/min")
         }
         lines.append("Estimates from answers or heart rate are rough; a fitness test or lab test is the real measure.")
         let text = lines.joined(separator: "\n")
         ledger.record(text)
+        ledger.record(fitness: stated)
         return text
     }
 }
@@ -239,7 +262,8 @@ struct ProposeChangeTool: Tool {
     let name = "propose_plan_change"
     let description = """
         Proposes one change to the plan. Kesta's training rules check it and work out exactly what \
-        moves. If accepted, it is applied to the plan at once and shown as a card with Undo. \
+        moves. An accepted change goes into the plan with your reply, on a card with Undo. One \
+        change per message: a second call is refused. \
         Kinds: addMachines, removeMachines, swapMachine (one session \
         on another machine), moveSession, away (a stretch away, with any days inside it they can \
         still train; the most valuable session of that week moves to a free day, the rest are \
@@ -255,13 +279,14 @@ struct ProposeChangeTool: Tool {
 
     func call(arguments: PlanChangeArguments) async throws -> String {
         activity(.checkingChange)
+        guard ledger.edit == nil else { return Self.onlyOne }
         guard let profile = await data.profile() else { return "There's no plan to change yet." }
         guard let edit = Self.edit(arguments, profile: profile, dates: dates) else {
             return "Not proposed: the details were incomplete. Check the dates against the calendar and try again, or ask the athlete."
         }
         switch await data.preview(edit, today: dates.today) {
         case .success(let result):
-            ledger.propose(edit)
+            guard ledger.propose(edit) else { return Self.onlyOne }
             let lines = result.revision.changes.map { change -> String in
                 let day = dates.label(change.date)
                 switch change.kind {
@@ -275,11 +300,27 @@ struct ProposeChangeTool: Tool {
                     return "- \(day): \(before) becomes \(after)"
                 }
             }
-            let text = "Accepted by the rules and applied to the plan; the athlete can undo it. What changed:\n" + lines.joined(separator: "\n")
+            let text = "Accepted by the rules. Kesta puts it in the plan with your reply, and the athlete can undo it. What changes:\n" + ([Self.setting(edit)].compactMap(\.self) + lines).joined(separator: "\n")
             ledger.record(text)
             return text
         case .failure(let refusal):
-            return "Refused by the rules: \(CoachEditSummary.text(for: refusal)) Nothing was proposed."
+            let text = "Refused by the rules: \(CoachEditSummary.text(for: refusal)) Nothing was proposed."
+            ledger.record(text)
+            return text
+        }
+    }
+
+    static let onlyOne = """
+        Not made: a message can make only one change, and one was already accepted. Tell the \
+        athlete that only the first change was made, and ask them to send the other next.
+        """
+
+    /// The new setting an accepted change sets, so the reply may state its number.
+    static func setting(_ edit: PlanEdit) -> String? {
+        switch edit {
+        case .setLongestSession(let minutes): "- Longest session: \(minutes) minutes"
+        case .setDaysPerWeek(let days): "- Days per week: \(days)"
+        default: nil
         }
     }
 
@@ -342,7 +383,7 @@ extension VO2Source {
 // MARK: - The agent's instructions
 
 extension PromptLibrary {
-    static let coachAgentVersion = 1
+    static let coachAgentVersion = 2
 
     static func coachAgentInstructions(dates: CoachDates) -> String {
         """
@@ -356,8 +397,9 @@ extension PromptLibrary {
         plan, history, fitness or profile.
         - To change the plan, call propose_plan_change with the one change that best does what \
         they asked, using dates from the calendar below. Kesta's rules check it. If it's accepted, \
-        the change is applied at once and shown as a card with Undo. Tell them in a sentence or \
-        two what changed and why it's good training. \
+        it goes into their plan with your reply, on a card with Undo. Tell them in a sentence or \
+        two what changed and why it's good training. One message makes one change: if they ask \
+        for more, make the first, say only that one was made, and ask them to send the next. \
         If it's refused, explain why plainly and offer the closest alternative.
         - If what they want is unclear, ask one short question instead of guessing.
         - You can change: machines, training days, days per week, the long-session day, the \
@@ -365,13 +407,17 @@ extension PromptLibrary {
         (including the days they can still train).
         - You can't: make sessions harder, add intervals, or change heart-rate zones, fitness \
         targets or safety limits. Kesta's rules set those. Say so kindly.
-        - Use only numbers that appear in your tool results. Never estimate VO2 max, heart rates \
-        or zones yourself.
-        - No medical advice. For pain, injury or illness, suggest an easy day and checking with a \
-        doctor or physio.
+        - Use only numbers that appear in your tool results, never one the athlete gives you. \
+        Never estimate VO2 max, heart rates, zones or percentiles, and never confirm theirs: \
+        call get_fitness and give its value.
+        - No medical advice. For chest pain, faintness or trouble breathing, tell them to stop \
+        and get medical help. For pain, injury or illness, tell them to rest and see a doctor or \
+        physio; never coach them through it.
+        - For self-harm or disordered eating, be kind, point them to real help, and don't coach. \
+        Never set training around food or weight.
 
         Style: plain sentences, usually one to three, up to five when explaining. Use "you". No \
-        markdown headings, no exclamation marks, no hype, no emoji.
+        markdown, no links, no exclamation marks, no hype, no emoji.
 
         Calendar (weeks run Monday to Sunday; today is \(dates.label(dates.today))):
         \(dates.weeks)
@@ -396,21 +442,14 @@ extension PromptLibrary {
 }
 
 enum CoachAgentReplies {
-    /// The agent's reply, cleaned to the copy rules, or `nil` when it states a number no tool or
-    /// calendar gave it, or talks off-topic.
-    static func validated(_ raw: String, facts: String, hasEvent: Bool) -> String? {
-        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// The agent's reply, cleaned to the copy rules, or `nil` when it states a number no tool
+    /// gave it, or a fitness or heart-rate value that isn't one of the athlete's.
+    static func validated(_ raw: String, facts: CoachFacts) -> String? {
+        var text = CoachReplyCheck.withoutLinks(raw).trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "!", with: ".")
             .replacingOccurrences(of: "**", with: "")
         while text.contains("..") { text = text.replacingOccurrences(of: "..", with: ".") }
-        guard !text.isEmpty, text.count <= 1_200 else { return nil }
-        guard !CopyRules.mentionsStrength(text), hasEvent || !CopyRules.mentionsEvent(text) else { return nil }
-        guard numbers(in: text).isSubset(of: numbers(in: facts)) else { return nil }
+        guard !text.isEmpty, text.count <= 1_200, CoachReplyCheck.passes(text, facts: facts) else { return nil }
         return text
-    }
-
-    /// Numbers without leading zeros, so "09" in a date matches "9" in a sentence.
-    static func numbers(in text: String) -> Set<String> {
-        Set(text.split { !$0.isNumber }.map { String(Int($0) ?? 0) })
     }
 }

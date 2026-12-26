@@ -74,6 +74,9 @@ public struct FakeCoach: Coach {
 
     /// Previews and tests: the rules read the words by keyword.
     public func respondMidSession(_ request: MidSessionRequest) async -> CoachResult<MidSessionResponse> {
+        if let immediate = MidSessionResponse.immediate(for: request) {
+            return CoachResult(value: immediate, source: .rules, task: .midSession, promptVersion: 1, attempts: [])
+        }
         if latency > .zero { try? await Task.sleep(for: latency) }
         return CoachResult(value: MidSessionRules.response(for: nil, request: request), source: source, task: .midSession, promptVersion: 1, attempts: attempts)
     }
@@ -81,10 +84,13 @@ public struct FakeCoach: Coach {
     /// Previews and tests: edits by keyword, otherwise a fixed answer, with the activity a real
     /// turn would report.
     public func converse(_ request: CoachConversationRequest, activity: @escaping CoachActivityHandler) async -> CoachResult<CoachTurn> {
+        if let safety = SafetyReplies.turn(for: request.text) {
+            return CoachResult(value: safety, source: .rules, task: .coachChat, promptVersion: 1, attempts: [])
+        }
         activity(.readingPlan)
         if latency > .zero { try? await Task.sleep(for: latency / 2) }
         guard let profile = await request.data.profile(), let block = await request.data.block() else {
-            return CoachResult(value: CoachTurn(text: CoachAnswers.fallback), source: .rules, task: .answerQuestion, promptVersion: 1, attempts: attempts)
+            return CoachResult(value: CoachTurn.unanswered, source: .rules, task: .answerQuestion, promptVersion: 1, attempts: attempts)
         }
         let chat = CoachChatRequest(text: request.text, today: request.today, profile: profile, block: block, recent: [], history: request.history, calendar: request.calendar)
         let reply = await self.chat(chat)

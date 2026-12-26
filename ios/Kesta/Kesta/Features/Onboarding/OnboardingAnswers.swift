@@ -10,6 +10,11 @@ struct OnboardingAnswerPanel: View {
     let maxHeight: CGFloat
     /// Saves the plan. `true` carries on in the Coach tab to change it.
     let onStart: (_ editing: Bool) -> Void
+    /// Brings back an account's plan, for someone who already uses Kesta. Offered under the first
+    /// button, and hidden when `nil`.
+    var onRestore: (() -> Void)?
+    /// Leaves the current plan as it is, when this is changing the setup of one.
+    var onKeep: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The numeric question in play. The composer stays up from one number to the next, even
@@ -44,6 +49,10 @@ struct OnboardingAnswerPanel: View {
                 .padding(.bottom, Spacing.small)
                 .id(prompt)
                 .transition(transition)
+            } else if chat.canSkipIntro {
+                QuietAction(title: "Skip the introduction", action: chat.hurry)
+                    .padding(.bottom, Spacing.small)
+                    .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity)
@@ -62,6 +71,7 @@ struct OnboardingAnswerPanel: View {
         }
         .animation(reduceMotion ? .chatFade : .kesta, value: chat.prompt)
         .animation(reduceMotion ? .chatFade : .kesta, value: numeric)
+        .animation(.chatFade, value: chat.canSkipIntro)
     }
 
     private var transition: AnyTransition {
@@ -71,6 +81,10 @@ struct OnboardingAnswerPanel: View {
     @ViewBuilder private func answers(for question: OnboardingQuestion) -> some View {
         let model = chat.model
         switch question {
+        case .birthday:
+            ChipAnswer([true, false], selected: chat.isRevisiting(question) ? model.hadBirthday : nil, isNumeric: false) { had in
+                had ? "Yes" : "Not yet"
+            } choose: { chat.choose(hadBirthday: $0) }
         case .goal:
             OptionList(TrainingGoal.allCases, selected: model.goal) { goal in
                 (goal.choiceName, goal.choiceDetail)
@@ -96,7 +110,7 @@ struct OnboardingAnswerPanel: View {
             LongDayAnswer(chat: chat)
         case .safety:
             SafetyAnswer(chat: chat)
-        case .start, .appleHealth, .eventGoal, .finish, .cooperDistance, .mileTime, .labValue, .birthYear, .height, .weight, .heartRates:
+        case .start, .tooYoung, .appleHealth, .eventGoal, .cloudCoaching, .finish, .cooperDistance, .mileTime, .labValue, .birthYear, .height, .weight, .heartRates:
             EmptyView()
         }
     }
@@ -104,7 +118,7 @@ struct OnboardingAnswerPanel: View {
     /// Whether `question` has choices above its action.
     private func hasChoices(_ question: OnboardingQuestion) -> Bool {
         switch question {
-        case .start, .appleHealth, .eventGoal, .finish: false
+        case .start, .tooYoung, .appleHealth, .eventGoal, .cloudCoaching, .finish: false
         default: !question.isNumeric
         }
     }
@@ -114,8 +128,17 @@ struct OnboardingAnswerPanel: View {
         let model = chat.model
         switch question {
         case .start:
-            Button("Let's go", action: chat.begin)
-                .buttonStyle(.primary)
+            VStack(spacing: Spacing.xSmall) {
+                Button("Let's go", action: chat.begin)
+                    .buttonStyle(.primary)
+                if let onRestore {
+                    QuietAction(title: "I already use Kesta", action: onRestore)
+                }
+            }
+        case .tooYoung:
+            // The one way on: a mistyped year.
+            Button("Change my birth year", action: chat.changeBirthYear)
+                .buttonStyle(.secondary)
         case .eventDate:
             Button("Done", action: chat.confirmEventDate)
                 .buttonStyle(.primary)
@@ -140,11 +163,23 @@ struct OnboardingAnswerPanel: View {
                 Text(model.health.hasFlag ? "Done" : "None of these apply")
             }
             .buttonStyle(.primary)
+        case .cloudCoaching:
+            CloudCoachingButtons { chat.choose(cloudCoaching: $0) }
         case .finish:
-            ActionPair {
-                Button("Start training") { onStart(false) }
-                    .buttonStyle(.primary)
-                GlassAction(title: "Edit plan") { onStart(true) }
+            if chat.isChangingSetup {
+                ActionPair {
+                    Button("Start this block") { onStart(false) }
+                        .buttonStyle(.primary)
+                    if let onKeep {
+                        GlassAction(title: "Keep my current plan", action: onKeep)
+                    }
+                }
+            } else {
+                ActionPair {
+                    Button("Start training") { onStart(false) }
+                        .buttonStyle(.primary)
+                    GlassAction(title: "Edit plan") { onStart(true) }
+                }
             }
         default:
             EmptyView()
@@ -153,9 +188,10 @@ struct OnboardingAnswerPanel: View {
 }
 
 extension OnboardingChat {
-    /// Whether `question` was answered before and is open again, so its answer shows as chosen.
+    /// Whether there's an earlier answer to show as chosen: `question` was answered in this
+    /// conversation and is open again, or the last setup answered it.
     func isRevisiting(_ question: OnboardingQuestion) -> Bool {
-        messages.contains { $0.answers == question }
+        isChangingSetup || messages.contains { $0.answers == question }
     }
 }
 
@@ -193,6 +229,23 @@ private struct GlassAction: View {
         .buttonStyle(.glass)
         .buttonBorderShape(.capsule)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+/// A quiet way past the main action, as plain text with a full touch target.
+private struct QuietAction: View {
+    let title: LocalizedStringResource
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(KestaColor.inkMuted)
+                .frame(maxWidth: .infinity, minHeight: HitTarget.standard)
+                .contentShape(.rect)
+        }
+        .buttonStyle(PressableStyle())
     }
 }
 
@@ -454,7 +507,7 @@ private struct EventGoalComposer: View {
                 }
             }
             ChatComposer(canSend: canSend, onSend: chat.confirmEventGoal) {
-                TextField(text: $model.eventGoal, prompt: Text("Half marathon under 2 hours").foregroundStyle(KestaColor.inkFaint), axis: .vertical) {
+                TextField(text: $model.eventGoal, prompt: Text("Half marathon under 2 hours").foregroundStyle(KestaColor.inkMuted), axis: .vertical) {
                     Text("The goal for the event")
                 }
                 .lineLimit(1...4)
@@ -539,7 +592,7 @@ private struct NumberComposer: View {
 
     private func slot(_ spec: Spec, _ slot: Slot) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.xSmall) {
-            TextField(text: spec.text, prompt: Text(spec.placeholder).foregroundStyle(KestaColor.inkFaint)) {
+            TextField(text: spec.text, prompt: Text(spec.placeholder).foregroundStyle(KestaColor.inkMuted)) {
                 Text(spec.placeholder)
             }
             .keyboardType(spec.allowsDecimal ? .decimalPad : .numberPad)
@@ -579,7 +632,7 @@ private struct NumberComposer: View {
         case .heartRates:
             return [Spec(text: $model.hrMax, placeholder: "Max", unit: "bpm max", field: .hrMax), Spec(text: $model.hrRest, placeholder: "Resting", unit: "bpm rest", field: .hrRest)]
         case .cooperDistance:
-            return [Spec(text: $model.cooperDistance, placeholder: "Distance", unit: metric ? "m" : "mi", field: .cooperDistance, allowsDecimal: !metric)]
+            return [Spec(text: $model.cooperDistance, placeholder: "Distance", unit: model.usesMiles ? "mi" : "m", field: .cooperDistance, allowsDecimal: model.usesMiles)]
         case .mileTime:
             return [Spec(text: $model.mileMinutes, placeholder: "Min", unit: "min", field: .mileMinutes), Spec(text: $model.mileSeconds, placeholder: "Sec", unit: "s", field: .mileSeconds)]
         case .labValue:

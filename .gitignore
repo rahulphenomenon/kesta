@@ -44,8 +44,9 @@ ios/build/
 .swiftpm/
 .build/
 
-# Firebase app config and secrets: never commit
+# Firebase app config, service keys and secrets: never commit
 GoogleService-Info.plist
+KestaKeys.plist
 .firebaserc
 firebase-debug.log
 *.secrets.xcconfig

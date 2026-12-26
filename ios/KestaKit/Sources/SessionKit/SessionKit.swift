@@ -66,11 +66,20 @@ public struct SessionEngine: Codable, Sendable {
     }
 
     /// For a work step, its number and the number of work steps: rep 2 of 4.
-    public func rep(at stepIndex: Int) -> (number: Int, total: Int)? {
-        guard steps[safe: stepIndex]?.role == .work else { return nil }
-        let work = steps.indices.filter { steps[$0].role == .work }
-        guard work.count > 1, let position = work.firstIndex(of: stepIndex) else { return nil }
-        return (position + 1, work.count)
+    public func rep(at stepIndex: Int) -> (number: Int, total: Int)? { steps.rep(at: stepIndex) }
+
+    /// The shortest stretch of unseen time worth asking about, when a step ended in it.
+    public static let unseenStepSeconds: TimeInterval = 60
+    /// Unseen time this long is always asked about, even inside one long step.
+    public static let unseenLongSeconds: TimeInterval = 300
+
+    /// Whether `seconds` that passed while nothing was running the session are the athlete's to
+    /// vouch for. Kesta didn't see them, so a rep that ended in them isn't credited until the
+    /// athlete says it was done. A short gap inside one step just catches up.
+    public func asksAboutUnseen(_ seconds: TimeInterval) -> Bool {
+        guard !isFinished, !isPaused, seconds >= Self.unseenStepSeconds else { return false }
+        if seconds >= Self.unseenLongSeconds { return true }
+        return remaining.map { seconds >= $0 } ?? false
     }
 
     /// Moves time forward and returns what happened, in order.
@@ -166,6 +175,66 @@ public struct SessionEngine: Codable, Sendable {
     }
 }
 
+/// What a session's screen shows that changes only when something happens: the steps, which one,
+/// paused or done. Compared before it's published, so the clock's ticks don't redraw a screen.
+public struct SessionStage: Equatable, Sendable {
+    public let steps: [SessionStep]
+    public let index: Int
+    public let isPaused: Bool
+    public let isFinished: Bool
+
+    public init(_ engine: SessionEngine) {
+        steps = engine.steps
+        index = engine.index
+        isPaused = engine.isPaused
+        isFinished = engine.isFinished
+    }
+
+    public var current: SessionStep? { isFinished ? nil : steps[safe: index] }
+    public var next: SessionStep? { isFinished ? nil : steps[safe: index + 1] }
+    public func rep(at stepIndex: Int) -> (number: Int, total: Int)? { steps.rep(at: stepIndex) }
+}
+
+/// The clock as it's shown, in whole seconds, so it changes once a second.
+public struct SessionClock: Equatable, Sendable {
+    /// Seconds left in a timed step, rounded up; `nil` for a step the athlete ends.
+    public let remaining: Int?
+    /// Seconds into the current step.
+    public let stepElapsed: Int
+    /// Active seconds in the whole session.
+    public let elapsed: Int
+
+    public init(_ engine: SessionEngine) {
+        remaining = engine.remaining.map { Int($0.rounded(.up)) }
+        stepElapsed = Int(engine.stepElapsed)
+        elapsed = Int(engine.elapsed)
+    }
+
+    /// What the big number shows: the time left, or the time so far when there's no set end.
+    public var shown: Int { remaining ?? stepElapsed }
+}
+
+/// A step's heart rate, kept as running totals so a long session stays small: the average over
+/// the time it was measured, and the peak.
+public struct HeartRateTally: Codable, Hashable, Sendable {
+    /// Seconds with a reading.
+    public private(set) var seconds: TimeInterval = 0
+    private var beatSeconds: Double = 0
+    public private(set) var peak: Int?
+
+    public init() {}
+
+    /// Adds a reading that stood for `seconds`.
+    public mutating func add(_ bpm: Int, for seconds: TimeInterval) {
+        guard seconds > 0 else { return }
+        self.seconds += seconds
+        beatSeconds += Double(bpm) * seconds
+        peak = max(peak ?? bpm, bpm)
+    }
+
+    public var average: Int? { seconds > 0 ? Int((beatSeconds / seconds).rounded()) : nil }
+}
+
 /// A simulated heart rate for demo mode, always labelled as demo. It moves toward each step's
 /// effort zone the way a real heart does: quickly up, more slowly down.
 public struct DemoHeartRate: Sendable {
@@ -242,6 +311,13 @@ public struct AdaptationMonitor: Codable, Sendable {
         return nil
     }
 
+    /// The heart rate stopped arriving. What it was before says nothing about now, so it can't
+    /// count towards a change: a recovery is judged only on a reading taken in it.
+    public mutating func readingLost() {
+        lastReading = nil
+        secondsAboveCeiling = 0
+    }
+
     /// Called when a recovery step ends. Returns a trigger if heart rate is still too high.
     public mutating func recoveryEnded(_ step: SessionStep) -> AdaptationTrigger? {
         guard step.role == .recovery, count < TrainingRules.maxAdaptationsPerSession, let lastReading else { return nil }
@@ -262,6 +338,15 @@ public struct AdaptationMonitor: Codable, Sendable {
         case .feelingOff: .easeEffort
         case .pain, .unwell: .coolDownNow
         }
+    }
+}
+
+extension [SessionStep] {
+    func rep(at stepIndex: Int) -> (number: Int, total: Int)? {
+        guard self[safe: stepIndex]?.role == .work else { return nil }
+        let work = indices.filter { self[$0].role == .work }
+        guard work.count > 1, let position = work.firstIndex(of: stepIndex) else { return nil }
+        return (position + 1, work.count)
     }
 }
 

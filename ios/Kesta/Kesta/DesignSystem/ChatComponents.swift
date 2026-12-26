@@ -349,7 +349,7 @@ struct ChatTimestamp: View {
     var body: some View {
         Text(label)
             .font(.unit)
-            .foregroundStyle(KestaColor.inkFaint)
+            .foregroundStyle(KestaColor.inkMuted)
             .frame(maxWidth: .infinity)
             .padding(.vertical, Spacing.medium)
             .accessibilityAddTraits(.isHeader)
@@ -429,7 +429,7 @@ struct ChatSendButton: View {
 #Preview("Bubbles") {
     let sides: [ChatSide] = [.coach, .coach, .athlete, .coach]
     let texts = [
-        "Welcome to Kesta! I'm Coach Kai.",
+        "Welcome to Kesta. I'm Coach Kai.",
         "I'll help you level up your cardio fitness.",
         "Let's go",
         "First, what do you want from training?",

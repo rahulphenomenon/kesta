@@ -28,6 +28,27 @@ enum ProgressCopy {
     }
 
     static let shortDate = Date.FormatStyle.dateTime.day().month(.abbreviated)
+
+    /// The sentence that opens Progress.
+    static func sentence(for headline: FitnessHeadline, finished: Int) -> LocalizedStringResource {
+        switch headline {
+        case .estimated:
+            return finished == 0
+                ? "Your first session starts this page."
+                : "Your VO2 max is still an estimate. A fitness test measures it."
+        case .measured(let latest):
+            return "Your VO2 max measured \(vo2(latest.vo2Max)) on \(latest.measuredAt.formatted(shortDate))."
+        case .changed(let first, let latest):
+            // The difference between the two values as shown, so the figures add up.
+            let difference = ((latest.vo2Max * 10).rounded() - (first.vo2Max * 10).rounded()) / 10
+            let size = vo2(abs(difference)), day = first.measuredAt.formatted(shortDate)
+            return difference > 0
+                ? "Your VO2 max is up \(size) since \(day)."
+                : "Your VO2 max is down \(size) since \(day)."
+        case .steady(let first, _):
+            return "Your VO2 max has held steady since \(first.measuredAt.formatted(shortDate))."
+        }
+    }
 }
 
 extension VO2Source {

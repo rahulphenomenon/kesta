@@ -28,6 +28,8 @@ final class UserStore {
     private(set) var state: State = .idle
     private let database: Firestore
     @ObservationIgnored private var pendingCreate: Task<Void, Never>?
+    /// Counts sign-outs, so an answer that arrives late for one account never changes the next.
+    @ObservationIgnored private var epoch = 0
     private let logger = Logger(subsystem: "app.kesta", category: "Store")
 
     init(database: Firestore = Firestore.firestore()) {
@@ -42,14 +44,17 @@ final class UserStore {
         guard pendingCreate == nil else { return }
         state = .syncing
         let document = database.collection("users").document(uid)
+        let epoch = epoch
         do {
             let snapshot = try await fetch(document)
+            guard epoch == self.epoch else { return }
             if snapshot.exists {
                 state = .ready(pendingSync: snapshot.metadata.hasPendingWrites)
                 return
             }
             create(document)
         } catch {
+            guard epoch == self.epoch else { return }
             fail(error, "Account document read failed")
         }
     }
@@ -57,6 +62,7 @@ final class UserStore {
     /// Forgets the account document, so `ensureAccountDocument(uid:)` runs again for the next
     /// account.
     func signOut() {
+        epoch += 1
         pendingCreate?.cancel()
         pendingCreate = nil
         state = .idle
@@ -75,16 +81,19 @@ final class UserStore {
     /// await returns when the server confirms it. The rules allow this create exactly once.
     private func create(_ document: DocumentReference) {
         state = .ready(pendingSync: true)
+        let epoch = epoch
         pendingCreate = Task {
-            defer { pendingCreate = nil }
+            defer { if epoch == self.epoch { pendingCreate = nil } }
             do {
                 try await document.setData([
                     "createdAt": FieldValue.serverTimestamp(),
                     "schemaVersion": Self.schemaVersion,
                 ])
+                guard epoch == self.epoch else { return }
                 state = .ready(pendingSync: false)
                 logger.info("Created account document")
             } catch {
+                guard epoch == self.epoch else { return }
                 fail(error, "Account document create failed")
             }
         }

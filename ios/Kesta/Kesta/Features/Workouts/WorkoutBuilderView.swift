@@ -1,3 +1,4 @@
+import ProductKit
 import SwiftUI
 import TrainingKit
 
@@ -14,6 +15,11 @@ struct WorkoutBuilderView: View {
     @State private var pending: PendingPlanEdit?
     @State private var refusal: LocalizedStringResource?
     @State private var placed: Date?
+    /// The workout as it was last kept somewhere: as it was opened, saved, or put in the plan.
+    @State private var kept: CustomWorkout
+    @State private var confirmingLeave = false
+    @State private var confirmingDelete = false
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(workout: CustomWorkout, store: TrainingStore, isSaved: Bool, onStart: @escaping (PlannedSession) -> Void) {
@@ -21,6 +27,7 @@ struct WorkoutBuilderView: View {
         self.onStart = onStart
         _workout = State(initialValue: workout)
         _saved = State(initialValue: isSaved ? workout : nil)
+        _kept = State(initialValue: workout)
     }
 
     private var profile: AthleteProfile? { store.snapshot?.profile }
@@ -36,6 +43,11 @@ struct WorkoutBuilderView: View {
                 basics
                 mainSet
                 ends
+                if saved != nil {
+                    SettingsGroup("library") {
+                        ActionRow(title: "Delete this workout", destructive: true) { confirmingDelete = true }
+                    }
+                }
             }
             .padding(.horizontal, Spacing.page)
             .padding(.top, Spacing.small)
@@ -46,11 +58,39 @@ struct WorkoutBuilderView: View {
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaBar(edge: .bottom) { actions }
+        // Leaving with changes asks first, by the button or by pulling the sheet down.
+        .navigationBarBackButtonHidden(hasChanges)
+        .interactiveDismissDisabled(hasChanges)
+        .toolbar {
+            if hasChanges {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Back", systemImage: "chevron.backward") { confirmingLeave = true }
+                        .confirmationDialog("Keep this workout?", isPresented: $confirmingLeave, titleVisibility: .visible) {
+                            Button("Save") {
+                                save()
+                                dismiss()
+                            }
+                            Button("Discard changes", role: .destructive) { dismiss() }
+                            Button("Keep editing", role: .cancel) {}
+                        }
+                }
+            }
+        }
+        .confirmationDialog("Delete this workout?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Delete this workout", role: .destructive) {
+                if let saved { store.deleteWorkout(saved.id) }
+                dismiss()
+            }
+            Button("Keep it", role: .cancel) {}
+        } message: {
+            Text("Sessions you've done with it, and any in your plan, stay.")
+        }
         .sheet(isPresented: $choosingDay) { dayPicker }
         .sheet(item: $pending) { pending in
             PlanChangeSheet(pending: pending) {
                 store.apply(pending.result, title: pending.title)
                 placed = day
+                kept = workout
             }
         }
         .tint(KestaColor.ink)
@@ -85,7 +125,7 @@ struct WorkoutBuilderView: View {
         VStack(alignment: .leading, spacing: Spacing.xSmall) {
             GroupLabel("workout")
             VStack(spacing: 0) {
-                TextField("Name", text: $workout.name, prompt: Text("Name (optional)").foregroundStyle(KestaColor.inkFaint))
+                TextField("Name", text: $workout.name, prompt: Text("Name (optional)").foregroundStyle(KestaColor.inkMuted))
                     .font(.body)
                     .foregroundStyle(KestaColor.ink)
                     .submitLabel(.done)
@@ -185,15 +225,9 @@ struct WorkoutBuilderView: View {
             .buttonStyle(.primary)
             .disabled(checked == nil)
             HStack(spacing: Spacing.small) {
-                Button(isSaved ? "Saved" : "Save") {
-                    var copy = workout.limited
-                    copy.updatedAt = .now
-                    store.saveWorkout(copy)
-                    workout = copy
-                    saved = copy
-                }
-                .buttonStyle(.secondary)
-                .disabled(isSaved)
+                Button(isSaved ? "Saved" : "Save", action: save)
+                    .buttonStyle(.secondary)
+                    .disabled(isSaved)
                 Button("Add to plan") { choosingDay = true }
                     .buttonStyle(.secondary)
                     .disabled(checked == nil)
@@ -204,6 +238,18 @@ struct WorkoutBuilderView: View {
     }
 
     private var isSaved: Bool { saved == workout }
+    /// Something here would be lost by leaving.
+    private var hasChanges: Bool { workout != kept }
+
+    private func save() {
+        var copy = workout.limited
+        copy.updatedAt = .now
+        if store.snapshot?.library.contains(where: { $0.id == copy.id }) != true { store.track(.workoutBuilt) }
+        store.saveWorkout(copy)
+        workout = copy
+        saved = copy
+        kept = copy
+    }
 
     /// Choose a day in the plan; the rules check it, and the change shows before it applies.
     private var dayPicker: some View {

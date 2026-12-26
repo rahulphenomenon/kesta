@@ -7,6 +7,8 @@ struct KestaApp: App {
     init() {
         switch FirebaseBootstrap.configure() {
         case .success:
+            // Before anything reads the settings or opens a cache.
+            EarlierVersion().tidyUp(projectID: FirebaseBootstrap.projectID, analyticsKey: AppKeys.load().postHog, bundleID: Bundle.main.bundleIdentifier)
             let environment = AppEnvironment()
             _launch = State(initialValue: .ready(environment, systemCheck: SystemCheckModel(environment: environment)))
         case .failure(let issue):

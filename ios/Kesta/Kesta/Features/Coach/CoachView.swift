@@ -12,6 +12,7 @@ struct CoachView: View {
     @State private var confirmingClear = false
     @FocusState private var composing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
 
     var body: some View {
         NavigationStack {
@@ -26,6 +27,14 @@ struct CoachView: View {
                                 .padding(.top, index == 0 ? 0 : positions[index].topGap)
                                 .transition(.chatMessage(message.side, reduceMotion: reduceMotion))
                         }
+                    }
+                    // Asked in onboarding; a plan from before then, or from another iPhone, never was.
+                    if let environment, environment.preferences.cloudCoaching == nil {
+                        CloudCoachingChoice { allowed in
+                            environment.answerCloudCoaching(allowed, from: .coach)
+                        }
+                        .padding(.top, ChatMetrics.turnGap)
+                        .transition(.opacity)
                     }
                     if model.showsSuggestions {
                         CoachSuggestions(suggestions: model.suggestions) { model.send($0) }
@@ -168,11 +177,23 @@ private struct MessageRow: View {
     var body: some View {
         switch message.speaker {
         case .athlete:
-            ChatRow(.athlete) {
-                ChatBubble(message.text, side: .athlete, hasTail: hasTail)
-                    .textSelection(.enabled)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text("You: \(message.text)"))
+            VStack(alignment: .trailing, spacing: 0) {
+                ChatRow(.athlete) {
+                    ChatBubble(message.text, side: .athlete, hasTail: hasTail)
+                        .textSelection(.enabled)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text("You: \(message.text)"))
+                }
+                if model.retryableID == message.id {
+                    // Stopped, or Kesta quit before the coach answered.
+                    HStack(spacing: Spacing.medium) {
+                        Text("Not answered")
+                            .font(.caption)
+                            .foregroundStyle(KestaColor.inkMuted)
+                        retryButton
+                    }
+                    .padding(.trailing, ChatMetrics.tail + Spacing.medium)
+                }
             }
         case .coach:
             VStack(alignment: .leading, spacing: Spacing.small) {
@@ -208,13 +229,7 @@ private struct MessageRow: View {
                             SourceBadge(source: source)
                         }
                         if model.retryableID == message.id {
-                            Button("Try again", systemImage: "arrow.clockwise", action: model.retry)
-                                .labelStyle(.titleAndIcon)
-                                .font(.numeral(.caption, weight: .medium))
-                                .foregroundStyle(KestaColor.ink)
-                                .frame(minHeight: HitTarget.standard)
-                                .contentShape(.rect)
-                                .accessibilityHint(Text("Asks the coach again"))
+                            retryButton
                         }
                     }
                     .padding(.leading, ChatMetrics.tail + Spacing.medium)
@@ -224,9 +239,22 @@ private struct MessageRow: View {
         }
     }
 
-    /// Inline emphasis a model may write (**bold**, *italic*); anything else stays plain.
+    private var retryButton: some View {
+        Button("Try again", systemImage: "arrow.clockwise", action: model.retry)
+            .labelStyle(.titleAndIcon)
+            .font(.numeral(.caption, weight: .medium))
+            .foregroundStyle(KestaColor.ink)
+            .frame(minHeight: HitTarget.standard)
+            .contentShape(.rect)
+            .accessibilityHint(Text("Asks the coach again"))
+    }
+
+    /// Inline emphasis a model may write (**bold**, *italic*); anything else stays plain. Links
+    /// lose their address, so nothing the coach writes can be tapped.
     static func styled(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+        guard var styled = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else { return AttributedString(text) }
+        styled.link = nil
+        return styled
     }
 }
 
@@ -317,6 +345,14 @@ private struct CoachComposer: View {
                     .padding(.horizontal, Spacing.large)
                     .transition(.opacity)
             }
+            if model.draft.count >= CoachModel.maximumDraftLength {
+                Text("That's the most Kai can read at once.")
+                    .font(.footnote)
+                    .foregroundStyle(KestaColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Spacing.large)
+                    .transition(.opacity)
+            }
             ChatComposer(canSend: model.canSend, onSend: send) {
                 TextField(isListening ? "Listening…" : "Message Coach Kai", text: $model.draft, axis: .vertical)
                     .lineLimit(1...5)
@@ -325,11 +361,15 @@ private struct CoachComposer: View {
                     .focused(focused)
                     .padding(.vertical, Spacing.medium)
             } accessory: {
-                micButton
+                if model.isWorking {
+                    stopButton
+                } else {
+                    micButton
+                }
             }
             Text("Kai is AI and can make mistakes.")
                 .font(.caption2)
-                .foregroundStyle(KestaColor.inkFaint)
+                .foregroundStyle(KestaColor.inkMuted)
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
         }
@@ -338,6 +378,11 @@ private struct CoachComposer: View {
         .padding(.horizontal, Spacing.page)
         .padding(.bottom, Spacing.small)
         .animation(.kestaFade, value: micProblem == nil)
+        .animation(.kestaFade, value: model.isWorking)
+        .animation(.kestaFade, value: model.draft.count >= CoachModel.maximumDraftLength)
+        .onChange(of: model.draft) { _, draft in
+            if draft.count > CoachModel.maximumDraftLength { model.draft = String(draft.prefix(CoachModel.maximumDraftLength)) }
+        }
         .onChange(of: speech.transcript) { _, heard in
             guard isListening else { return }
             model.draft = [typedBeforeListening, heard].filter { !$0.isEmpty }.joined(separator: " ")
@@ -380,9 +425,25 @@ private struct CoachComposer: View {
                 .contentShape(.circle)
         }
         .buttonStyle(PressableStyle())
-        .disabled(model.isWorking)
         .accessibilityLabel(isListening ? Text("Stop listening") : Text("Talk to the coach"))
         .accessibilityHint(isListening ? Text("Sends what you said to the coach") : Text("Turns what you say into text, on this iPhone"))
+    }
+
+    /// Takes the mic's place while the coach works.
+    private var stopButton: some View {
+        Button(action: model.stop) {
+            Image(systemName: "stop.fill")
+                .font(.body.weight(.medium))
+                .foregroundStyle(KestaColor.ground)
+                .frame(width: ComposerButton.size, height: ComposerButton.size)
+                .background(KestaColor.ink, in: .circle)
+                .frame(width: ChatMetrics.composerHeight, height: ChatMetrics.composerHeight)
+                .contentShape(.circle)
+        }
+        .buttonStyle(PressableStyle())
+        .transition(.opacity)
+        .accessibilityLabel(Text("Stop"))
+        .accessibilityHint(Text("Stops the coach's answer. Your plan stays as it is."))
     }
 
     /// Stops listening and sends what was heard, with anything typed before it.

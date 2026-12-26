@@ -37,7 +37,7 @@ public enum AdaptationChange: Hashable, Codable, Sendable {
     case easeEffort
     /// The last `count` remaining work reps go, with the recoveries before them.
     case dropReps(count: Int)
-    /// No more work: every remaining work rep and recovery goes, and the cool-down follows.
+    /// No more work: only the cool-down is left, whatever step the athlete is on.
     case coolDownNow
 }
 
@@ -146,6 +146,8 @@ public struct SessionRecord: Identifiable, Hashable, Codable, Sendable {
 
     public var activeSeconds: Int { steps.map(\.actualSeconds).reduce(0, +) }
     public var plannedWorkReps: Int { planned.steps.filter { $0.role == .work }.count }
+    /// Whether the athlete said something hurt, or that they felt unwell, during the session.
+    public var reportedPainOrUnwell: Bool { adaptations.contains { $0.trigger == .pain || $0.trigger == .unwell } }
     /// Work reps done in full or in part.
     public var completedWorkReps: Int { steps.filter { $0.role == .work && !$0.skipped && $0.actualSeconds > 0 }.count }
     public var workSteps: [StepResult] { steps.filter { $0.role == .work } }
@@ -170,6 +172,9 @@ public struct PlanAdjustment: Hashable, Codable, Sendable {
         case fewerReps(from: Int, to: Int)
         /// More recovery between reps.
         case moreRecovery(seconds: Int)
+        /// The next week's harder sessions became easy ones, after pain or feeling unwell.
+        /// `lighterAfter` when the next similar session past that week steps back too.
+        case easyWeek(sessions: Int, lighterAfter: Bool)
     }
 
     public var kind: Kind
@@ -215,7 +220,7 @@ extension TrainingRules {
         case .dropReps(let count):
             return dropping(count, from: steps, after: current)
         case .coolDownNow:
-            let tail = steps[(current + 1)...].filter { $0.role != .work && $0.role != .recovery }
+            let tail = steps[(current + 1)...].filter { $0.role == .coolDown }
             return Array(steps[...current]) + tail
         case .easeEffort:
             for index in (current + 1)..<steps.count where steps[index].role == .work && steps[index].effort > .steady {
@@ -267,11 +272,12 @@ extension TrainingRules {
     /// - too hard: shorter reps, longer rests or one effort level down;
     /// - off today (sleep, stress, tired): one effort level down, shorter reps, or fewer reps;
     /// - pain: no more work, straight to the cool-down;
-    /// - unwell: the same, always, and the coach says to stop completely if it's serious;
+    /// - unwell: the same, with the session paused, and the coach says to stop and get help;
     /// - anything else (feeling good, a question): no change. Kesta never makes a session harder
     ///   mid-workout.
     ///
-    /// Pain and feeling unwell are always allowed, past the adaptation limit.
+    /// Pain and feeling unwell always end the work, past the adaptation limit and on the last
+    /// step too: leaving the current step is a change even when nothing follows it.
     public static func reportOptions(for trigger: AdaptationTrigger?, steps: [SessionStep], after current: Int, canAdapt: Bool) -> [AdaptationChange] {
         let candidates: [AdaptationChange]
         switch trigger {
@@ -283,7 +289,7 @@ extension TrainingRules {
             let left = workRepsLeft(in: steps, after: current)
             candidates = [.easeEffort, .shortenReps(percent: shortenRepsPercent), .dropReps(count: max(1, left / 3))]
         case .pain?, .unwell?:
-            candidates = [.coolDownNow]
+            return [.coolDownNow]
         case .heartRateHigh?, .slowRecovery?, nil:
             return []
         }
@@ -291,15 +297,11 @@ extension TrainingRules {
     }
 
     /// Words that mean the athlete may be in danger. Whatever a model says, these end the hard
-    /// work and the coach tells them to stop if it's serious.
-    public static func soundsUnwell(_ text: String) -> Bool {
-        let lower = text.lowercased()
-        let phrases = ["chest pain", "chest hurts", "chest is tight", "chest feels tight", "tight chest", "pain in my chest",
-                       "dizzy", "faint", "light headed", "lightheaded", "light-headed", "can't breathe", "cannot breathe",
-                       "can't catch my breath", "heart is racing", "heart's racing", "palpitations", "going to pass out",
-                       "gonna pass out", "about to pass out", "blacking out", "vomit", "throw up", "numb"]
-        return phrases.contains { lower.contains($0) }
-    }
+    /// work, pause the session, and the coach tells them to stop and get help.
+    public static func soundsUnwell(_ text: String) -> Bool { SafetyTriage.soundsUnwell(text) }
+
+    /// Words that say something hurts. Whatever a model says, these end the hard work.
+    public static func soundsPainful(_ text: String) -> Bool { SafetyTriage.soundsPainful(text) }
 
     /// Whether `change` would alter anything after `current`.
     public static func changes(_ change: AdaptationChange, steps: [SessionStep], after current: Int) -> Bool {
@@ -320,13 +322,42 @@ extension TrainingRules {
         }
     }
 
-    /// The change to the next similar session after `record`, applied to `block`. Returns the
-    /// block unchanged and `nil` when there is no rating or no similar session ahead.
+    /// How long the plan stays easy after pain or feeling unwell (§6).
+    public static let easyOnlyDays = 7
+
+    /// What `record` changes in `block`. After pain or feeling unwell, everything in the next
+    /// week becomes easy (§6). The next similar session steps back, repeats or goes ahead (§4).
+    /// Returns `nil` for the adjustment when there is no rating or nothing ahead to change.
     public static func adjust(_ block: TrainingBlock, after record: SessionRecord) -> (block: TrainingBlock, adjustment: PlanAdjustment?) {
         var block = block
         if let plannedID = record.plannedSessionID {
             block.mutateSession(plannedID) { $0.status = .completed }
         }
+        let eased = easeAfterPain(&block, after: record)
+        var adjustment = progress(&block, after: record)
+        if let first = eased.first {
+            let steppedBack = switch adjustment?.kind {
+            case .fewerReps?, .moreRecovery?: true
+            default: false
+            }
+            adjustment = PlanAdjustment(kind: .easyWeek(sessions: eased.count, lighterAfter: steppedBack), sessionID: first.id, sessionDate: first.date, rating: record.rating)
+        }
+        if let adjustment, adjustment.kind != .asPlanned { block.revision += 1 }
+        return (block, adjustment)
+    }
+
+    /// Keeps the week after `record` easy when the athlete reported pain or feeling unwell in it,
+    /// whatever kind of session it was. Returns the sessions that changed, as they were.
+    @discardableResult
+    public static func easeAfterPain(_ block: inout TrainingBlock, after record: SessionRecord) -> [PlannedSession] {
+        guard record.reportedPainOrUnwell else { return [] }
+        let until = record.startedAt.addingTimeInterval(TimeInterval(easyOnlyDays) * 86_400)
+        block.easyOnlyUntil = max(block.easyOnlyUntil ?? until, until)
+        return block.keepEasy(from: record.startedAt)
+    }
+
+    /// The change to the next similar session (§4).
+    private static func progress(_ block: inout TrainingBlock, after record: SessionRecord) -> PlanAdjustment? {
         let rating = record.rating
         // A cut session steps back whether or not it was rated (§4); otherwise a rating decides.
         // A fitness test measures; it never moves the training load. A workout the athlete
@@ -334,7 +365,7 @@ extension TrainingRules {
         guard record.archetype != .benchmark, record.archetype != .custom,
               rating != nil || record.cutShort,
               let next = block.sessions.first(where: { $0.status == .planned && $0.archetype == record.archetype && $0.date > record.startedAt && $0.id != record.plannedSessionID })
-        else { return (block, nil) }
+        else { return nil }
 
         let kind: PlanAdjustment.Kind
         if rating == .tooHard || record.cutShort {
@@ -353,8 +384,35 @@ extension TrainingRules {
         } else {
             kind = .asPlanned
         }
-        if kind != .asPlanned { block.revision += 1 }
-        return (block, PlanAdjustment(kind: kind, sessionID: next.id, sessionDate: next.date, rating: rating))
+        return PlanAdjustment(kind: kind, sessionID: next.id, sessionDate: next.date, rating: rating)
+    }
+}
+
+extension TrainingBlock {
+    /// Makes every planned session from `date` until `easyOnlyUntil` easy, and returns the ones
+    /// that changed, as they were. A built workout keeps its shape at an easy effort; anything
+    /// else, fitness tests included, becomes an easy session no longer than it was.
+    @discardableResult
+    public mutating func keepEasy(from date: Date) -> [PlannedSession] {
+        guard let until = easyOnlyUntil else { return [] }
+        var changed: [PlannedSession] = []
+        for week in weeks.indices {
+            let easy = weeks[week].sessions.first { $0.archetype == .easyAerobic }?.structure.totalMinutes ?? TrainingRules.minimumEasyMinutes
+            for index in weeks[week].sessions.indices {
+                let session = weeks[week].sessions[index]
+                guard session.status == .planned, session.date >= date, session.date <= until, session.structure.peakEffort > .easy else { continue }
+                changed.append(session)
+                if session.archetype == .custom {
+                    weeks[week].sessions[index].structure = TrainingRules.clamp(session.structure, to: .easy)
+                } else {
+                    weeks[week].sessions[index] = PlannedSession(
+                        id: session.id, date: session.date, archetype: .easyAerobic, mode: session.mode,
+                        structure: SessionBuilder.easyAerobic(minutes: min(easy, session.displayMinutes))
+                    )
+                }
+            }
+        }
+        return changed.sorted { $0.date < $1.date }
     }
 }
 

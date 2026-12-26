@@ -124,6 +124,12 @@ public enum SessionLines {
     public static func adaptation(_ context: AdaptationContext) -> String {
         SessionTemplates.adaptation(context)
     }
+
+    /// The note for a session in which the athlete said something hurt or they felt unwell,
+    /// written by code. `nil` when the coach can write it.
+    public static func safetyDebrief(for record: SessionRecord) -> String? {
+        SafetyReplies.debrief(for: record.adaptations.map(\.trigger))
+    }
 }
 
 enum SessionTemplates {
@@ -160,9 +166,9 @@ enum SessionTemplates {
         case (.tooHard, .extendRecovery):
             String(localized: "You asked for easier, so the rest between reps is longer.", bundle: .module, comment: "Spoken when the athlete taps Easier and picks more rest.")
         case (_, .coolDownNow) where context.trigger == .unwell:
-            String(localized: "Stop the hard work and slow right down. If you feel faint or have chest pain, stop completely and get help.", bundle: .module, comment: "Spoken when the athlete says they feel unwell mid-session.")
+            SafetyReplies.unwellMidSession
         case (_, .coolDownNow):
-            String(localized: "Let's not risk it. No more hard work today, so ease into your cool-down. If it's sharp or getting worse, stop.", bundle: .module, comment: "Spoken when Kesta ends the hard work because something hurts.")
+            SafetyReplies.painMidSession
         case (.feelingOff, .easeEffort):
             String(localized: "Off days happen. Same reps, each one a notch easier, so you still get the work in.", bundle: .module, comment: "Spoken when the athlete says they're off today and Kesta lowers the effort.")
         case (_, .easeEffort):
@@ -177,6 +183,7 @@ enum SessionTemplates {
     }
 
     static func debrief(_ context: DebriefContext) -> String {
+        if let safety = SafetyReplies.debrief(for: context.adaptations) { return safety }
         let today: String = switch context.rating {
         case .easy, .right:
             String(localized: "That session built the top end of your aerobic fitness.", bundle: .module, comment: "Debrief note when the session felt right.")
@@ -198,6 +205,8 @@ enum SessionTemplates {
             String(localized: "Your next similar session has more rest between reps.", bundle: .module, comment: "Debrief note when the next session gets more rest.")
         case .repeatSession?:
             String(localized: "Your next similar session repeats this one before moving on.", bundle: .module, comment: "Debrief note when the next session repeats this one.")
+        case .easyWeek?:
+            String(localized: "Your next week is easy sessions only, so you can recover.", bundle: .module, comment: "Debrief note when harder sessions became easy ones after pain or feeling unwell.")
         case .asPlanned?, nil:
             String(localized: "Your plan carries on as planned.", bundle: .module, comment: "Debrief note when the plan is unchanged.")
         }
@@ -297,6 +306,7 @@ extension PlanAdjustment.Kind {
         case .repeatSession: "repeats today's session instead of progressing"
         case .fewerReps: "has one rep fewer"
         case .moreRecovery: "has more rest between reps"
+        case .easyWeek: "is an easy one, like the rest of the week"
         }
     }
 }

@@ -71,7 +71,7 @@ private struct TrendBlock: View {
                     AxisMarks(position: .trailing, values: .automatic(desiredCount: 2)) { _ in
                         AxisValueLabel()
                             .font(.unit)
-                            .foregroundStyle(KestaColor.inkFaint)
+                            .foregroundStyle(KestaColor.inkMuted)
                     }
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
@@ -167,7 +167,7 @@ struct HealthAccessRow: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(KestaColor.inkFaint)
+                    .foregroundStyle(KestaColor.inkMuted)
                     .accessibilityHidden(true)
             }
             .card()

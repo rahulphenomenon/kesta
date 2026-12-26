@@ -194,7 +194,7 @@ struct WeekdayPicker: View {
                 } label: {
                     Text(calendar.veryShortWeekdaySymbols[weekday - 1])
                         .font(.numeral(.headline, weight: .medium))
-                        .foregroundStyle(isOn ? KestaColor.ink : KestaColor.inkFaint)
+                        .foregroundStyle(isOn ? KestaColor.ink : KestaColor.inkMuted)
                         .strikethrough(!isOn, color: KestaColor.inkFaint)
                         .frame(maxWidth: .infinity, minHeight: HitTarget.standard + Spacing.small)
                         .background(isOn ? KestaColor.raised : .clear, in: .rect(cornerRadius: Radius.small))

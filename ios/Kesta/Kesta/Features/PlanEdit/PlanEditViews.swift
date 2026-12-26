@@ -13,21 +13,38 @@ struct PendingPlanEdit: Identifiable {
 
 // MARK: - The change, before it happens
 
-/// The sessions an edit changes, before and after, with Apply and Cancel.
+/// The sessions an edit changes, before and after, with Apply and Cancel. If the plan moves on
+/// while the sheet is open, it shows what the edit would do now, or why it no longer can.
 struct PlanChangeSheet: View {
     let pending: PendingPlanEdit
     let onApply: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
+    /// What was on screen when the athlete confirmed, held while the sheet closes.
+    @State private var confirmed: PlanEditResult?
 
     var body: some View {
-        NavigationStack {
+        switch current {
+        case .success(let result): sheet(result)
+        case .failure(let refusal): sheet(nil, refusal: refusal)
+        }
+    }
+
+    private var current: Result<PlanEditResult, PlanEditRefusal> {
+        if let confirmed { return .success(confirmed) }
+        return environment?.training.refreshed(pending.result) ?? .success(pending.result)
+    }
+
+    private func sheet(_ result: PlanEditResult?, refusal: PlanEditRefusal? = nil) -> some View {
+        let changes = result?.revision.changes ?? []
+        return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.xLarge) {
                     VStack(alignment: .leading, spacing: Spacing.small) {
                         Text(pending.title)
                             .font(.title2.weight(.semibold))
                             .foregroundStyle(KestaColor.ink)
-                        Text(summary)
+                        Text(summary(changes.count, refusal: refusal))
                             .font(.subheadline)
                             .foregroundStyle(KestaColor.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
@@ -36,13 +53,13 @@ struct PlanChangeSheet: View {
                         }
                     }
                     VStack(spacing: 0) {
-                        ForEach(Array(pending.result.revision.changes.prefix(12).enumerated()), id: \.offset) { index, change in
+                        ForEach(Array(changes.prefix(12).enumerated()), id: \.offset) { index, change in
                             if index > 0 { Hairline() }
-                            ChangeRow(change: change, in: pending.result.revision.changes)
+                            ChangeRow(change: change, in: changes)
                         }
                     }
-                    if pending.result.revision.changes.count > 12 {
-                        Text("And \(pending.result.revision.changes.count - 12) more later in the block.")
+                    if changes.count > 12 {
+                        Text("And \(changes.count - 12) more later in the block.")
                             .font(.footnote)
                             .foregroundStyle(KestaColor.inkMuted)
                     }
@@ -53,13 +70,16 @@ struct PlanChangeSheet: View {
             }
             .background(KestaColor.ground)
             .safeAreaBar(edge: .bottom) {
-                Button("Change my plan") {
-                    onApply()
-                    dismiss()
+                if let result {
+                    Button("Change my plan") {
+                        confirmed = result
+                        onApply()
+                        dismiss()
+                    }
+                    .buttonStyle(.primary)
+                    .padding(.horizontal, Spacing.page)
+                    .padding(.bottom, Spacing.small)
                 }
-                .buttonStyle(.primary)
-                .padding(.horizontal, Spacing.page)
-                .padding(.bottom, Spacing.small)
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -72,8 +92,8 @@ struct PlanChangeSheet: View {
         .presentationBackground(KestaColor.ground)
     }
 
-    private var summary: LocalizedStringResource {
-        let count = pending.result.revision.changes.count
+    private func summary(_ count: Int, refusal: PlanEditRefusal?) -> LocalizedStringResource {
+        if let refusal { return "Your plan has changed since. \(refusal.message)" }
         let past: LocalizedStringResource = "Finished sessions and your progress stay as they are."
         return count == 1 ? "One session changes. \(past)" : "\(count) sessions change. \(past)"
     }
@@ -206,6 +226,7 @@ struct PlanUndoBar: View {
             .accessibilityLabel(Text("Dismiss"))
         }
         .padding(.leading, Spacing.large)
+        .padding(.vertical, Spacing.xSmall)
         .background(KestaColor.raised, in: .rect(cornerRadius: Radius.card))
     }
 }

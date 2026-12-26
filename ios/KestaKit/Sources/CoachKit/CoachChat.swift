@@ -54,7 +54,7 @@ public struct CoachChatRequest: Sendable {
             weekdays: profile.availability.weekdays,
             upcoming: block.sessions.filter { $0.status == .planned && $0.date >= calendar.startOfDay(for: today) },
             calendar: calendar,
-            earlier: history.suffix(4).map { "\($0.speaker == .athlete ? "Athlete" : "Coach"): \($0.text)" }
+            earlier: history.suffix(4).map { "\($0.speaker == .athlete ? "Athlete" : "Coach"): \($0.text.prefix(300))" }
         )
     }
 }
@@ -81,7 +81,7 @@ extension PromptLibrary {
     static func answerQuestion(_ request: CoachChatRequest) -> CoachPrompt {
         CoachPrompt(
             task: .answerQuestion,
-            version: 1,
+            version: 2,
             instructions: coachRole + "\n\n" + """
                 The athlete is chatting with you about their training. Answer their latest \
                 message using ONLY the facts given. Write one to three short sentences, at most \
@@ -89,18 +89,22 @@ extension PromptLibrary {
                 a good coach would. If the facts don't cover it, say you don't know rather than \
                 guess. Use a number only if it appears in the facts. You can't change the plan in \
                 this answer: if they want a change, tell them to say it plainly, for example \
-                "move Saturday's session to Sunday". For pain, injury or illness, suggest they \
-                check with a doctor or physio. DO NOT give medical advice. DO NOT invent heart \
-                rates, zones or fitness numbers.
+                "move Saturday's session to Sunday". For chest pain, faintness or trouble \
+                breathing, tell them to stop and get medical help. For pain, injury or illness, \
+                tell them to rest and see a doctor or physio; never coach them through it. For \
+                self-harm or disordered eating, be kind and point them to real help, and don't \
+                coach. DO NOT give medical advice. DO NOT invent heart rates, zones or fitness \
+                numbers.
                 """,
-            text: chatFacts(request) + "\nTask: answer the athlete's latest message.",
+            text: chatFacts(request) + "\n" + chatMessages(request) + "\nTask: answer the athlete's latest message.",
             maximumResponseTokens: 180,
             greedy: true,
             cloudReasoning: .light
         )
     }
 
-    /// The facts the coach may use, compact enough for the on-device context.
+    /// The facts the coach may use, compact enough for the on-device context. Written by code
+    /// only: an answer may state no number that isn't here.
     static func chatFacts(_ request: CoachChatRequest) -> String {
         let calendar = request.calendar
         let today = calendar.startOfDay(for: request.today)
@@ -141,10 +145,16 @@ extension PromptLibrary {
             }
         }
         lines.append("Rules Kesta follows: never two hard days in a row; easy sessions build the aerobic base; a lighter week every few weeks; missed sessions are not made up later; after a tough or cut-short session the next similar one eases off.")
+        return lines.joined(separator: "\n")
+    }
+
+    /// The athlete's own words, kept apart from the facts.
+    static func chatMessages(_ request: CoachChatRequest) -> String {
+        var lines: [String] = []
         // Only the athlete's previous message, for follow-ups: given earlier coach replies, the
         // on-device model copies them instead of answering.
         if let previous = request.history.last(where: { $0.speaker == .athlete }) {
-            lines.append("The athlete's previous message: \(previous.text)")
+            lines.append("The athlete's previous message: \(previous.text.prefix(300))")
         }
         lines.append("Athlete's latest message: \(request.text)")
         return lines.joined(separator: "\n")
@@ -206,17 +216,12 @@ extension EffortLevel {
 
 enum CoachAnswers {
     /// An answer that passes the copy rules, and states no number the facts don't.
-    static func validated(_ output: CoachAnswerOutput, facts: String, hasEvent: Bool) -> String? {
-        guard let text = CopyRules.validatedText(CopyRules.asSentence(output.answer), maxSentences: 3, maxWords: 70, allowsDigits: true),
-              !CopyRules.mentionsStrength(text), hasEvent || !CopyRules.mentionsEvent(text)
+    static func validated(_ output: CoachAnswerOutput, facts: CoachFacts) -> String? {
+        let raw = CoachReplyCheck.withoutLinks(output.answer)
+        guard let text = CopyRules.validatedText(CopyRules.asSentence(raw), maxSentences: 3, maxWords: 70, allowsDigits: true),
+              CoachReplyCheck.passes(text, facts: facts)
         else { return nil }
-        let known = numbers(in: facts)
-        guard numbers(in: text).isSubset(of: known) else { return nil }
         return text
-    }
-
-    static func numbers(in text: String) -> Set<String> {
-        Set(text.split { !$0.isNumber }.map(String.init))
     }
 
     static var fallback: String {

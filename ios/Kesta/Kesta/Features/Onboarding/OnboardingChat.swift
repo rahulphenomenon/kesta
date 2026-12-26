@@ -3,12 +3,18 @@ import Foundation
 import Observation
 import TrainingKit
 
-/// One thing Coach Kai asks in onboarding, in the order of the conversation. Several belong to
-/// one `OnboardingStep` (the basics are asked one at a time), and some only follow certain
-/// answers (the event date, a fitness test's result, measured heart rates).
-enum OnboardingQuestion: Hashable {
+/// One thing Coach Kai asks in onboarding, roughly in the order of the conversation. Some only
+/// follow certain answers (the event date, a fitness test's result, measured heart rates). The
+/// raw values are kept in `OnboardingDraft`, so they don't change.
+enum OnboardingQuestion: String, Hashable, Codable {
     /// The opening's "Let's go".
     case start
+    /// Asked first: Kesta is for adults, so nobody younger is asked anything else.
+    case birthYear
+    /// Whether this year's birthday has been, only for someone turning 18 this year.
+    case birthday
+    /// Not a question: where the conversation ends for someone under 18.
+    case tooYoung
     case goal
     case eventDate
     /// The event's goal, typed in the athlete's words, or skipped.
@@ -19,7 +25,6 @@ enum OnboardingQuestion: Hashable {
     case cooperDistance
     case mileTime
     case labValue
-    case birthYear
     case height
     case weight
     case sex
@@ -29,6 +34,8 @@ enum OnboardingQuestion: Hashable {
     case longestSession
     case longDay
     case safety
+    /// Whether Google Gemini may coach, asked once, before anything could be sent.
+    case cloudCoaching
     /// The plan is in: "Start training".
     case finish
 
@@ -50,6 +57,8 @@ struct OnboardingMessage: Identifiable, Equatable {
         case approach
         /// What Apple Health shares with Kesta.
         case healthInfo
+        /// What cloud coaching sends to Google Gemini, and what it doesn't.
+        case cloudInfo
         /// The finished plan.
         case plan
         /// Kai saying it will start from Apple Health's VO2 max, with a way to give another.
@@ -85,6 +94,10 @@ final class OnboardingChat {
     /// Counts the athlete's answers, for haptics.
     private(set) var answerCount = 0
     let startedAt: Date
+    /// Called with each question as Kai asks it.
+    var onMilestone: ((OnboardingQuestion) -> Void)?
+    /// Called with the answer to the cloud coaching question.
+    var onCloudAnswer: ((_ allowed: Bool) -> Void)?
 
     private struct Turn {
         let question: OnboardingQuestion
@@ -98,10 +111,16 @@ final class OnboardingChat {
     private let health: HealthService
     private let preferences: Preferences
     private let coach: any Coach
+    /// Where the answers so far are kept. `nil` keeps nothing: previews, and changing the setup
+    /// of a plan that's already there.
+    private let drafts: OnboardingDraftStore?
     /// Shorter pauses, for previews.
     private let pace: Double
+    /// The athlete asked Kai to get to the point: what's left to say arrives at once.
+    private var isHurried = false
 
-    init(model: OnboardingModel = OnboardingModel(), health: HealthService, preferences: Preferences, coach: any Coach, pace: Double = 1) {
+    init(model: OnboardingModel = OnboardingModel(), health: HealthService, preferences: Preferences, coach: any Coach, drafts: OnboardingDraftStore? = nil, pace: Double = 1) {
+        self.drafts = drafts
         self.model = model
         self.health = health
         self.preferences = preferences
@@ -110,25 +129,120 @@ final class OnboardingChat {
         startedAt = model.now()
     }
 
+    /// The app was here before this version, with a plan that didn't come along. Kai says so.
+    var followsEarlierVersion = false
+
     var healthAvailable: Bool { health.isAvailable }
+    /// There's already a plan, and this changes the setup it's built from.
+    var isChangingSetup: Bool { model.setup != nil }
 
     // MARK: - The conversation
 
-    /// Kai's opening, once.
+    /// Kai's opening, once: the approach for someone new, the first question for a changed setup,
+    /// or where a half-finished conversation stopped.
     func start() {
         guard messages.isEmpty, script == nil else { return }
-        run {
-            await self.say([
-                .text(String(localized: "Welcome to Kesta! I'm Coach Kai.")),
-                .text(String(localized: "I'll help you improve your VO2 max through a combination of Zone 2 and interval training.")),
-                .text(String(localized: "Put simply, I'll help you get fitter and faster.")),
-                .approach,
-                .text(String(localized: "I'll help you improve from wherever your fitness is today. So if you're new to training, don't worry about all these terms. We'll focus on building a solid base. If you already have experience, I can help you get much fitter and faster.")),
-                .text(String(localized: "I'll tweak your program based on how you're doing, and you can talk to me anytime to ask questions or change your plan.")),
-                .text(String(localized: "Ready to get started?")),
-            ])
-            self.prompt = .start
+        if isChangingSetup {
+            run {
+                await self.say([.text(String(localized: "Let's set up your next block. Your last answers are filled in, so just change what's different."))])
+                await self.ask(.goal)
+            }
+        } else if let draft = drafts?.load(), draft.isCurrent(on: model.now()) {
+            resume(draft)
+        } else {
+            drafts?.delete()
+            run {
+                var opening: [OnboardingMessage.Content] = [
+                    .text(String(localized: "Welcome to Kesta. I'm Coach Kai.")),
+                    .text(String(localized: "I'll help you improve your VO2 max through a combination of Zone 2 and interval training.")),
+                    .text(String(localized: "Put simply, I'll help you get fitter and faster.")),
+                    .approach,
+                    .text(String(localized: "I'll help you improve from wherever your fitness is today. So if you're new to training, don't worry about all these terms. We'll focus on building a solid base. If you already have experience, I can help you get much fitter and faster.")),
+                    .text(String(localized: "I'll tweak your program based on how you're doing, and you can talk to me anytime to ask questions or change your plan.")),
+                    .text(String(localized: "Ready to get started?")),
+                ]
+                if self.followsEarlierVersion {
+                    opening.insert(.text(String(localized: "This is a new version of the app, so we'll build your plan from the start. If you're subscribed, that carries over, and any workouts in Apple Health are still there.")), at: 1)
+                }
+                await self.say(opening)
+                guard !Task.isCancelled else { return }
+                self.prompt = .start
+                self.onMilestone?(.start)
+            }
         }
+    }
+
+    /// Puts back a conversation that stopped halfway: the answers given, each still open to
+    /// change, then the question that was next.
+    private func resume(_ draft: OnboardingDraft) {
+        model.restore(draft)
+        declinedHealth = draft.declinedHealth
+        run {
+            // Health's own values are never kept, so they're read again before they're spoken of.
+            await self.health.refreshAccess()
+            if self.health.access == .asked {
+                self.model.fill(from: await self.health.snapshot())
+            }
+            if self.model.fitnessAnswer == .appleHealth, self.model.healthVO2Max == nil { self.model.fitnessAnswer = .notSure }
+            guard !Task.isCancelled else { return }
+            let next = self.replay(draft.answered)
+            await self.say([.text(String(localized: "Welcome back. Let's pick up where we left off."))])
+            await self.ask(next)
+        }
+    }
+
+    /// Writes the questions already answered back into the thread, in the order they'd be asked
+    /// now, and returns the first one that isn't.
+    private func replay(_ answered: [OnboardingQuestion]) -> OnboardingQuestion? {
+        append(.coach, .text(String(localized: "Welcome to Kesta. I'm Coach Kai.")))
+        var question: OnboardingQuestion? = .start
+        while let current = question {
+            if answered.contains(current), hasAnswer(for: current) {
+                for line in lines(for: current) {
+                    if case .text = line { append(.coach, line) }
+                }
+                history.append(Turn(question: current, answerIndex: messages.count))
+                append(.athlete, .text(answerText(for: current)), answers: current)
+            } else if current != .appleHealth || health.access != .asked {
+                return current
+            }
+            question = next(after: current)
+        }
+        return nil
+    }
+
+    /// Whether a restored answer is still one that can be used.
+    private func hasAnswer(for question: OnboardingQuestion) -> Bool {
+        switch question {
+        case .birthYear: model.ageCheck == .oldEnough
+        case .goal: model.goal != nil
+        case .eventDate: model.eventDate != nil
+        case .machines: !model.modes.isEmpty
+        case .cooperDistance, .mileTime, .labValue, .height, .weight, .heartRates: canSubmit(question)
+        case .sex: model.sex != nil
+        case .longestSession: model.maxSessionMinutes != nil
+        case .tooYoung, .finish: false
+        default: true
+        }
+    }
+
+    /// Keeps the answers so far. Only for an adult: nothing about anyone younger is ever saved.
+    private func saveDraft() {
+        guard let drafts else { return }
+        if model.ageCheck == .oldEnough {
+            drafts.save(model.draft(answered: history.map(\.question), declinedHealth: declinedHealth))
+        } else {
+            drafts.delete()
+        }
+    }
+
+    /// Whether Kai is still on the opening, which can be skipped.
+    var canSkipIntro: Bool { history.isEmpty && prompt == nil && !isChangingSetup && !messages.isEmpty && asking == nil && !isHurried }
+
+    /// Shows the rest of what Kai is saying at once.
+    func hurry() {
+        guard prompt == nil, !isBuilding, !isReadingHealth, script != nil else { return }
+        isHurried = true
     }
 
     /// Whether the back control can reopen the last answer.
@@ -160,19 +274,23 @@ final class OnboardingChat {
         messages = Array(messages.prefix(history[index].answerIndex))
         history.removeSubrange(index...)
         prompt = question
+        saveDraft()
     }
 
     /// Says the athlete's answer, then Kai's reply and the next question.
-    private func answer(_ question: OnboardingQuestion, _ text: String, then work: @escaping @MainActor () async -> [OnboardingMessage.Content]? = { [] }) {
+    private func answer(_ question: OnboardingQuestion, then work: @escaping @MainActor () async -> [OnboardingMessage.Content]? = { [] }) {
         guard prompt == question else { return }
         history.append(Turn(question: question, answerIndex: messages.count))
-        append(.athlete, .text(text), answers: question)
+        append(.athlete, .text(answerText(for: question)), answers: question)
+        saveDraft()
         prompt = nil
         answerCount += 1
         run {
             await self.pause(0.35)
             // No reply means the answer couldn't be used and the question is open again.
             guard let reply = await work(), !Task.isCancelled else { return }
+            // What Apple Health answered counts too.
+            self.saveDraft()
             await self.say(reply)
             await self.ask(self.next(after: question))
         }
@@ -181,21 +299,26 @@ final class OnboardingChat {
     /// What follows an answer.
     private func next(after question: OnboardingQuestion) -> OnboardingQuestion? {
         switch question {
-        case .start: return .goal
+        case .start: return .birthYear
+        case .birthYear, .birthday:
+            switch model.ageCheck {
+            case .needsBirthday: return .birthday
+            case .tooYoung: return .tooYoung
+            case .oldEnough, nil: return .goal
+            }
         case .goal: return model.goal == .trainForEvent ? .eventDate : .machines
         case .eventDate: return .eventGoal
         case .eventGoal: return .machines
         case .machines: return afterMachines
-        case .appleHealth: return usesHealthFitness ? .birthYear : .fitness
+        case .appleHealth: return usesHealthFitness ? .height : .fitness
         case .fitness:
             switch model.fitnessAnswer {
             case .twelveMinuteRun: return .cooperDistance
             case .oneAndHalfMile: return .mileTime
             case .lab: return .labValue
-            case .appleHealth, .notSure: return .birthYear
+            case .appleHealth, .notSure: return .height
             }
-        case .cooperDistance, .mileTime, .labValue: return .birthYear
-        case .birthYear: return .height
+        case .cooperDistance, .mileTime, .labValue: return .height
         case .height: return .weight
         case .weight: return .sex
         case .sex: return .knowsHeartRates
@@ -204,12 +327,17 @@ final class OnboardingChat {
         case .schedule: return .longestSession
         case .longestSession: return .longDay
         case .longDay: return .safety
-        // The safety check is the last question: the plan is built after it.
-        case .safety, .finish: return nil
+        // Asked once, before the plan is built: building it is the first thing the cloud could do.
+        case .safety: return preferences.cloudCoaching == nil ? .cloudCoaching : nil
+        case .cloudCoaching, .finish, .tooYoung: return nil
         }
     }
 
-    private var afterMachines: OnboardingQuestion { healthAvailable ? .appleHealth : .fitness }
+    /// A changed setup keeps its fitness and body answers, so it goes on to the schedule.
+    private var afterMachines: OnboardingQuestion {
+        if isChangingSetup { return .schedule }
+        return healthAvailable ? .appleHealth : .fitness
+    }
 
     /// Kai asks `question`, then the composer opens on it. `nil` means the questions are done.
     private func ask(_ question: OnboardingQuestion?) async {
@@ -222,12 +350,13 @@ final class OnboardingChat {
                 model.fill(from: await health.snapshot(), choosingFitness: model.fitnessAnswer == .notSure)
                 // Kai says what Health had either way, so the next question reads right.
                 await say(healthFitnessReply())
-                return await ask(usesHealthFitness ? .birthYear : .fitness)
+                return await ask(usesHealthFitness ? .height : .fitness)
             }
         }
         if question == .birthYear, health.access == .asked, !model.checkedHealth {
             model.fill(from: await health.snapshot())
         }
+        onMilestone?(question)
         asking = question
         await say(lines(for: question))
         guard !Task.isCancelled else { return }
@@ -240,8 +369,14 @@ final class OnboardingChat {
         switch question {
         case .start, .finish:
             return []
+        case .birthday:
+            return [.text(String(localized: "Have you had your birthday yet this year?"))]
+        case .tooYoung:
+            return [.text(String(localized: "Then I can't plan for you yet. Kesta is for adults: its training rules and fitness formulas are made for people 18 and over. Nothing you've told me is saved. Come back once you're 18."))]
         case .goal:
-            return [.text(String(localized: "First, what do you want from training?"))]
+            return [.text(isChangingSetup
+                ? String(localized: "What do you want from this block?")
+                : String(localized: "What do you want from training?"))]
         case .eventDate:
             return [.text(String(localized: "When is it?"))]
         case .eventGoal:
@@ -266,14 +401,14 @@ final class OnboardingChat {
         case .labValue:
             return [.text(String(localized: "What VO2 max did the lab measure?"))]
         case .birthYear:
+            return [.text(String(localized: "What year were you born? Kesta is for adults, and your heart-rate targets depend on your age."))]
+        case .height:
             return [
                 .text(model.filledBodyFromHealth
                     ? String(localized: "Now a few basics. I've filled in what Apple Health knows, so just check each one.")
-                    : String(localized: "Now a few basics. Heart-rate targets and fitness norms depend on them.")),
-                .text(String(localized: "What year were you born?")),
+                    : String(localized: "Now a few basics. The fitness formulas depend on them.")),
+                .text(String(localized: "How tall are you?")),
             ]
-        case .height:
-            return [.text(String(localized: "How tall are you?"))]
         case .weight:
             return [.text(String(localized: "And your weight?"))]
         case .sex:
@@ -297,21 +432,117 @@ final class OnboardingChat {
         case .longDay:
             return [.text(String(localized: "Which day has the most time? The week's longest session goes there."))]
         case .safety:
-            return [.text(String(localized: "A quick safety check. Intervals are demanding, so tap anything that applies."))]
+            return [.text(isChangingSetup
+                ? String(localized: "A quick safety check again. Has anything changed? Tap anything that applies now.")
+                : String(localized: "A quick safety check. Intervals are demanding, so tap anything that applies."))]
+        case .cloudCoaching:
+            return [
+                .text(String(localized: "Last one. May I use Google Gemini, an AI model in the cloud, to plan and to answer you? It gives you better coaching, and it means some of your training leaves this iPhone.")),
+                .cloudInfo,
+            ]
         }
+    }
+
+    /// The athlete's answer in their own bubble, from what the model holds.
+    private func answerText(for question: OnboardingQuestion) -> String {
+        switch question {
+        case .start:
+            return String(localized: "Let's go")
+        case .birthYear:
+            return model.birthYear
+        case .birthday:
+            return model.hadBirthday == true ? String(localized: "Yes") : String(localized: "Not yet")
+        case .goal:
+            return model.goal.map { String(localized: $0.choiceName) } ?? ""
+        case .eventDate:
+            return model.eventDate?.formatted(.dateTime.weekday(.wide).day().month(.wide)) ?? ""
+        case .eventGoal:
+            return model.eventGoal.isEmpty ? String(localized: "Skip") : model.eventGoal
+        case .machines:
+            return CardioMode.allCases.filter(model.modes.contains).map { String(localized: $0.name) }.formatted(.list(type: .and, width: .narrow))
+        case .appleHealth:
+            return declinedHealth ? String(localized: "Not now") : String(localized: "Connect Apple Health")
+        case .fitness:
+            return String(localized: model.fitnessAnswer.choiceName)
+        case .cooperDistance:
+            return model.usesMiles ? String(localized: "\(model.cooperDistance) mi") : String(localized: "\(model.cooperDistance) m")
+        case .mileTime:
+            let seconds = model.mileSeconds.isEmpty ? "00" : model.mileSeconds.count == 1 ? "0" + model.mileSeconds : model.mileSeconds
+            return "\(model.mileMinutes):\(seconds)"
+        case .labValue:
+            return String(localized: "\(model.labValue) ml/kg/min")
+        case .height:
+            return model.usesMetric
+                ? String(localized: "\(model.heightCm) cm")
+                : String(localized: "\(model.heightFeet) ft \(model.heightInches.isEmpty ? "0" : model.heightInches) in")
+        case .weight:
+            return model.usesMetric ? String(localized: "\(model.weight) kg") : String(localized: "\(model.weight) lb")
+        case .sex:
+            return model.sex.map { String(localized: $0.choiceName) } ?? ""
+        case .knowsHeartRates:
+            return model.knowsHeartRates ? String(localized: "Yes, I know them") : String(localized: "No")
+        case .heartRates:
+            switch (model.hrMax.isEmpty, model.hrRest.isEmpty) {
+            case (false, false): return String(localized: "Max \(model.hrMax), resting \(model.hrRest) bpm")
+            case (false, true): return String(localized: "Max \(model.hrMax) bpm")
+            default: return String(localized: "Resting \(model.hrRest) bpm")
+            }
+        case .schedule:
+            return scheduleText
+        case .longestSession:
+            return String(localized: "Up to \(model.maxSessionMinutes ?? 0) min")
+        case .longDay:
+            return model.longDay.map { Calendar.current.weekdaySymbols[$0 - 1] } ?? String(localized: "Any day")
+        case .safety:
+            return safetyText
+        case .cloudCoaching:
+            return preferences.cloudCoaching == true ? String(localized: "Allow") : String(localized: "Keep it on this iPhone")
+        case .tooYoung, .finish:
+            return ""
+        }
+    }
+
+    private var scheduleText: String {
+        let calendar = Calendar.current
+        let order = WeekdayPicker.weekOrder(calendar)
+        let open = order.filter(model.weekdays.contains).map { calendar.shortWeekdaySymbols[$0 - 1] }
+        let closed = order.filter { !model.weekdays.contains($0) }.map { calendar.shortWeekdaySymbols[$0 - 1] }
+        // Said the short way round: the days ruled out when there are few, else the days open.
+        let days: String = if closed.isEmpty {
+            String(localized: "any day")
+        } else if closed.count <= 2 {
+            String(localized: "any day but \(closed.formatted(.list(type: .and)))")
+        } else {
+            open.formatted(.list(type: .or))
+        }
+        return String(localized: "\(model.daysPerWeek) days a week, \(days)")
+    }
+
+    private var safetyText: String {
+        let screen = model.health
+        let flags: [LocalizedStringResource] = [
+            screen.heartCondition ? "A heart condition" : nil,
+            screen.chestPain ? "Chest pain during exercise" : nil,
+            screen.dizziness ? "Dizziness or fainting" : nil,
+            screen.injury ? "A current injury" : nil,
+            screen.pregnancy ? "Pregnancy" : nil,
+        ].compactMap { $0 }
+        guard !flags.isEmpty else { return String(localized: "None of these") }
+        let list = flags.map { String(localized: $0) }.formatted(.list(type: .and))
+        return screen.clearedByDoctor ? String(localized: "\(list). My doctor has cleared me for hard exercise.") : list
     }
 
     // MARK: - Answers
 
     func begin() {
-        answer(.start, String(localized: "Let's go")) {
+        answer(.start) {
             [.text(String(localized: "A few quick questions, about two minutes, then I'll build your plan."))]
         }
     }
 
     func choose(goal: TrainingGoal) {
         model.goal = goal
-        answer(.goal, String(localized: goal.choiceName)) {
+        answer(.goal) {
             switch goal {
             case .getFitter: [.text(String(localized: "Then let's build your engine."))]
             case .trainForEvent: [.text(String(localized: "Nice, something to aim for."))]
@@ -321,8 +552,8 @@ final class OnboardingChat {
     }
 
     func confirmEventDate() {
-        guard let date = model.eventDate else { return }
-        answer(.eventDate, date.formatted(.dateTime.weekday(.wide).day().month(.wide))) {
+        guard model.eventDate != nil else { return }
+        answer(.eventDate) {
             [.text(String(localized: "Got it. I'll plan the weeks back from that day."))]
         }
     }
@@ -331,14 +562,14 @@ final class OnboardingChat {
         let typed = model.eventGoal.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else { return }
         model.eventGoal = typed
-        answer(.eventGoal, typed) {
+        answer(.eventGoal) {
             [.text(String(localized: "Love it. Everything builds toward that."))]
         }
     }
 
     func skipEventGoal() {
         model.eventGoal = ""
-        answer(.eventGoal, String(localized: "Skip")) {
+        answer(.eventGoal) {
             [.text(String(localized: "No problem. We'll aim to arrive fit and fresh on the day."))]
         }
     }
@@ -349,9 +580,8 @@ final class OnboardingChat {
 
     func confirmMachines() {
         guard !model.modes.isEmpty else { return }
-        let names = CardioMode.allCases.filter(model.modes.contains).map { String(localized: $0.name) }
         let many = model.modes.count > 1
-        answer(.machines, names.formatted(.list(type: .and, width: .narrow))) {
+        answer(.machines) {
             [.text(many ? String(localized: "A good mix. Variety is easier on your joints.") : String(localized: "Good, I'll plan around that."))]
         }
     }
@@ -361,7 +591,7 @@ final class OnboardingChat {
 
     func connectHealth() {
         declinedHealth = false
-        answer(.appleHealth, String(localized: "Connect Apple Health")) {
+        answer(.appleHealth) {
             self.isReadingHealth = true
             await self.health.requestAccess()
             // A VO2 max from Health becomes the fitness answer, unless one was already chosen.
@@ -385,7 +615,8 @@ final class OnboardingChat {
             return [.healthFitness(String(localized: "Apple Health has your VO2 max at \(value) from \(date). I'll start your plan from that."))]
         }
         if model.healthVO2Max == nil {
-            return [.text(String(localized: "No VO2 max in Apple Health yet, so I'll estimate it. A fitness test in week one makes it precise."))]
+            // Health never says whether a reading is missing or just not shared.
+            return [.text(String(localized: "I couldn't find a VO2 max in Apple Health, or it isn't shared with Kesta. I'll estimate it, and a fitness test in week one makes it precise."))]
         }
         return [.text(String(localized: "Thanks, that's connected."))]
     }
@@ -413,7 +644,7 @@ final class OnboardingChat {
 
     func skipHealth() {
         declinedHealth = true
-        answer(.appleHealth, String(localized: "Not now")) {
+        answer(.appleHealth) {
             [.text(String(localized: "Sure, we can skip it."))]
         }
     }
@@ -427,7 +658,7 @@ final class OnboardingChat {
     func choose(fitness: FitnessAnswer) {
         guard fitness != .appleHealth || canChooseHealthFitness else { return }
         model.fitnessAnswer = fitness
-        answer(.fitness, String(localized: fitness.choiceName)) {
+        answer(.fitness) {
             switch fitness {
             case .notSure:
                 // Kai already said it'd be estimated when Apple Health had no VO2 max.
@@ -446,7 +677,9 @@ final class OnboardingChat {
                     // Nothing to use: ask again, without that choice.
                     self.model.fitnessAnswer = .notSure
                     await self.say([.text(String(localized: "I couldn't find a VO2 max in Apple Health, or it isn't shared with Kesta. Pick another way."))])
+                    guard !Task.isCancelled else { return nil }
                     self.history.removeAll { $0.question == .fitness }
+                    self.saveDraft()
                     self.prompt = .fitness
                     return nil
                 }
@@ -459,14 +692,14 @@ final class OnboardingChat {
 
     func choose(sex: FormulaSex) {
         model.sex = sex
-        answer(.sex, String(localized: sex.choiceName)) {
+        answer(.sex) {
             sex == .unspecified ? [.text(String(localized: "I'll use the midpoint and label the result an estimate."))] : []
         }
     }
 
     func choose(knowsHeartRates: Bool) {
         model.knowsHeartRates = knowsHeartRates
-        answer(.knowsHeartRates, knowsHeartRates ? String(localized: "Yes, I know them") : String(localized: "No")) {
+        answer(.knowsHeartRates) {
             if !knowsHeartRates, let resting = self.model.usedHealthRestingHeartRate {
                 return [.text(String(localized: "I'll use your resting heart rate from Apple Health, \(resting.value) bpm."))]
             }
@@ -476,49 +709,46 @@ final class OnboardingChat {
 
     func confirmSchedule() {
         guard model.weekdays.count >= model.daysPerWeek else { return }
-        let calendar = Calendar.current
-        let order = WeekdayPicker.weekOrder(calendar)
-        let open = order.filter(model.weekdays.contains).map { calendar.shortWeekdaySymbols[$0 - 1] }
-        let closed = order.filter { !model.weekdays.contains($0) }.map { calendar.shortWeekdaySymbols[$0 - 1] }
-        // Said the short way round: the days ruled out when there are few, else the days open.
-        let days: String = if closed.isEmpty {
-            String(localized: "any day")
-        } else if closed.count <= 2 {
-            String(localized: "any day but \(closed.formatted(.list(type: .and)))")
-        } else {
-            open.formatted(.list(type: .or))
-        }
-        answer(.schedule, String(localized: "\(model.daysPerWeek) days a week, \(days)")) {
+        answer(.schedule) {
             [.text(String(localized: "That works. I'll keep the hard sessions apart."))]
         }
     }
 
     func choose(longestSession minutes: Int) {
         model.maxSessionMinutes = minutes
-        answer(.longestSession, String(localized: "Up to \(minutes) min"))
+        answer(.longestSession)
     }
 
     func choose(longDay weekday: Int?) {
         model.longDay = weekday
-        let text = weekday.map { Calendar.current.weekdaySymbols[$0 - 1] } ?? String(localized: "Any day")
-        answer(.longDay, text)
+        answer(.longDay)
     }
 
     func confirmSafety() {
         let screen = model.health
-        let flags: [LocalizedStringResource] = [
-            screen.heartCondition ? "A heart condition" : nil,
-            screen.chestPain ? "Chest pain during exercise" : nil,
-            screen.dizziness ? "Dizziness or fainting" : nil,
-            screen.injury ? "A current injury" : nil,
-            screen.pregnancy ? "Pregnancy" : nil,
-        ].compactMap { $0 }
-        var text = flags.isEmpty ? String(localized: "None of these") : flags.map { String(localized: $0) }.formatted(.list(type: .and))
-        if screen.hasFlag, screen.clearedByDoctor { text += String(localized: ". My doctor has cleared me for hard exercise.") }
-        answer(.safety, text) {
+        answer(.safety) {
             if !screen.hasFlag { return [.text(String(localized: "Thanks for checking."))] }
             if screen.clearedByDoctor { return [.text(String(localized: "Thanks for telling me. Stop and get help if anything feels wrong during a session."))] }
             return [.text(String(localized: "Thanks for telling me. Check with your doctor before hard intervals. Until you confirm clearance, every session stays at Steady or easier."))]
+        }
+    }
+
+    func choose(hadBirthday: Bool) {
+        model.hadBirthday = hadBirthday
+        answer(.birthday)
+    }
+
+    /// The way back for someone who mistyped the year.
+    func changeBirthYear() { reopen(.birthYear) }
+
+    func choose(cloudCoaching allowed: Bool) {
+        guard prompt == .cloudCoaching else { return }
+        preferences.cloudCoaching = allowed
+        onCloudAnswer?(allowed)
+        answer(.cloudCoaching) {
+            [.text(allowed
+                ? String(localized: "Thanks. I'll use it from here on.")
+                : String(localized: "That works. I'll coach you from this iPhone."))]
         }
     }
 
@@ -526,6 +756,9 @@ final class OnboardingChat {
     func startTraining(in store: TrainingStore) {
         guard prompt == .finish, let profile = model.profile, let result = model.result else { return }
         store.save(profile: profile, result: result, authorship: model.authorship)
+        // Undo belonged to the plan before this one.
+        store.dismissLastEdit()
+        drafts?.delete()
     }
 
     // MARK: - Typed answers
@@ -534,7 +767,8 @@ final class OnboardingChat {
     func canSubmit(_ question: OnboardingQuestion) -> Bool {
         switch question {
         case .cooperDistance, .mileTime, .labValue: model.fitnessValue != nil
-        case .birthYear: model.typedAge.map { (TrainingRules.minimumAge...100).contains($0) } ?? false
+        // Any year someone could have been born in, so a child gets a proper answer.
+        case .birthYear: model.typedAge.map { (0...OnboardingModel.maximumAge).contains($0) } ?? false
         case .height: model.typedHeightCm.map(OnboardingModel.heightRange.contains) ?? false
         case .weight: model.typedWeightKg.map(OnboardingModel.weightRange.contains) ?? false
         case .heartRates: !(model.hrMax.isEmpty && model.hrRest.isEmpty) && model.heartRatesInRange
@@ -548,8 +782,7 @@ final class OnboardingChat {
         switch question {
         case .birthYear:
             guard let age = model.typedAge else { return nil }
-            if age < TrainingRules.minimumAge { return "Kesta is for adults 18 and over." }
-            if age > 100 { return "Check the year." }
+            if !(0...OnboardingModel.maximumAge).contains(age) { return "Check the year." }
         case .height:
             guard let height = model.typedHeightCm, !OnboardingModel.heightRange.contains(height), height >= 100 || !metric else { return nil }
             return metric ? "Between 120 and 230 cm." : "Between 4 ft and 7 ft 6 in."
@@ -561,8 +794,8 @@ final class OnboardingChat {
                 return "Max is usually 120–220 bpm and resting 30–100 bpm."
             }
         case .cooperDistance:
-            if model.fitnessValue == nil, model.cooperDistance.count >= (metric ? 4 : 3) {
-                return metric ? "Between 800 and 5,000 m." : "Between 0.5 and 3.1 mi."
+            if model.fitnessValue == nil, model.cooperDistance.count >= (model.usesMiles ? 3 : 4) {
+                return model.usesMiles ? "Between 0.5 and 3.1 mi." : "Between 800 and 5,000 m."
             }
         case .mileTime:
             if model.fitnessValue == nil, !model.mileMinutes.isEmpty, model.mileSeconds.count == 2 || model.mileMinutes.count == 2 {
@@ -579,29 +812,18 @@ final class OnboardingChat {
     /// Sends the typed answer.
     func submit(_ question: OnboardingQuestion) {
         guard canSubmit(question) else { return }
-        let metric = model.usesMetric
         switch question {
-        case .cooperDistance:
-            answer(question, metric ? "\(model.cooperDistance) m" : "\(model.cooperDistance) mi") { self.fitnessReply() }
-        case .mileTime:
-            let seconds = model.mileSeconds.isEmpty ? "00" : model.mileSeconds.count == 1 ? "0" + model.mileSeconds : model.mileSeconds
-            answer(question, "\(model.mileMinutes):\(seconds)") { self.fitnessReply() }
-        case .labValue:
-            answer(question, "\(model.labValue) ml/kg/min") { self.fitnessReply() }
+        case .cooperDistance, .mileTime, .labValue:
+            answer(question) { self.fitnessReply() }
         case .birthYear:
-            answer(question, model.birthYear)
-        case .height:
-            answer(question, metric ? "\(model.heightCm) cm" : "\(model.heightFeet) ft \(model.heightInches.isEmpty ? "0" : model.heightInches) in")
+            model.hadBirthday = nil
+            answer(question)
         case .weight:
-            answer(question, metric ? "\(model.weight) kg" : "\(model.weight) lb") {
+            answer(question) {
                 [.text(String(localized: "Thanks."))]
             }
-        case .heartRates:
-            let parts = [
-                model.hrMax.isEmpty ? nil : String(localized: "Max \(model.hrMax)"),
-                model.hrRest.isEmpty ? nil : String(localized: "resting \(model.hrRest)"),
-            ].compactMap { $0 }
-            answer(question, parts.joined(separator: ", ") + " bpm")
+        case .height, .heartRates:
+            answer(question)
         default:
             break
         }
@@ -636,15 +858,20 @@ final class OnboardingChat {
         }
         append(.coach, .text(authorship.reason, source: authorship.source))
         await say([.plan] + result.notes.map { .text(String(localized: $0.message)) } + [
-            .text(String(localized: "That's your plan. I'll adjust it as you train. Ready when you are.")),
+            .text(isChangingSetup
+                ? String(localized: "That's your next block. Your current plan stays until you start it.")
+                : String(localized: "That's your plan. I'll adjust it as you train. Ready when you are.")),
         ])
+        guard !Task.isCancelled else { return }
         prompt = .finish
+        onMilestone?(.finish)
     }
 
     // MARK: - Pacing
 
     private func run(_ work: @escaping @MainActor () async -> Void) {
         script?.cancel()
+        isHurried = false
         script = Task { await work() }
     }
 
@@ -666,12 +893,16 @@ final class OnboardingChat {
         switch content {
         case .text(let text, _), .healthFitness(let text): min(max(0.5 + Double(text.count) * 0.01, 0.65), 1.5)
         case .approach: 1.2
-        case .healthInfo, .plan: 0.8
+        case .healthInfo, .cloudInfo, .plan: 0.8
         }
     }
 
     private func pause(_ seconds: Double) async {
-        try? await Task.sleep(for: .seconds(seconds * pace))
+        // In short steps, so a pause under way ends as soon as Kai is asked to hurry.
+        let end = ContinuousClock.now + .seconds(seconds * pace)
+        while !isHurried, !Task.isCancelled, ContinuousClock.now < end {
+            try? await Task.sleep(for: min(.milliseconds(50), end - ContinuousClock.now))
+        }
     }
 
     private func append(_ side: ChatSide, _ content: OnboardingMessage.Content, answers: OnboardingQuestion? = nil) {

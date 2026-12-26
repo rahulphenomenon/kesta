@@ -48,6 +48,41 @@
       },
       "description": "The privacy policy Settings links to. Must be https.",
       "valueType": "STRING"
+    },
+    "terms_url": {
+      "defaultValue": {
+        "value": "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
+      },
+      "description": "The terms of use the paywall and Settings link to. Must be https.",
+      "valueType": "STRING"
+    },
+    "support_url": {
+      "defaultValue": {
+        "value": "https://github.com/rahulphenomenon/kesta/issues"
+      },
+      "description": "Where Settings sends people for help: https, or mailto:.",
+      "valueType": "STRING"
+    },
+    "paywall_enabled": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "description": "Kill switch. false opens everything in Kesta to everyone.",
+      "valueType": "BOOLEAN"
+    },
+    "paywall_free_sessions": {
+      "defaultValue": {
+        "value": "3"
+      },
+      "description": "Finished sessions before Kesta Pro is needed. The app clamps it to 1 to 30.",
+      "valueType": "NUMBER"
+    },
+    "paywall_after_onboarding": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "description": "Whether Kesta Pro is introduced once, when the first plan is ready.",
+      "valueType": "BOOLEAN"
     }
   }
 }

@@ -14,7 +14,7 @@ The Kesta iPhone app: SwiftUI on iOS 27, with Firebase (Authentication, Firestor
 ios/
   Kesta/Kesta.xcodeproj   App project, target and scheme "Kesta"
   Kesta/Kesta/            App sources: App/, Features/, DesignSystem/, Services/, Resources/
-  KestaKit/               Local Swift package: TrainingKit, SessionKit, CoachKit, plus tests
+  KestaKit/               Local Swift package: TrainingKit, SessionKit, CoachKit, ProductKit, TelemetryKit, plus tests
 ```
 
 ## Set up Firebase (once)
@@ -33,11 +33,15 @@ ios/
    cd firebase && firebase deploy --only firestore:rules,remoteconfig,auth --project <projectId>
    ```
    Firestore must already exist in the project (`firebase firestore:databases:create`).
-5. **App Check.** Turn on App Check enforcement for Cloud Firestore and Firebase AI Logic. Register App Attest for the app, with your Apple Team ID set in the app's Firebase settings, for release builds. For debug builds, create a debug token:
+5. **App Check.** Turn on App Check enforcement for Firebase AI Logic. Leave Cloud Firestore unenforced: the glasses can't get a token, and the security rules protect the data. Register App Attest for the app, with your Apple Team ID set in the app's Firebase settings, for release builds. For debug builds, create a debug token:
    ```bash
    firebase appcheck:debugtokens:create --app <appId> --project <projectId>
    ```
    Then set it as the `FIRAAppCheckDebugToken` environment variable in your own (not shared) Xcode scheme: Product → Scheme → Edit Scheme → Run → Arguments. Never commit it.
+
+## Payments and analytics (optional)
+
+Copy `ios/Tools/KestaKeys.example.plist` to `ios/Kesta/Kesta/Resources/KestaKeys.plist` and fill in your RevenueCat and PostHog keys. It's git-ignored. Without it Kesta runs with everything open and nothing measured. To try the paywall without App Store Connect, choose `Kesta.storekit` under Run → Options in your own scheme.
 
 ## Build and run
 
